@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "Minha área";
     var cultura = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
-    var hoje = DateTime.Today;
+    var hoje = DateTime.UtcNow.AddHours(-4).Date;
     var dias = (Model.DataValidade.Date - hoje).Days;
     var vencidos = Model.EhDependente ? 0 : Model.Dependentes.Count(d => d.DataValidade.Date < hoje);
     var proximos = Model.EhDependente ? 0 : Model.Dependentes.Count(d => d.DataValidade.Date >= hoje && d.DataValidade.Date <= hoje.AddDays(30));
@@ -39,6 +39,25 @@
             <a asp-action="Dependentes">Consultar dependentes</a>
         </div>
     }
+    <section class="beneficiario-card" aria-label="Situacao de atendimento" role="status">
+        <h2>Situa&ccedil;&atilde;o de atendimento</h2>
+        @if (Model.AptaAtendimento == true)
+        {
+            <strong class="text-success">APTO</strong>
+            <p>Carteirinha apta para atendimento. A confirma&ccedil;&atilde;o ocorre no estabelecimento credenciado.</p>
+        }
+        else if (Model.AptaAtendimento == false)
+        {
+            <strong class="text-danger">INAPTO</strong>
+            <p>Atendimento bloqueado. Consulte a situa&ccedil;&atilde;o cadastral e financeira.</p>
+        }
+        else
+        {
+            <strong>INDISPON&Iacute;VEL</strong>
+            <p>N&atilde;o foi poss&iacute;vel confirmar a elegibilidade. Consulte a carteirinha ou o atendimento.</p>
+        }
+        <a asp-action="Carteirinha">Consultar carteirinha</a>
+    </section>
     <div class="beneficiario-grid">
         <article class="beneficiario-card">
             <h2>Situação cadastral</h2>

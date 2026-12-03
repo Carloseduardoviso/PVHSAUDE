@@ -9,6 +9,7 @@ namespace PVHSAUDE.Domain.Enuns
         [Display(Name = "Exames e Imagens")] CentroDiagnostico = 4,
         [Display(Name = "Odontologia")] Farmacia = 5,
         [Display(Name = "Clínicas Populares")] ClinicasPopulares = 6,
+        [Display(Name = "Estética & Beleza")] EsteticaBeleza = 14,
         [Display(Name = "Academia")] Academia = 7,
         [Display(Name = "Futebol")] Futebol = 8,
         [Display(Name = "Natação")] Natacao = 9,

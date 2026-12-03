@@ -133,6 +133,7 @@ namespace Web.Controllers
         public async Task<IActionResult> ExamesImagens(CancellationToken ct) => await MenuCredenciado(TipoCredenciado.CentroDiagnostico, "Exames e Imagens", ct);
         public async Task<IActionResult> Odontologia(CancellationToken ct) => await MenuCredenciado(TipoCredenciado.Farmacia, "Odontologia", ct);
         public async Task<IActionResult> ClinicasPopulares(CancellationToken ct) => await MenuCredenciado(TipoCredenciado.ClinicasPopulares, "Clínicas Populares", ct);
+        public async Task<IActionResult> EsteticaBeleza(CancellationToken ct) => await MenuCredenciado(TipoCredenciado.EsteticaBeleza, "Estética & Beleza", ct);
         public async Task<IActionResult> Academia(CancellationToken ct) => await MenuCredenciado(TipoCredenciado.Academia, "Academia", ct);
         public async Task<IActionResult> Futebol(CancellationToken ct) => await MenuCredenciado(TipoCredenciado.Futebol, "Futebol", ct);
         public async Task<IActionResult> Natacao(CancellationToken ct) => await MenuCredenciado(TipoCredenciado.Natacao, "Natação", ct);
