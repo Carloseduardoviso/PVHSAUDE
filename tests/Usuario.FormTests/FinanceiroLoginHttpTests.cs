@@ -341,6 +341,29 @@ internal static class FinanceiroLoginHttpTests
    using var validacaoWeb=await cw.PostAsync("Credenciado/Portal/Validar",new FormUrlEncodedContent(new Dictionary<string,string>{{"token",tokenCarteira!},{"__RequestVerificationToken",ctWeb}}));
    if(validacaoWeb.StatusCode!=HttpStatusCode.OK || !(await validacaoWeb.Content.ReadAsStringAsync()).Contains("<strong>INAPTO</strong>"))throw new Exception("Validacao credenciado web invalida");
    Console.WriteLine("PASS credenciado web login e validacao INAPTO");
+   if(!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PVHSAUDE_VISUAL_SCRIPT")))
+   {
+    var script=Environment.GetEnvironmentVariable("PVHSAUDE_VISUAL_SCRIPT")!;
+    var dir=Environment.GetEnvironmentVariable("PVHSAUDE_VISUAL_DIR")!;
+    var vis=new System.Diagnostics.ProcessStartInfo("node") { UseShellExecute=false, RedirectStandardOutput=true, RedirectStandardError=true };
+    vis.ArgumentList.Add(script);
+    vis.ArgumentList.Add(dir);
+    vis.Environment["VIS_ADMIN_EMAIL"]=email;
+    vis.Environment["VIS_BEN_CPF"]=cpf;
+    vis.Environment["VIS_CRED_EMAIL"]=uc.Email;
+    vis.Environment["VIS_PASS"]=senha;
+    vis.Environment["VIS_BEN_ID"]=b.Id.ToString();
+    vis.Environment["VIS_CONTRACT_ID"]=id.ToString();
+    vis.Environment["VIS_MONTHLY_ID"]=mensalidadeId.ToString();
+    vis.Environment["VIS_BEN_NAME"]=numero;
+    using var visual=System.Diagnostics.Process.Start(vis) ?? throw new Exception("Edge visual nao iniciou");
+    var visualOut=visual.StandardOutput.ReadToEndAsync();
+    var visualErr=visual.StandardError.ReadToEndAsync();
+    Console.WriteLine(await visualOut);
+    await visual.WaitForExitAsync();
+    if(visual.ExitCode!=0)throw new Exception("Homologacao visual falhou: "+await visualErr);
+    Console.WriteLine("PASS Edge CDP visual autenticado");
+   }
    using var negado=await bw.GetAsync("Administracao/Financeiro");
    if(negado.StatusCode!=HttpStatusCode.Redirect)throw new Exception("Isolamento beneficiario web falhou");
    Console.WriteLine("PASS isolamento administrativo web");
