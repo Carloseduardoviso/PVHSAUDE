@@ -1,0 +1,19 @@
+@model PVHSAUDE.Application.ViewModels.LoginVm
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{ Layout = null; }
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Portal do credenciado | PVH Saúde</title>
+<link rel="stylesheet" href="/css/portal-credenciado.css" /></head>
+<body><main class="portal-card">
+<img src="/images/pvh-saude-horizontal.jpeg" alt="PVH Saúde" />
+<p class="eyebrow">ÁREA EXCLUSIVA</p><h1>Portal do credenciado</h1>
+<p>Entre com a conta autorizada pelo PVH Saúde.</p>
+<form method="post" action="/Credenciado/Portal/Login">
+@Html.AntiForgeryToken()
+<div asp-validation-summary="All" role="alert"></div>
+<label asp-for="Email">E-mail</label><input asp-for="Email" type="email" autocomplete="username" required />
+<label asp-for="Senha">Senha</label><input asp-for="Senha" type="password" value="" autocomplete="current-password" required />
+<button type="submit">Entrar</button>
+</form><a href="/">Voltar ao site</a>
+</main></body></html>

@@ -67,6 +67,18 @@ public class AcessoBeneficiarioController(IPortalAcessoService service, IConfirm
         return Ok(await service.MinhaAreaAsync(usuarioId, ct));
     });
 
+    [HttpGet("carteirinha/token"), Authorize(Roles = "Beneficiario")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> TokenCarteirinha([FromServices] PVHSAUDE.Api.Services.CarteirinhaToken tokens, CancellationToken ct) => Executar(async () =>
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)) return Unauthorized();
+        var model = await service.MinhaAreaAsync(id, ct);
+        if (PVHSAUDE.Application.AppService.RegraSituacaoCarteirinha.Avaliar(model.Status, model.DataInicio, model.DataValidade, DateTime.Today)
+            != PVHSAUDE.Application.AppService.SituacaoCarteirinha.Ativa)
+            return StatusCode(403);
+        return Ok(new { Token = tokens.Emitir(model.Id, model.Codigo) });
+    });
+
     [HttpGet("pendentes"), Authorize(Roles = "Administrador")]
     public Task<IActionResult> Pendentes(CancellationToken ct) =>
         Executar(async () => Ok(await service.ListarPendentesAsync(ct)));

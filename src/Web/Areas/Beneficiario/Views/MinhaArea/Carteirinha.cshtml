@@ -1,8 +1,45 @@
 @model PVHSAUDE.Application.ViewModels.AreaBeneficiarioVm
-@{ ViewData["Title"] = "Carteirinha"; }
+@using PVHSAUDE.Application.AppService
+@{
+    ViewData["Title"] = "Carteirinha";
+    var situacao = RegraSituacaoCarteirinha.Avaliar(Model.Status, Model.DataInicio, Model.DataValidade, DateTime.Today);
+    var (rotulo, cor, fundo, motivo) = situacao switch
+    {
+        SituacaoCarteirinha.Ativa => ("CARTEIRINHA ATIVA", "#166534", "#dcfce7", "Carteirinha regular e dentro do prazo de validade."),
+        SituacaoCarteirinha.Inadimplente => ("CARTEIRINHA BLOQUEADA", "#991b1b", "#fee2e2", "Motivo: falta de pagamento. Regularize sua mensalidade."),
+        SituacaoCarteirinha.Pendente => ("CARTEIRINHA BLOQUEADA", "#991b1b", "#fee2e2", "Motivo: cadastro pendente."),
+        SituacaoCarteirinha.Cancelada => ("CARTEIRINHA BLOQUEADA", "#991b1b", "#fee2e2", "Motivo: cadastro cancelado."),
+        SituacaoCarteirinha.EmRenovacao => ("CARTEIRINHA BLOQUEADA", "#991b1b", "#fee2e2", "Motivo: renovação pendente."),
+        SituacaoCarteirinha.Inativa => ("CARTEIRINHA BLOQUEADA", "#991b1b", "#fee2e2", "Motivo: cadastro inativo."),
+        SituacaoCarteirinha.VigenciaFutura => ("CARTEIRINHA BLOQUEADA", "#991b1b", "#fee2e2", "Motivo: vigência ainda não iniciada."),
+        SituacaoCarteirinha.Vencida => ("CARTEIRINHA BLOQUEADA", "#991b1b", "#fee2e2", "Motivo: validade vencida."),
+        _ => ("CARTEIRINHA BLOQUEADA", "#991b1b", "#fee2e2", "Motivo: situação cadastral indisponível. Entre em contato com o atendimento.")
+    };
+}
 <div class="beneficiario-area">
     <h1>Minha carteirinha</h1>
     <partial name="_Navegacao" />
+
+    <section class="beneficiario-card" aria-label="Situação de atendimento" style="border-left: 5px solid @cor; background-color: @fundo; color: @cor;">
+        <h2 style="color: inherit;">@rotulo</h2>
+        <p>@motivo</p>
+        @if (situacao != SituacaoCarteirinha.Ativa)
+        {
+            var orientacao = situacao switch
+            {
+                SituacaoCarteirinha.Inadimplente => "Consulte o atendimento para verificar os valores pendentes e as formas de regularização.",
+                SituacaoCarteirinha.Pendente => "Solicite a conferência e conclusão do cadastro.",
+                SituacaoCarteirinha.Cancelada => "Consulte o atendimento sobre a possibilidade de nova adesão.",
+                SituacaoCarteirinha.EmRenovacao or SituacaoCarteirinha.Vencida => "Solicite a renovação do plano e a atualização da validade.",
+                SituacaoCarteirinha.Inativa => "Solicite a análise da situação cadastral.",
+                SituacaoCarteirinha.VigenciaFutura => $"Aguarde o início da vigência em {Model.DataInicio:dd/MM/yyyy}.",
+                _ => "Solicite a conferência dos dados da carteirinha."
+            };
+            <p>@orientacao</p>
+            <p>O QR Code de atendimento fica indisponível enquanto a carteirinha não estiver apta.</p>
+            <a asp-area="" asp-controller="Contato" asp-action="Index">Entrar em contato com o atendimento</a>
+        }
+    </section>
 
     <article class="beneficiario-digital-card" aria-label="Carteirinha digital PVH Saúde de @Model.Nome">
         <svg class="carteirinha-ondas" viewBox="0 0 660 480" preserveAspectRatio="none" aria-hidden="true" focusable="false">
@@ -28,5 +65,23 @@
             <span>CONSULTAS, EXAMES E TERAPIAS</span>
         </div>
     </article>
-    <p class="carteirinha-situacao">Situação da carteirinha: <strong>@Model.Status</strong></p>
+    @if (ViewData["CarteirinhaQr"] is string qr)
+    {
+        <section class="beneficiario-card" aria-label="Código temporário da carteirinha">
+            <h2>Código temporário</h2>
+            <img src="data:image/png;base64,@qr" alt="QR Code temporário da carteirinha" style="width: 240px; max-width: 100%; height: auto;" />
+            <p>Válido por cinco minutos após a abertura da página. Atualize a página para gerar outro código.</p>
+            <p>A consulta por estabelecimentos ainda não está disponível.</p>
+        </section>
+    }
+    <section class="beneficiario-card carteirinha-situacao" aria-label="Informações da carteirinha">
+        <h2>Informações da carteirinha</h2>
+        <dl class="beneficiario-details">
+            <div><dt>Situação cadastral</dt><dd>@(Model.Status == PVHSAUDE.Domain.Enuns.StatusBeneficiario.EmRenovacao ? "Em renovação" : Model.Status.ToString())</dd></div>
+            <div><dt>Prazo de validade</dt><dd>@(Model.DataValidade.Date < DateTime.Today ? "Vencida" : Model.DataValidade.Date == DateTime.Today ? "Vence hoje" : "Dentro do prazo")</dd></div>
+            <div><dt>Número da carteirinha</dt><dd>@Model.Codigo</dd></div>
+            <div><dt>Plano</dt><dd>@Model.PlanoNome</dd></div>
+        </dl>
+        <p>O prazo de validade não substitui a confirmação da situação cadastral pelo estabelecimento.</p>
+    </section>
 </div>

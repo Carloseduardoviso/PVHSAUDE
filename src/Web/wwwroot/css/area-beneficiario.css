@@ -77,3 +77,23 @@
   .beneficiario-menu-title { width: 100%; }
   .beneficiario-tabs a { flex: 1 1 130px; }
 }
+
+/* Responsive beneficiary area */
+.beneficiario-area, .beneficiario-area * { box-sizing: border-box; }
+.beneficiario-area .beneficiario-card { min-width: 0; overflow-wrap: anywhere; }
+.beneficiario-tabs a, .beneficiario-grid .beneficiario-card a { min-height: 44px; }
+.beneficiario-area .beneficiario-grid .beneficiario-card a { display: inline-flex; align-items: center; }
+@media (min-width: 768px) and (max-width: 1023px) {
+  .beneficiario-area:has(.beneficiario-tabs) { padding-left: 220px; }
+  .beneficiario-tabs { width: 204px; padding-inline: .65rem; }
+  .beneficiario-area .beneficiario-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+}
+@media (max-width: 520px) {
+  .beneficiario-area:has(.beneficiario-tabs) { padding: .75rem; }
+  .beneficiario-area .beneficiario-grid, .beneficiario-area .beneficiario-details { grid-template-columns: minmax(0, 1fr); }
+  .beneficiario-area .beneficiario-card { padding: 1rem; }
+  .beneficiario-tabs { padding: .65rem; gap: .35rem; }
+  .beneficiario-tabs a { flex: 1 1 100%; }
+  .beneficiario-grid .beneficiario-card a { align-self: stretch; justify-content: center; }
+  .beneficiario-area .table-responsive { max-width: 100%; overflow-x: auto; }
+}

@@ -15,4 +15,15 @@ public class Usuario
     public string MenusPermitidos { get; set; } = "";
     public string? CpfSolicitado { get; set; }
     public Guid? BeneficiarioId { get; set; }
+    public Guid? CredenciadoId { get; private set; }
+
+    public void VincularCredenciado(Guid credenciadoId)
+    {
+        if (Role != Role.Credenciado || BeneficiarioId != null || credenciadoId == Guid.Empty)
+            throw new InvalidOperationException("Vínculo de credenciado inválido.");
+        if (CredenciadoId == credenciadoId) return;
+        CredenciadoId = credenciadoId;
+        VersaoCredencial = Guid.NewGuid();
+        MenusPermitidos = "";
+    }
 }

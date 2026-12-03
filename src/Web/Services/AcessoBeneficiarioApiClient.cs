@@ -66,6 +66,11 @@ public class AcessoBeneficiarioApiClient(HttpClient client)
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<AcessoBeneficiarioEmitidoVm>(ct))!;
     }
+    public async Task<string> TokenCarteirinhaAsync(CancellationToken ct) =>
+        (await client.GetFromJsonAsync<TokenResposta>("api/acesso-beneficiario/carteirinha/token", ct))?.Token
+        ?? throw new HttpRequestException("Código indisponível.");
+    private sealed record TokenResposta(string Token);
+
     public Task<AreaBeneficiarioVm?> MinhaAreaAsync(CancellationToken ct) =>
         client.GetFromJsonAsync<AreaBeneficiarioVm>("api/acesso-beneficiario/me", ct);
 

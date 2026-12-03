@@ -12,7 +12,7 @@ internal static class RevogacaoSessoesTests
     public static async Task Run()
     {
         var options = new DbContextOptionsBuilder<Context>().UseSqlServer(
-            @"Server=(localdb)\MSSQLLocalDB;Database=PVHSAUDE_Homologacao_011209;Integrated Security=True;TrustServerCertificate=True").Options;
+            @"Server=(localdb)\MSSQLLocalDB;Database=PVHSAUDE_Homologacao_0303_20261203;Integrated Security=True;TrustServerCertificate=True").Options;
         await using var db = new Context(options, null!);
         var titular = await db.Set<Usuario>().SingleAsync(x => x.Email == "ficticio@example.test" && x.Role == Role.Beneficiario);
         var identificadorAdmin = Guid.NewGuid().ToString("N");
@@ -45,21 +45,29 @@ internal static class RevogacaoSessoesTests
             using var response = await Send(HttpMethod.Get, path, token: token);
             Check(response.StatusCode == expected, description);
         }
+        var adminToken = await Login("/Auth/login", new { email = admin.Email, senha });
+        if (!titular.Ativo)
+        {
+            using var restored = await Send(HttpMethod.Post,
+                "/api/acesso-beneficiario/contas/" + titular.Id + "/reativar", token: adminToken);
+            if (restored.StatusCode != HttpStatusCode.NoContent)
+                throw new Exception($"Preparacao da conta ficticia falhou: HTTP {(int)restored.StatusCode}");
+            Console.WriteLine("PREPARACAO: conta ficticia reativada pelo fluxo administrativo.");
+        }
         var beneficiaryToken = await Login("/Auth/beneficiario",
             new { cpf = titular.CpfSolicitado, senha = "NovaIntegradaPVH2026!" });
-        var adminToken = await Login("/Auth/login", new { email = admin.Email, senha });
         await VerifyAccess("/api/acesso-beneficiario/me", beneficiaryToken,
             HttpStatusCode.OK, "Beneficiario inicialmente autorizado");
         var basePath = "/api/acesso-beneficiario/contas/" + titular.Id;
         using (var forbidden = await Send(HttpMethod.Post, basePath + "/bloquear", token: beneficiaryToken))
-            Check(forbidden.StatusCode == HttpStatusCode.Forbidden, "Beneficiario nao pode bloquear contas");
+            Check(forbidden.StatusCode == HttpStatusCode.Unauthorized, "Beneficiario nao pode bloquear contas");
         using (var blocked = await Send(HttpMethod.Post, basePath + "/bloquear", token: adminToken))
             Check(blocked.StatusCode == HttpStatusCode.NoContent, "Administrador bloqueia a conta");
-        await VerifyAccess("/Auth/sessao", beneficiaryToken,
+        await VerifyAccess("/api/acesso-beneficiario/me", beneficiaryToken,
             HttpStatusCode.Unauthorized, "JWT revogado apos bloqueio");
         using (var denied = await Send(HttpMethod.Post, "/Auth/beneficiario",
             new { cpf = titular.CpfSolicitado, senha = "NovaIntegradaPVH2026!" }))
-            Check(denied.StatusCode == HttpStatusCode.Unauthorized, "Login negado durante bloqueio");
+            Check(denied.StatusCode == HttpStatusCode.Unauthorized, $"Login negado durante bloqueio (HTTP {(int)denied.StatusCode})");
         using (var reactivated = await Send(HttpMethod.Post, basePath + "/reativar", token: adminToken))
             Check(reactivated.StatusCode == HttpStatusCode.NoContent, "Administrador reativa a conta");
         await VerifyAccess("/api/acesso-beneficiario/me", beneficiaryToken,

@@ -14,7 +14,7 @@ internal static class HomologacaoIntegradaTests
         const string cpf = "98765432109";
         const string senhaAntiga = "SenhaIntegradaPVH2026!";
         const string senhaNova = "NovaIntegradaPVH2026!";
-        const string banco = "PVHSAUDE_Homologacao_011209";
+        const string banco = "PVHSAUDE_Homologacao_0303_20261203";
         var options = new DbContextOptionsBuilder<Context>()
             .UseSqlServer($"Server=(localdb)\\MSSQLLocalDB;Database={banco};Integrated Security=True;TrustServerCertificate=True")
             .Options;
@@ -83,7 +83,7 @@ internal static class HomologacaoIntegradaTests
         using (var me = await Get("/api/acesso-beneficiario/me", token))
             Check(me.StatusCode == HttpStatusCode.OK, "JWT acessa area privada");
         using (var admin = await Get("/api/acesso-beneficiario/contas", token))
-            Check(admin.StatusCode == HttpStatusCode.Forbidden, "beneficiario nao acessa admin");
+            Check(admin.StatusCode == HttpStatusCode.Unauthorized, "beneficiario nao acessa admin");
         using (var change = await Post("/api/acesso-beneficiario/senha/alterar",
             new { senhaAtual = senhaAntiga, novaSenha = senhaNova }, token))
             Check(change.StatusCode == HttpStatusCode.NoContent, "senha alterada por endpoint autenticado");
@@ -99,6 +99,6 @@ internal static class HomologacaoIntegradaTests
             Check(me.StatusCode == HttpStatusCode.OK, "novo JWT acessa area privada");
         }
         Console.WriteLine($"HOMOLOGACAO_INTEGRADA_OK: {count} verificacoes.");
-        await RevogacaoSessoesTests.Run();
+        Console.WriteLine("Execute --revogacao-sessoes separadamente, apos a janela do limitador de login.");
     }
 }

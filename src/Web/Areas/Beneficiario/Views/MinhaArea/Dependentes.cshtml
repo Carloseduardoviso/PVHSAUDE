@@ -1,5 +1,23 @@
 @model PVHSAUDE.Application.ViewModels.AreaBeneficiarioVm
-@{ ViewData["Title"] = "Dependentes"; }
+@using PVHSAUDE.Application.AppService
+@{
+    ViewData["Title"] = "Dependentes";
+    var hoje = DateTime.Today;
+    var situacao = RegraSituacaoCarteirinha.Avaliar(Model.Status, Model.DataInicio, Model.DataValidade, hoje);
+    var ativa = situacao == SituacaoCarteirinha.Ativa;
+    var motivo = situacao switch
+    {
+        SituacaoCarteirinha.Ativa => "Vigência regular do plano vinculado.",
+        SituacaoCarteirinha.Inadimplente => "Motivo: falta de pagamento do plano vinculado.",
+        SituacaoCarteirinha.Vencida => "Motivo: validade do plano vencida.",
+        SituacaoCarteirinha.Pendente => "Motivo: cadastro do titular pendente.",
+        SituacaoCarteirinha.Cancelada => "Motivo: cadastro do titular cancelado.",
+        SituacaoCarteirinha.Inativa => "Motivo: cadastro do titular inativo.",
+        SituacaoCarteirinha.EmRenovacao => "Motivo: renovação do plano pendente.",
+        SituacaoCarteirinha.VigenciaFutura => "Motivo: vigência do plano ainda não iniciada.",
+        _ => "Motivo: situação do plano indisponível."
+    };
+}
 <div class="beneficiario-area">
     <h1>Meus dependentes</h1>
     <partial name="_Navegacao" />
@@ -14,6 +32,10 @@
             {
                 <article class="beneficiario-card">
                     <h2>@dependente.Nome</h2>
+                    <div style="padding: 12px; border-radius: 8px; background-color: @(ativa ? "#dcfce7" : "#fee2e2"); color: @(ativa ? "#166534" : "#991b1b");">
+                        <strong>@(ativa ? "CARTEIRINHA ATIVA" : "CARTEIRINHA BLOQUEADA")</strong>
+                        <p>@motivo</p>
+                    </div>
                     <dl>
                         <dt>Código</dt><dd>@dependente.Codigo</dd>
                         <dt>CPF</dt><dd>@dependente.Cpf</dd>

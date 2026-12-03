@@ -14,5 +14,5 @@
     <ProjectReference Include="..\Infra\Infra.Ioc\PVHSAUDE.Infra.Ioc.csproj" />
   </ItemGroup>
 
-  <ItemGroup><PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" /></ItemGroup>
+  <ItemGroup><PackageReference Include="QRCoder" Version="1.7.0" /><PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" /></ItemGroup>
 </Project>

@@ -793,6 +793,9 @@ namespace PVHSAUDE.Infra.Data.Migrations
                         .HasMaxLength(11)
                         .HasColumnType("nvarchar(11)");
 
+                    b.Property<Guid?>("CredenciadoId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(254)
@@ -827,6 +830,8 @@ namespace PVHSAUDE.Infra.Data.Migrations
                         .HasDefaultValueSql("NEWID()");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CredenciadoId");
 
                     b.HasIndex("EmailNormalizado")
                         .IsUnique();
@@ -1046,6 +1051,11 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.HasOne("PVHSAUDE.Domain.Entities.Beneficiario", null)
                         .WithMany()
                         .HasForeignKey("BeneficiarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PVHSAUDE.Domain.Entities.Credenciado", null)
+                        .WithMany()
+                        .HasForeignKey("CredenciadoId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

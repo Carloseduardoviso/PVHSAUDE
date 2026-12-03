@@ -33,6 +33,16 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     options.ExpireTimeSpan = TimeSpan.FromHours(6);
     options.SlidingExpiration = false;
     options.EventsType = typeof(UsuarioCookieEvents);
+}).AddCookie("Credenciado", options =>
+{
+    options.LoginPath = "/Credenciado/Portal/Login";
+    options.AccessDeniedPath = "/Credenciado/Portal/Login";
+    options.Cookie.Name = "PVHSAUDE.Credenciado";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.ExpireTimeSpan = TimeSpan.FromHours(6);
+    options.SlidingExpiration = false;
 });
 builder.Services.AddScoped<Web.Services.UsuarioCookieEvents>();
 builder.Services.AddScoped<WhatsAppApiClient>();
@@ -73,6 +83,8 @@ builder.Services.AddHttpClient<IntencaoVendaApiClient>(client =>
 builder.Services.AddHttpClient<AcessoBeneficiarioApiClient>(client =>
     client.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "https://localhost:44319/"));
 
+builder.Services.AddHttpClient<PortalCredenciadoApiClient>(client =>
+    client.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "https://localhost:44319/"));
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -92,6 +104,7 @@ app.UseAuthorization();
 
 app.MapStaticAssets();
 
+app.MapAreaControllerRoute("credenciado", "Credenciado", "Credenciado/{controller=Portal}/{action=Index}/{id?}");
 app.MapAreaControllerRoute(
     name: "beneficiario",
     areaName: "Beneficiario",

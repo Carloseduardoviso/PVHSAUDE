@@ -10,7 +10,9 @@ public class ApiAuthenticationHandler(IHttpContextAccessor accessor) : Delegatin
         {
             var scheme = context.Request.Path.StartsWithSegments("/Beneficiario")
                 ? BeneficiarioAuthentication.Scheme
-                : Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme;
+                : context.Request.Path.StartsWithSegments("/Credenciado")
+                    ? "Credenciado"
+                    : Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme;
             var token = await context.GetTokenAsync(scheme, "access_token");
             if (!string.IsNullOrEmpty(token))
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);

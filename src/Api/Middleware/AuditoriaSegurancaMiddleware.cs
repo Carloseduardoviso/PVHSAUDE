@@ -8,7 +8,7 @@ public sealed class AuditoriaSegurancaMiddleware(RequestDelegate next, ILogger<A
     public async Task InvokeAsync(HttpContext context)
     {
         var action = context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>();
-        if (action is null || action.ControllerName is not ("Auth" or "AcessoBeneficiario"))
+        if (action is null || action.ControllerName is not ("Auth" or "AcessoBeneficiario" or "PortalCredenciado" or "AcessoCredenciado"))
         {
             await next(context);
             return;
@@ -30,10 +30,13 @@ public sealed class AuditoriaSegurancaMiddleware(RequestDelegate next, ILogger<A
         {
             Guid? ator = Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
             Guid? alvo = Guid.TryParse(context.Request.RouteValues["usuarioId"]?.ToString(), out var target) ? target : null;
+            if (context.Items.TryGetValue("Auditoria.AtorId", out var atorValidado) && atorValidado is Guid atorId) ator = atorId;
+            if (context.Items.TryGetValue("Auditoria.AlvoId", out var alvoValidado) && alvoValidado is Guid alvoId) alvo = alvoId;
+            Guid? estabelecimento = context.Items.TryGetValue("Auditoria.CredenciadoId", out var vinculo) && vinculo is Guid credenciadoId ? credenciadoId : null;
             logger.Log(status >= 400 ? LogLevel.Warning : LogLevel.Information,
                 new EventId(8100, "AuditoriaSeguranca"),
-                "Seguranca {Controlador}.{Acao} Status={Status} Ator={Ator} Alvo={Alvo} Trace={Trace} DuracaoMs={DuracaoMs}",
-                action.ControllerName, action.ActionName, status, ator, alvo,
+                "Seguranca {Controlador}.{Acao} Status={Status} Ator={Ator} Alvo={Alvo} Estabelecimento={Estabelecimento} Trace={Trace} DuracaoMs={DuracaoMs}",
+                action.ControllerName, action.ActionName, status, ator, alvo, estabelecimento,
                 context.TraceIdentifier, System.Diagnostics.Stopwatch.GetElapsedTime(inicio).TotalMilliseconds);
         }
     }

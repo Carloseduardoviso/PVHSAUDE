@@ -69,6 +69,8 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient();
 builder.Services.AddMemoryCache();
 
+builder.Services.AddDataProtection();
+builder.Services.AddScoped<PVHSAUDE.Api.Services.CarteirinhaToken>();
 var app = builder.Build();
 using (var migrationScope = app.Services.CreateScope())
 {

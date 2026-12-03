@@ -57,7 +57,25 @@ public class MinhaAreaController(AcessoBeneficiarioApiClient acessos) : Controll
             AreaBeneficiarioVm? model = await acessos.MinhaAreaAsync(ct);
             if (view == nameof(Dependentes) && model?.EhDependente == true)
                 return RedirectToAction(nameof(Index));
-            return model is null ? NotFound() : View(view, model);
+            if (model is null) return NotFound();
+            if (view == nameof(Carteirinha) &&
+                PVHSAUDE.Application.AppService.RegraSituacaoCarteirinha.Avaliar(model.Status, model.DataInicio, model.DataValidade, DateTime.Today)
+                    == PVHSAUDE.Application.AppService.SituacaoCarteirinha.Ativa)
+            {
+                try
+                {
+                    var token = await acessos.TokenCarteirinhaAsync(ct);
+                    using var data = QRCoder.QRCodeGenerator.GenerateQrCode(token, QRCoder.QRCodeGenerator.ECCLevel.M);
+                    using var qr = new QRCoder.PngByteQRCode(data);
+                    ViewData["CarteirinhaQr"] = Convert.ToBase64String(qr.GetGraphic(5));
+                }
+                catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
+                {
+                    model = await acessos.MinhaAreaAsync(ct);
+                    if (model is null) return NotFound();
+                }
+            }
+            return View(view, model);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
         {

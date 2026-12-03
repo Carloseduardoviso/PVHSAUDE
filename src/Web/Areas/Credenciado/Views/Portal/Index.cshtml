@@ -1,0 +1,24 @@
+@{ Layout = null; var resultado = ViewData["Resultado"] as string; }
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Portal do credenciado | PVH Saúde</title><link rel="stylesheet" href="/css/portal-credenciado.css" /></head>
+<body><main class="portal-card"><img src="/images/pvh-saude-horizontal.jpeg" alt="PVH Saúde" /><p class="eyebrow">ESTABELECIMENTO CREDENCIADO</p><h1>Portal do credenciado</h1>
+<section><h2>Validação de carteirinhas</h2>
+<p>Leia o QR Code temporário apresentado pelo beneficiário ou utilize um leitor externo.</p>
+@if (resultado != null)
+{
+    <div role="status" class="resultado @(resultado == "APTO" ? "apto" : resultado == "INAPTO" ? "inapto" : "aviso")">
+        <strong>@(resultado switch { "APTO" => "APTO", "INAPTO" => "INAPTO", "CODIGO_INVALIDO" => "Código inválido ou expirado", _ => "Consulta indisponível" })</strong>
+        <p>@(resultado switch { "APTO" => "Beneficiário elegível.", "INAPTO" => "Beneficiário não elegível.", "CODIGO_INVALIDO" => "Solicite um novo QR Code.", _ => "Tente novamente. Não foi possível confirmar a elegibilidade." })</p>
+    </div>
+}
+<form method="post" action="/Credenciado/Portal/Validar" id="consulta">
+@Html.AntiForgeryToken()
+<label for="token">Código da carteirinha</label><input id="token" name="token" maxlength="4096" required autocomplete="off" spellcheck="false" />
+<button type="submit">Validar carteirinha</button>
+<button type="button" id="camera">Abrir câmera</button>
+<button type="button" id="parar" hidden>Fechar câmera</button>
+<video id="leitor" playsinline muted hidden></video>
+<p id="camera-status" role="status"></p>
+</form></section>
+<form method="post" action="/Credenciado/Portal/Sair">@Html.AntiForgeryToken()<button type="submit">Sair</button></form></main>
+<script src="/js/portal-credenciado.js" defer></script></body></html>

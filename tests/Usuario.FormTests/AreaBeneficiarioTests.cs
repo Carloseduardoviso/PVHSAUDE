@@ -201,6 +201,97 @@ internal static class AreaBeneficiarioTests
         Console.WriteLine("PASS: Área do beneficiário - " + message);
     }
 
+    public static async Task TestarElegibilidadeAsync()
+    {
+        var repo = new MemoryRepository<Beneficiario>();
+        var hoje = new DateTime(2026, 12, 3);
+        var titular = new Beneficiario("Titular teste", "00000000000", new DateTime(1990, 1, 1), Guid.NewGuid(), hoje, hoje.AddDays(30));
+        titular.DefinirCodigo("T-001");
+        var dependente = new Dependente(titular.Id, "Dependente teste", "00000000001", new DateTime(2010, 1, 1), GrauParentesco.Filho);
+        dependente.DefinirCodigo("D-001");
+        titular.Dependentes.Add(dependente);
+        repo.Adicionar(titular);
+        var service = new ElegibilidadeCarteirinhaService(repo);
+        Task<bool> Consultar(Guid id, string codigo, DateTime data) => service.ConsultarAsync(id, codigo, data, CancellationToken.None);
+        titular.DefinirStatus(StatusBeneficiario.Ativo);
+        Check(await Consultar(titular.Id, titular.Codigo, hoje), "Elegibilidade titular ativo");
+        Check(await Consultar(dependente.Id, dependente.Codigo, hoje), "Elegibilidade dependente ativo");
+        Check(!await Consultar(dependente.Id, titular.Codigo, hoje), "Codigo de titular nao valida dependente");
+        Check(!await Consultar(titular.Id, dependente.Codigo, hoje), "Codigo de dependente nao valida titular");
+        Check(!await Consultar(Guid.NewGuid(), titular.Codigo, hoje), "Identificador desconhecido");
+        Check(!await Consultar(Guid.Empty, titular.Codigo, hoje), "Identificador vazio");
+        Check(!await Consultar(titular.Id, "", hoje), "Codigo vazio");
+        Check(!await Consultar(titular.Id, titular.Codigo, hoje.AddDays(-1)), "Vigencia futura");
+        Check(await Consultar(titular.Id, titular.Codigo, hoje.AddDays(30)), "Ultimo dia de vigencia");
+        Check(!await Consultar(titular.Id, titular.Codigo, hoje.AddDays(31)), "Titular vencido");
+        Check(!await Consultar(dependente.Id, dependente.Codigo, hoje.AddDays(31)), "Dependente vencido");
+        foreach (var status in Enum.GetValues<StatusBeneficiario>().Where(s => s != StatusBeneficiario.Ativo))
+        {
+            titular.DefinirStatus(status);
+            Check(!await Consultar(titular.Id, titular.Codigo, hoje), "Titular inapto: " + status);
+            Check(!await Consultar(dependente.Id, dependente.Codigo, hoje), "Dependente inapto: " + status);
+        }
+        titular.DefinirStatus(StatusBeneficiario.Ativo);
+        Check(await Consultar(dependente.Id, dependente.Codigo, hoje), "Elegibilidade restaurada");
+        titular.Dependentes.Remove(dependente);
+        Check(!await Consultar(dependente.Id, dependente.Codigo, hoje), "Dependente removido");
+    }
+
+    public static async Task TestarAutenticacaoCredenciadoAsync()
+    {
+        var usuarios = new MemoryRepository<Usuario>();
+        var estabelecimentos = new MemoryRepository<Credenciado>();
+        var hasher = new PasswordHasher<Usuario>();
+        var senha = Guid.NewGuid().ToString("N");
+        var tipo = Enum.GetValues<TipoCredenciado>().First();
+        var estabelecimento = new Credenciado("Teste", "Teste", "00000000000000", null, null, null, null, null, null, null, null, tipo, StatusCredenciamento.Ativo);
+        estabelecimentos.Adicionar(estabelecimento);
+        var usuario = new Usuario { NomeCompleto = "Teste", Email = "teste@example.test", EmailNormalizado = "TESTE@EXAMPLE.TEST", Role = Role.Credenciado, Ativo = true };
+        usuario.VincularCredenciado(estabelecimento.Id);
+        usuario.SenhaHash = hasher.HashPassword(usuario, senha);
+        usuarios.Adicionar(usuario);
+        var auth = new AutenticacaoCredenciadoService(usuarios, estabelecimentos, hasher);
+        Task<Usuario?> Login(string email, string password) => auth.AutenticarAsync(email, password, CancellationToken.None);
+        Check(await Login(usuario.Email, senha) == usuario, "Credenciado ativo autenticado");
+        Check(await Login(" TESTE@example.test ", senha) == usuario, "Email normalizado");
+        Check(await Login(usuario.Email, "incorreta") is null, "Senha incorreta");
+        Check(await Login("ausente@example.test", senha) is null, "Conta inexistente");
+        Check(await Login("", senha) is null, "Email vazio");
+        Check(await Login(usuario.Email, "") is null, "Senha vazia");
+        usuario.Ativo = false;
+        Check(await Login(usuario.Email, senha) is null, "Conta bloqueada");
+        usuario.Ativo = true;
+        foreach (var status in Enum.GetValues<StatusCredenciamento>().Where(s => s != StatusCredenciamento.Ativo))
+        {
+            estabelecimento.Atualizar("Teste", "Teste", "00000000000000", null, null, null, null, null, null, null, null, tipo, status);
+            Check(await Login(usuario.Email, senha) is null, "Estabelecimento indisponivel: " + status);
+        }
+        estabelecimento.Atualizar("Teste", "Teste", "00000000000000", null, null, null, null, null, null, null, null, tipo, StatusCredenciamento.Ativo);
+        Check(await Login(usuario.Email, senha) == usuario, "Estabelecimento reativado");
+        var gestao = new GestaoAcessoCredenciadoService(usuarios, estabelecimentos, new MemoryWork(), hasher);
+        var ct = CancellationToken.None;
+        var versao = usuario.VersaoCredencial;
+        await gestao.DefinirAtivoAsync(usuario.Id, false, ct);
+        Check(!usuario.Ativo, "Gestao bloqueia conta");
+        Check(usuario.VersaoCredencial != versao, "Bloqueio troca versao");
+        Check(await Login(usuario.Email, senha) is null, "Login negado apos bloqueio");
+        var bloqueada = usuario.VersaoCredencial;
+        await gestao.DefinirAtivoAsync(usuario.Id, false, ct);
+        Check(usuario.VersaoCredencial == bloqueada, "Bloqueio repetido idempotente");
+        await gestao.DefinirAtivoAsync(usuario.Id, true, ct);
+        Check(usuario.Ativo && usuario.VersaoCredencial != bloqueada && usuario.VersaoCredencial != versao, "Reativacao nao restaura versao anterior");
+        Check(await Login(usuario.Email, senha) == usuario, "Novo login apos reativacao");
+        var nova = usuario.VersaoCredencial;
+        await gestao.DefinirAtivoAsync(usuario.Id, true, ct);
+        Check(usuario.VersaoCredencial == nova, "Reativacao repetida idempotente");
+        usuario.Role = Role.Administrador;
+        Check(await Login(usuario.Email, senha) is null, "Administrador nao entra no portal");
+        try { await gestao.DefinirAtivoAsync(usuario.Id, false, ct); throw new Exception("Gestao aceitou perfil interno"); }
+        catch (ServiceException ex) when (ex.Error == ServiceError.NotFound) { Check(usuario.Ativo, "Gestao credenciado nao bloqueia administrador"); }
+        usuario.Role = Role.Beneficiario;
+        Check(await Login(usuario.Email, senha) is null, "Beneficiario nao entra no portal");
+    }
+
     private sealed class MemoryRepository<T> : IEntityRepository<T> where T : class
     {
         public List<T> Items { get; } = [];
@@ -219,7 +310,7 @@ internal static class AreaBeneficiarioTests
     private sealed class MemoryWork : IUnitOfWork
     {
         public Task SalvarAsync(CancellationToken ct) => Task.CompletedTask;
-        public Task<IRepositoryTransaction> BloquearUsuariosAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<IRepositoryTransaction> BloquearUsuariosAsync(CancellationToken ct) => Task.FromResult<IRepositoryTransaction>(new MemoryTransaction());
         public Task<IRepositoryTransaction> BloquearConfirmacaoAsync(string cpf, CancellationToken ct) => Task.FromResult<IRepositoryTransaction>(new MemoryTransaction());
     }
 }

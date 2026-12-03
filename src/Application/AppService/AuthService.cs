@@ -15,7 +15,7 @@ public class AuthService(IEntityRepository<Usuario> repository, IEntityRepositor
         var entity = await repository.ObterAsync(x => x.EmailNormalizado == email, ct);
         var result = hasher.VerifyHashedPassword(entity ?? new Usuario(), entity?.SenhaHash ?? DummyHash, vm.Senha);
         if (entity is null || !entity.Ativo || result == PasswordVerificationResult.Failed ||
-            entity.Role == PVHSAUDE.Domain.Enuns.Role.Beneficiario)
+            entity.Role is not (PVHSAUDE.Domain.Enuns.Role.Comum or PVHSAUDE.Domain.Enuns.Role.Gestor or PVHSAUDE.Domain.Enuns.Role.Administrador))
             throw new ServiceException(ServiceError.Unauthorized);
         if (result == PasswordVerificationResult.SuccessRehashNeeded)
         {
