@@ -118,6 +118,42 @@ internal static class AutoMapperTests
             DataNascimento = DateTime.Today.AddYears(-6), GrauParentesco = (GrauParentesco)1 }, dependente);
         Check(dependente.Id == dependenteId && dependente.BeneficiarioId == id && dependente.Nome == "Atualizado", "dependente mantém seu titular.");
 
+        var tipoEstetica = TipoCredenciado.EsteticaBeleza;
+        var displayEstetica = typeof(TipoCredenciado).GetField(nameof(TipoCredenciado.EsteticaBeleza))!
+            .GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.DisplayAttribute), false)
+            .Cast<System.ComponentModel.DataAnnotations.DisplayAttribute>().Single().GetName();
+        Check((int)tipoEstetica == 14 && displayEstetica == "Estética & Beleza"
+            && Enum.IsDefined(tipoEstetica), "categoria Estética & Beleza possui valor persistente e rótulo administrativo.");
+        var descontoEstetica = Guid.NewGuid();
+        var credenciadoEsteticaVm = new CredenciadoVm
+        {
+            NomeFantasia = "Studio Beleza", RazaoSocial = "Studio Beleza LTDA",
+            Cnpj = "12345678000190", DescontoId = descontoEstetica, Tipo = tipoEstetica,
+            StatusCredenciamento = StatusCredenciamento.Ativo
+        };
+        var credenciadoEstetica = mapper.Map<Credenciado>(credenciadoEsteticaVm);
+        Check(credenciadoEstetica.Tipo == tipoEstetica
+            && mapper.Map<CredenciadoVm>(credenciadoEstetica).Tipo == tipoEstetica,
+            "cadastro e leitura preservam a categoria Estética & Beleza.");
+        var idEstetica = credenciadoEstetica.Id;
+        mapper.Map(new CredenciadoVm
+        {
+            NomeFantasia = "Studio Beleza Atualizado", RazaoSocial = "Studio Beleza LTDA",
+            Cnpj = "12345678000190", DescontoId = descontoEstetica, Tipo = TipoCredenciado.EsteticaBeleza,
+            StatusCredenciamento = StatusCredenciamento.Ativo
+        }, credenciadoEstetica);
+        Check(credenciadoEstetica.Id == idEstetica
+            && credenciadoEstetica.Tipo == TipoCredenciado.EsteticaBeleza
+            && credenciadoEstetica.NomeFantasia == "Studio Beleza Atualizado",
+            "edição mantém ID e categoria Estética & Beleza.");
+        var tipoInvalido = new CredenciadoVm
+        {
+            RazaoSocial = "Inválido", NomeFantasia = "Inválido", Cnpj = "12345678000190",
+            Tipo = (TipoCredenciado)99, StatusCredenciamento = StatusCredenciamento.Ativo
+        };
+        Check(!System.ComponentModel.DataAnnotations.Validator.TryValidateObject(tipoInvalido,
+            new System.ComponentModel.DataAnnotations.ValidationContext(tipoInvalido), null, true),
+            "cadastro rejeita categoria de credenciado inexistente.");
         var empresaVm = new CredenciadoVm { NomeFantasia = " Clínica ", RazaoSocial = " Empresa ", Cnpj = "12.345.678/0001-90",
             Uf = " am ", PlanoId = planoId, Tipo = (TipoCredenciado)1, StatusCredenciamento = StatusCredenciamento.Ativo };
         var empresa = mapper.Map<Credenciado>(empresaVm);
