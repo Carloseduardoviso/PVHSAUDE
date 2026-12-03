@@ -58,3 +58,11 @@ Restaurar binarios anteriores somente se compativeis com o schema. Se necessario
 - Teste confirmou selecao financeira HTTP 200 e cadastro integral HTTP 403 para usuario com apenas menu Financeiro.
 - Contratos autenticados HTTP 200; tratamento de 403 e 401 separado de indisponibilidade.
 - Ainda pendentes: inspecao visual autenticada e camera fisica.
+
+### Elegibilidade financeira na area do beneficiario
+
+- API me informa AptaAtendimento usando a mesma regra de elegibilidade do portal credenciado.
+- Emissao de QR exige elegibilidade atual; QR anterior continua sujeito a validacao em tempo real.
+- Carteirinha e dependentes deixam de apresentar situacao ativa quando a elegibilidade nao e confirmada, sem alterar status cadastral.
+- Homologacao integrada concluida com exit code 0 em 99,59 segundos: saldo vencido 100, parcial 40, quitacao 0 e estorno 40; paginas autenticadas e revogacao de sessoes aprovadas.
+- Inspecao visual e camera fisica ainda pendentes.

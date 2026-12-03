@@ -65,20 +65,19 @@ public class AcessoBeneficiarioController(IPortalAcessoService service, IConfirm
     public IActionResult Sessao() => Ok(Array.Empty<string>());
 
     [HttpGet("me"), Authorize(Roles = "Beneficiario")]
-    public Task<IActionResult> Me(CancellationToken ct) => Executar(async () =>
+    public Task<IActionResult> Me([FromServices] PVHSAUDE.Application.AppService.ElegibilidadeCarteirinhaService elegibilidade, CancellationToken ct) => Executar(async () =>
     {
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var usuarioId)) return Unauthorized();
-        return Ok(await service.MinhaAreaAsync(usuarioId, ct));
+        var model = await service.MinhaAreaAsync(usuarioId, ct); return Ok(model with { AptaAtendimento = await elegibilidade.ConsultarAsync(model.Id, model.Codigo, DateTime.UtcNow.AddHours(-4).Date, ct) });
     });
 
     [HttpGet("carteirinha/token"), Authorize(Roles = "Beneficiario")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public Task<IActionResult> TokenCarteirinha([FromServices] PVHSAUDE.Api.Services.CarteirinhaToken tokens, CancellationToken ct) => Executar(async () =>
+    public Task<IActionResult> TokenCarteirinha([FromServices] PVHSAUDE.Api.Services.CarteirinhaToken tokens, [FromServices] PVHSAUDE.Application.AppService.ElegibilidadeCarteirinhaService elegibilidade, CancellationToken ct) => Executar(async () =>
     {
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)) return Unauthorized();
         var model = await service.MinhaAreaAsync(id, ct);
-        if (PVHSAUDE.Application.AppService.RegraSituacaoCarteirinha.Avaliar(model.Status, model.DataInicio, model.DataValidade, DateTime.Today)
-            != PVHSAUDE.Application.AppService.SituacaoCarteirinha.Ativa)
+        if (!await elegibilidade.ConsultarAsync(model.Id, model.Codigo, DateTime.UtcNow.AddHours(-4).Date, ct))
             return StatusCode(403);
         return Ok(new { Token = tokens.Emitir(model.Id, model.Codigo) });
     });

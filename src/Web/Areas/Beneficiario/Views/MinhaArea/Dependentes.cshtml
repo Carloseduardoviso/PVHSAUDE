@@ -2,8 +2,9 @@
 @using PVHSAUDE.Application.AppService
 @{
     ViewData["Title"] = "Dependentes";
-    var hoje = DateTime.Today;
+    var hoje = DateTime.UtcNow.AddHours(-4).Date;
     var situacao = RegraSituacaoCarteirinha.Avaliar(Model.Status, Model.DataInicio, Model.DataValidade, hoje);
+    if (situacao == SituacaoCarteirinha.Ativa && Model.AptaAtendimento != true) situacao = (SituacaoCarteirinha)(-1);
     var ativa = situacao == SituacaoCarteirinha.Ativa;
     var motivo = situacao switch
     {

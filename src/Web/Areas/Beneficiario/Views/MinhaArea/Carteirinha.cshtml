@@ -2,7 +2,8 @@
 @using PVHSAUDE.Application.AppService
 @{
     ViewData["Title"] = "Carteirinha";
-    var situacao = RegraSituacaoCarteirinha.Avaliar(Model.Status, Model.DataInicio, Model.DataValidade, DateTime.Today);
+    var situacao = RegraSituacaoCarteirinha.Avaliar(Model.Status, Model.DataInicio, Model.DataValidade, DateTime.UtcNow.AddHours(-4).Date);
+    if (situacao == SituacaoCarteirinha.Ativa && Model.AptaAtendimento != true) situacao = (SituacaoCarteirinha)(-1);
     var (rotulo, cor, fundo, motivo) = situacao switch
     {
         SituacaoCarteirinha.Ativa => ("CARTEIRINHA ATIVA", "#166534", "#dcfce7", "Carteirinha regular e dentro do prazo de validade."),
@@ -72,7 +73,7 @@
     <div class="carteirinha-print-note">
         <strong>@rotulo</strong>
         <p>@motivo</p>
-        <p>Documento impresso em @DateTime.Today.ToString("dd/MM/yyyy"). Não comprova elegibilidade atual. Consulte a carteirinha digital para validação no atendimento.</p>
+        <p>Documento impresso em @DateTime.UtcNow.AddHours(-4).Date.ToString("dd/MM/yyyy"). Não comprova elegibilidade atual. Consulte a carteirinha digital para validação no atendimento.</p>
     </div>
     @if (ViewData["CarteirinhaQr"] is string qr)
     {
@@ -87,7 +88,7 @@
         <h2>Informações da carteirinha</h2>
         <dl class="beneficiario-details">
             <div><dt>Situação para atendimento</dt><dd>@rotulo</dd></div>
-            <div><dt>Prazo de validade</dt><dd>@(Model.DataValidade.Date < DateTime.Today ? "Vencida" : Model.DataValidade.Date == DateTime.Today ? "Vence hoje" : "Dentro do prazo")</dd></div>
+            <div><dt>Prazo de validade</dt><dd>@(Model.DataValidade.Date < DateTime.UtcNow.AddHours(-4).Date ? "Vencida" : Model.DataValidade.Date == DateTime.UtcNow.AddHours(-4).Date ? "Vence hoje" : "Dentro do prazo")</dd></div>
             <div><dt>Número da carteirinha</dt><dd>@Model.Codigo</dd></div>
             <div><dt>Plano</dt><dd>@Model.PlanoNome</dd></div>
         </dl>

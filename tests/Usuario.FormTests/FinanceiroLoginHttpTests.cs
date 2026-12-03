@@ -219,10 +219,16 @@ internal static class FinanceiroLoginHttpTests
    }
    await Autenticar(hb,"Auth/beneficiario",new{Cpf=cpf,Senha=senha});
    await Autenticar(hc,"api/portal-credenciado/login",new{Email=uc.Email,Senha=senha});
-   using var qr=await hb.GetAsync("api/acesso-beneficiario/carteirinha/token");
-   if(qr.StatusCode!=HttpStatusCode.OK)throw new Exception("Token carteirinha HTTP "+qr.StatusCode);
-   using var qj=JsonDocument.Parse(await qr.Content.ReadAsStringAsync());
-   var tokenCarteira=qj.RootElement.GetProperty("token").GetString();
+   string? tokenCarteira=null;
+   async Task ConferirArea(bool apta){
+    using var me=await hb.GetAsync("api/acesso-beneficiario/me");
+    var area=await me.Content.ReadFromJsonAsync<PVHSAUDE.Application.ViewModels.AreaBeneficiarioVm>();
+    if(me.StatusCode!=HttpStatusCode.OK || area?.AptaAtendimento!=apta)throw new Exception("Situacao area divergente");
+    using var qr=await hb.GetAsync("api/acesso-beneficiario/carteirinha/token");
+    if(qr.StatusCode!=(apta?HttpStatusCode.OK:HttpStatusCode.Forbidden))throw new Exception("Emissao QR divergente");
+    if(apta){using var qj=JsonDocument.Parse(await qr.Content.ReadAsStringAsync());tokenCarteira=qj.RootElement.GetProperty("token").GetString();}
+    Console.WriteLine("PASS area e emissao QR "+apta);
+   }
    async Task ConferirCarteira(string esperado){
     using var r=await hc.PostAsJsonAsync("api/portal-credenciado/validar",new{Token=tokenCarteira});
     if(r.StatusCode!=HttpStatusCode.OK)throw new Exception("Validacao carteira HTTP "+r.StatusCode);
@@ -231,21 +237,21 @@ internal static class FinanceiroLoginHttpTests
     Console.WriteLine("PASS portal credenciado "+esperado);
    }
    await ConferirPendencia(100m);
-   await ConferirCarteira("INAPTO");
+   await ConferirArea(false);
    Console.WriteLine("PASS inadimplencia HTTP saldo 100");
    await Baixar(60m);
    await ConferirPendencia(40m);
-   await ConferirCarteira("INAPTO");
+   await ConferirArea(false);
    Console.WriteLine("PASS inadimplencia parcial saldo 40");
    var ultimaBaixa=await Baixar(40m);
    await ConferirPendencia(0m);
-   await ConferirCarteira("APTO");
+   await ConferirArea(true); await ConferirCarteira("APTO");
    Console.WriteLine("PASS inadimplencia regularizada");
    using var reabertura=await h.PostAsJsonAsync($"{rp}/{ultimaBaixa}/estorno",new{Motivo=motivo});
    if(reabertura.StatusCode!=HttpStatusCode.NoContent)throw new Exception("Estorno vencida HTTP "+reabertura.StatusCode);
    await ConferirPendencia(40m);
-   await ConferirCarteira("INAPTO");
-   Console.WriteLine("PASS inadimplencia restabelecida apos estorno");
+   await ConferirArea(false);
+   await ConferirCarteira("INAPTO"); Console.WriteLine("PASS inadimplencia restabelecida apos estorno");
    var concorrentes=await Task.WhenAll(h.PostAsJsonAsync(rota,new{NumeroParcela=4}),h.PostAsJsonAsync(rota,new{NumeroParcela=4}));
    try {
     if(concorrentes.Count(x=>x.StatusCode==HttpStatusCode.OK)!=1 || concorrentes.Count(x=>x.StatusCode==HttpStatusCode.Conflict)!=1)throw new Exception("Geracao concorrente incorreta");

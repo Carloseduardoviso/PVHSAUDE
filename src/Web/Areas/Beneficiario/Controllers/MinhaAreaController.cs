@@ -59,8 +59,7 @@ public class MinhaAreaController(AcessoBeneficiarioApiClient acessos) : Controll
                 return RedirectToAction(nameof(Index));
             if (model is null) return NotFound();
             if (view == nameof(Carteirinha) &&
-                PVHSAUDE.Application.AppService.RegraSituacaoCarteirinha.Avaliar(model.Status, model.DataInicio, model.DataValidade, DateTime.Today)
-                    == PVHSAUDE.Application.AppService.SituacaoCarteirinha.Ativa)
+                model.AptaAtendimento == true)
             {
                 try
                 {
