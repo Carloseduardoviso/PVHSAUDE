@@ -15,6 +15,8 @@ $env:Jwt__Issuer='PVHSAUDE-Homologacao'
 $env:Jwt__Audience='PVHSAUDE-Homologacao'
 $env:AuditoriaSeguranca__Diretorio=Join-Path $logs 'auditoria'
 $env:Api__BaseUrl='http://127.0.0.1:15041/'
+& dotnet build "$root/tests/Usuario.FormTests/Usuario.FormTests.csproj" -m:1 --verbosity quiet
+if($LASTEXITCODE -ne 0){throw 'Compilacao dos testes falhou'}
 $api=$null;$web=$null
 try {
  $api=Start-Process dotnet -ArgumentList 'run --no-build --no-launch-profile --urls http://127.0.0.1:15041' -WorkingDirectory "$root\src\Api" -RedirectStandardOutput "$logs\api.log" -RedirectStandardError "$logs\api.err" -PassThru

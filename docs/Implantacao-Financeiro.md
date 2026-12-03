@@ -1,4 +1,4 @@
-﻿# Implantacao do modulo financeiro - 04.03.12
+# Implantacao do modulo financeiro - 04.03.12
 
 ## Condicoes obrigatorias
 - Homologar API real, navegador, concorrencia e idempotencia antes de liberar producao.
@@ -24,9 +24,20 @@ Revisar o SQL antes de aplicar. A API executa MigrateAsync na inicializacao: nao
 Interromper escritas, preservar evidencias e avaliar dados gravados apos a implantacao.
 Restaurar binarios anteriores somente se compativeis com o schema. Se necessario, restaurar backup mediante aprovacao e reconciliacao das movimentacoes posteriores. Nao executar Down destrutivo automaticamente.
 
+## Evidencias de homologacao funcional
+- API e Web em HTTPS local para o frontend, SQL Server LocalDB isolado.
+- 63 verificacoes integradas aprovadas: financeiro, concorrencia, login Web, carteirinha e isolamento.
+- Sessao do beneficiario usa endpoint proprio; sessao administrativa permanece restrita.
+- Publicacao Release API e Web e SQL idempotente gerados.
+- Modelo EF sem alteracoes pendentes; oito projetos sem vulnerabilidades conhecidas nas fontes NuGet consultadas.
+- Pacote sem appsettings.Development.json ou artifacts; campos conhecidos de senha SMTP, chave JWT e conexao vazios.
+- Limite de requisicoes preservado; avaliar capacidade de atendimento do credenciado antes de producao.
+
+- Regressao: 426 verificacoes aprovadas; revogacao JWT e cookie validada na suite integrada atual.
+- Suite legada de revogacao ainda depende do banco anterior; usar a suite integrada atual.
+
 ## Pendencias de liberacao
-- Fluxo HTTP real administrativo e verificacao CSRF no navegador.
-- Concorrencia de pagamentos, duplicidade e identificadores cruzados.
-- Indicadores e elegibilidade com banco real de homologacao.
-- Validacao visual e aceite do responsavel.
+- Verificacao visual em navegador, incluindo camera e QR Code.
 - Revisao de configuracoes e segredos do ambiente final.
+- Aceite do responsavel, backup restauravel e janela de implantacao autorizada.
+- Asaas permanece desabilitado.

@@ -60,6 +60,10 @@ public class AcessoBeneficiarioController(IPortalAcessoService service, IConfirm
     public Task<IActionResult> Reativar(Guid usuarioId, CancellationToken ct) =>
         Executar(async () => { await service.DefinirBloqueioAsync(usuarioId, false, ct); return NoContent(); });
 
+    [HttpGet("sessao"), Authorize(Roles = "Beneficiario")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult Sessao() => Ok(Array.Empty<string>());
+
     [HttpGet("me"), Authorize(Roles = "Beneficiario")]
     public Task<IActionResult> Me(CancellationToken ct) => Executar(async () =>
     {

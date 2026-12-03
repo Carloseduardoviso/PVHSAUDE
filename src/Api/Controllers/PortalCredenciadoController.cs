@@ -37,7 +37,7 @@ public sealed class PortalCredenciadoController(AutenticacaoCredenciadoService a
         return Ok(new { Resultado = apto ? "APTO" : "INAPTO" });
     }
 
-    public sealed record ConsultaCarteirinhaVm([property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(4096)] string Token);
+    public sealed record ConsultaCarteirinhaVm([param: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(4096)] string Token);
 
     [HttpGet("sessao")]
     public IActionResult Sessao() => NoContent();

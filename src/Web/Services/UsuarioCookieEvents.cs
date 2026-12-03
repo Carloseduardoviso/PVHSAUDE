@@ -31,7 +31,7 @@ public class UsuarioCookieEvents(IHttpClientFactory factory) : CookieAuthenticat
     public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
     {
         using var client = factory.CreateClient("default");
-        using var request = new HttpRequestMessage(HttpMethod.Get, "Auth/sessao");
+        using var request = new HttpRequestMessage(HttpMethod.Get, context.Scheme.Name == BeneficiarioAuthentication.Scheme ? "api/acesso-beneficiario/sessao" : "Auth/sessao");
         
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", context.Properties.GetTokenValue("access_token"));
 

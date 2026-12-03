@@ -49,7 +49,7 @@ namespace PVHSAUDE.Api.Configs
                         {
                             var action = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>();
                             if (action?.ControllerName != "AcessoBeneficiario" ||
-                                action.ActionName is not ("Me" or "TokenCarteirinha" or "AlterarSenha"))
+                                action.ActionName is not ("Me" or "TokenCarteirinha" or "AlterarSenha" or "Sessao"))
                             {
                                 context.Fail("Sessão restrita à área do beneficiário.");
                                 return;

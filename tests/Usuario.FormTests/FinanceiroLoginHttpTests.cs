@@ -41,6 +41,13 @@ internal static class FinanceiroLoginHttpTests
    if(contratos.StatusCode!=HttpStatusCode.OK)throw new Exception("Contratos HTTP "+contratos.StatusCode);
    Console.WriteLine("PASS contratos autenticados HTTP 200");
    var dia=DateTime.UtcNow.AddHours(-4).Date;
+   var indicadoresRota=$"api/financeiro/indicadores?inicio={dia:yyyy-MM-dd}&fim={dia.AddMonths(2):yyyy-MM-dd}";
+   async Task<PVHSAUDE.Application.AppService.IndicadoresFinanceirosVm> Indicadores(){
+    using var r=await h.GetAsync(indicadoresRota);
+    if(r.StatusCode!=HttpStatusCode.OK)throw new Exception("Indicadores HTTP "+r.StatusCode);
+    return await r.Content.ReadFromJsonAsync<PVHSAUDE.Application.AppService.IndicadoresFinanceirosVm>() ?? throw new Exception("Indicadores vazios");
+   }
+   var antes=await Indicadores();
    var numero="TEST-"+Guid.NewGuid().ToString("N");
    var plano=new Plano(numero,null,100m,Periodicidade.Mensal,null);
    var cpf=Random.Shared.NextInt64(10000000000L,99999999999L).ToString();
@@ -138,6 +145,205 @@ internal static class FinanceiroLoginHttpTests
    var finalEstorno=await db.Pagamentos.AsNoTracking().SingleAsync(x=>x.Id==segundoPagamentoId);
    if(finalEstorno.EstornadoEmUtc!=estornado.EstornadoEmUtc || finalEstorno.MotivoEstorno!=motivo)throw new Exception("Auditoria alterada");
    Console.WriteLine("PASS auditoria original preservada");
+   var cancelRota=$"{rota}/{mensalidadeId}/cancelamento";
+   var motivoCancel="Cancelamento ficticio homologacao";
+   using var bloqueado=await h.PostAsJsonAsync(cancelRota,new{Motivo=motivoCancel});
+   if(bloqueado.StatusCode!=HttpStatusCode.Conflict && bloqueado.StatusCode!=HttpStatusCode.BadRequest)throw new Exception("Cancelamento com pagamento HTTP "+bloqueado.StatusCode);
+   Console.WriteLine("PASS cancelamento com pagamento ativo rejeitado");
+   using var estornoRestante=await h.PostAsJsonAsync($"{pagamentoRota}/{pagamentoId}/estorno",new{Motivo=motivo});
+   if(estornoRestante.StatusCode!=HttpStatusCode.NoContent)throw new Exception("Estorno restante HTTP "+estornoRestante.StatusCode);
+   using var cancelado=await h.PostAsJsonAsync(cancelRota,new{Motivo=motivoCancel});
+   if(cancelado.StatusCode!=HttpStatusCode.NoContent)throw new Exception("Cancelamento HTTP "+cancelado.StatusCode);
+   Console.WriteLine("PASS cancelamento HTTP 204");
+   var cobranca=await db.Mensalidades.AsNoTracking().SingleAsync(x=>x.Id==mensalidadeId);
+   if(cobranca.DataCancelamento==null || cobranca.CanceladoEmUtc==null || cobranca.CanceladoPorId!=u.Id || cobranca.MotivoCancelamento!=motivoCancel)throw new Exception("Auditoria cancelamento incorreta");
+   Console.WriteLine("PASS auditoria cancelamento persistida");
+   using var novoPg=await h.PostAsJsonAsync(pagamentoRota,new{SolicitacaoId=Guid.NewGuid(),Valor=1m,DataPagamento=dia,FormaPagamento="PIX"});
+   if(novoPg.StatusCode!=HttpStatusCode.Conflict && novoPg.StatusCode!=HttpStatusCode.BadRequest)throw new Exception("Pagamento cancelado HTTP "+novoPg.StatusCode);
+   Console.WriteLine("PASS pagamento em cobranca cancelada rejeitado");
+   using var novoCancel=await h.PostAsJsonAsync(cancelRota,new{Motivo="Outro motivo"});
+   if(novoCancel.StatusCode!=HttpStatusCode.Conflict && novoCancel.StatusCode!=HttpStatusCode.BadRequest)throw new Exception("Cancelamento repetido HTTP "+novoCancel.StatusCode);
+   var preservada=await db.Mensalidades.AsNoTracking().SingleAsync(x=>x.Id==mensalidadeId);
+   var historico=await db.Pagamentos.AsNoTracking().Where(x=>x.MensalidadeId==mensalidadeId).ToListAsync();
+   if(preservada.CanceladoEmUtc!=cobranca.CanceladoEmUtc || preservada.MotivoCancelamento!=motivoCancel || historico.Count!=2 || historico.Any(x=>x.EstornadoEmUtc==null))throw new Exception("Historico cancelamento incorreto");
+   Console.WriteLine("PASS cancelamento duplicado rejeitado e historico preservado");
+   var depois=await Indicadores();
+   if(depois.ValorCobrancas-antes.ValorCobrancas!=200m || depois.Recebido!=antes.Recebido || depois.Saldo-antes.Saldo!=200m || depois.SaldoVencido!=antes.SaldoVencido)throw new Exception("Totais indicadores incorretos");
+   Console.WriteLine("PASS indicadores HTTP totais e saldo corretos");
+   if(depois.CobrancasCanceladas-antes.CobrancasCanceladas!=1 || depois.PagamentosEstornados-antes.PagamentosEstornados!=2)throw new Exception("Contagem auditoria incorreta");
+   Console.WriteLine("PASS indicadores cancelamentos e estornos corretos");
+   if(depois.BeneficiariosComCobrancas-antes.BeneficiariosComCobrancas!=1 || depois.BeneficiariosInadimplentes!=antes.BeneficiariosInadimplentes || depois.TaxaInadimplencia!=decimal.Round(100m*depois.BeneficiariosInadimplentes/depois.BeneficiariosComCobrancas,2))throw new Exception("Indicadores beneficiarios incorretos");
+   Console.WriteLine("PASS indicadores beneficiarios distintos e taxa correta");
+   using var filtroInvalido=await h.GetAsync($"api/financeiro/indicadores?inicio={dia:yyyy-MM-dd}&fim={dia.AddDays(-1):yyyy-MM-dd}");
+   if(filtroInvalido.StatusCode!=HttpStatusCode.BadRequest)throw new Exception("Filtro indicadores HTTP "+filtroInvalido.StatusCode);
+   Console.WriteLine("PASS indicadores filtro invalido rejeitado");
+   var vencimento=dia.AddDays(-2);
+   using var contratoVencido=await h.PostAsJsonAsync("api/financeiro/contratos",new{Numero=numero+"-V",BeneficiarioId=b.Id,DataContratacao=vencimento,PrimeiroVencimento=vencimento});
+   if(contratoVencido.StatusCode!=HttpStatusCode.OK)throw new Exception("Contrato vencido HTTP "+contratoVencido.StatusCode);
+   using var cv=JsonDocument.Parse(await contratoVencido.Content.ReadAsStringAsync());
+   var rv=$"api/financeiro/contratos/{cv.RootElement.GetProperty("id").GetGuid()}/mensalidades";
+   using var mv=await h.PostAsJsonAsync(rv,new{NumeroParcela=1});
+   if(mv.StatusCode!=HttpStatusCode.OK)throw new Exception("Mensalidade vencida HTTP "+mv.StatusCode);
+   using var mvid=JsonDocument.Parse(await mv.Content.ReadAsStringAsync());
+   var rp=$"{rv}/{mvid.RootElement.GetProperty("id").GetGuid()}/pagamentos";
+   async Task ConferirPendencia(decimal saldo){
+    using var r=await h.GetAsync("api/financeiro/inadimplencia?beneficiarioId="+b.Id);
+    if(r.StatusCode!=HttpStatusCode.OK)throw new Exception("Inadimplencia HTTP "+r.StatusCode);
+    var lista=await r.Content.ReadFromJsonAsync<PVHSAUDE.Application.AppService.BeneficiarioInadimplenciaVm[]>() ?? throw new Exception("Lista nula");
+    if(saldo==0){if(lista.Length!=0)throw new Exception("Pendencia indevida");return;}
+    if(lista.Length!=1 || lista[0].BeneficiarioId!=b.Id || lista[0].SaldoVencido!=saldo || lista[0].QuantidadeVencidas!=1 || lista[0].MaiorAtrasoDias!=2)throw new Exception("Pendencia incorreta");
+   }
+   async Task<Guid> Baixar(decimal valor){
+    using var r=await h.PostAsJsonAsync(rp,new{SolicitacaoId=Guid.NewGuid(),Valor=valor,DataPagamento=dia,FormaPagamento="PIX"});
+    if(r.StatusCode!=HttpStatusCode.OK)throw new Exception("Baixa vencida HTTP "+r.StatusCode);
+    using var j=JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+    return j.RootElement.GetProperty("id").GetGuid();
+   }
+   b.DefinirStatus(StatusBeneficiario.Ativo);
+   var estabelecimento=new Credenciado(numero,numero,Random.Shared.NextInt64(10000000000000L,99999999999999L).ToString(),null,null,null,null,null,null,null,null,TipoCredenciado.Clinica,StatusCredenciamento.Ativo);
+   var ub=new Usuario{NomeCompleto=numero,Email=numero+"-b@example.test",EmailNormalizado=(numero+"-b@example.test").ToUpperInvariant(),Role=Role.Beneficiario,Ativo=true,CpfSolicitado=cpf,BeneficiarioId=b.Id};
+   var uc=new Usuario{NomeCompleto=numero,Email=numero+"-c@example.test",EmailNormalizado=(numero+"-c@example.test").ToUpperInvariant(),Role=Role.Credenciado,Ativo=true};
+   uc.VincularCredenciado(estabelecimento.Id);
+   ub.SenhaHash=new PasswordHasher<Usuario>().HashPassword(ub,senha);
+   uc.SenhaHash=new PasswordHasher<Usuario>().HashPassword(uc,senha);
+   db.AddRange(estabelecimento,ub,uc);
+   await db.SaveChangesAsync();
+   try {
+   using var hb=new HttpClient{BaseAddress=h.BaseAddress};
+   using var hc=new HttpClient{BaseAddress=h.BaseAddress};
+   async Task Autenticar(HttpClient cliente,string caminho,object dados){
+    using var r=await cliente.PostAsJsonAsync(caminho,dados);
+    if(r.StatusCode!=HttpStatusCode.OK)throw new Exception("Login portal HTTP "+r.StatusCode);
+    using var j=JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+    cliente.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",j.RootElement.GetProperty("token").GetString());
+   }
+   await Autenticar(hb,"Auth/beneficiario",new{Cpf=cpf,Senha=senha});
+   await Autenticar(hc,"api/portal-credenciado/login",new{Email=uc.Email,Senha=senha});
+   using var qr=await hb.GetAsync("api/acesso-beneficiario/carteirinha/token");
+   if(qr.StatusCode!=HttpStatusCode.OK)throw new Exception("Token carteirinha HTTP "+qr.StatusCode);
+   using var qj=JsonDocument.Parse(await qr.Content.ReadAsStringAsync());
+   var tokenCarteira=qj.RootElement.GetProperty("token").GetString();
+   async Task ConferirCarteira(string esperado){
+    using var r=await hc.PostAsJsonAsync("api/portal-credenciado/validar",new{Token=tokenCarteira});
+    if(r.StatusCode!=HttpStatusCode.OK)throw new Exception("Validacao carteira HTTP "+r.StatusCode);
+    using var j=JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+    if(j.RootElement.GetProperty("resultado").GetString()!=esperado)throw new Exception("Elegibilidade incorreta: "+esperado);
+    Console.WriteLine("PASS portal credenciado "+esperado);
+   }
+   await ConferirPendencia(100m);
+   await ConferirCarteira("INAPTO");
+   Console.WriteLine("PASS inadimplencia HTTP saldo 100");
+   await Baixar(60m);
+   await ConferirPendencia(40m);
+   await ConferirCarteira("INAPTO");
+   Console.WriteLine("PASS inadimplencia parcial saldo 40");
+   var ultimaBaixa=await Baixar(40m);
+   await ConferirPendencia(0m);
+   await ConferirCarteira("APTO");
+   Console.WriteLine("PASS inadimplencia regularizada");
+   using var reabertura=await h.PostAsJsonAsync($"{rp}/{ultimaBaixa}/estorno",new{Motivo=motivo});
+   if(reabertura.StatusCode!=HttpStatusCode.NoContent)throw new Exception("Estorno vencida HTTP "+reabertura.StatusCode);
+   await ConferirPendencia(40m);
+   await ConferirCarteira("INAPTO");
+   Console.WriteLine("PASS inadimplencia restabelecida apos estorno");
+   var concorrentes=await Task.WhenAll(h.PostAsJsonAsync(rota,new{NumeroParcela=4}),h.PostAsJsonAsync(rota,new{NumeroParcela=4}));
+   try {
+    if(concorrentes.Count(x=>x.StatusCode==HttpStatusCode.OK)!=1 || concorrentes.Count(x=>x.StatusCode==HttpStatusCode.Conflict)!=1)throw new Exception("Geracao concorrente incorreta");
+    if(await db.Mensalidades.CountAsync(x=>x.ContratoId==id && x.NumeroParcela==4)!=1)throw new Exception("Parcela concorrente duplicada");
+    Console.WriteLine("PASS geracao concorrente sem duplicidade");
+   } finally {foreach(var r in concorrentes)r.Dispose();}
+   var alvo=parcelas[1].Id;
+   var rotaConc=$"{rota}/{alvo}/pagamentos";
+   var mesmoPedido=new{SolicitacaoId=Guid.NewGuid(),Valor=60m,DataPagamento=dia,FormaPagamento="PIX"};
+   var retries=await Task.WhenAll(h.PostAsJsonAsync(rotaConc,mesmoPedido),h.PostAsJsonAsync(rotaConc,mesmoPedido));
+   try {
+    if(retries.Any(x=>x.StatusCode!=HttpStatusCode.OK))throw new Exception("Retry concorrente falhou");
+    using var j1=JsonDocument.Parse(await retries[0].Content.ReadAsStringAsync());
+    using var j2=JsonDocument.Parse(await retries[1].Content.ReadAsStringAsync());
+    if(j1.RootElement.GetProperty("id").GetGuid()!=j2.RootElement.GetProperty("id").GetGuid() || await db.Pagamentos.CountAsync(x=>x.MensalidadeId==alvo)!=1)throw new Exception("Retry concorrente duplicado");
+    Console.WriteLine("PASS pagamento concorrente idempotente");
+   } finally {foreach(var r in retries)r.Dispose();}
+   var disputa=await Task.WhenAll(h.PostAsJsonAsync(rotaConc,new{SolicitacaoId=Guid.NewGuid(),Valor=40m,DataPagamento=dia,FormaPagamento="PIX"}),h.PostAsJsonAsync(rotaConc,new{SolicitacaoId=Guid.NewGuid(),Valor=40m,DataPagamento=dia,FormaPagamento="PIX"}));
+   try {
+    if(disputa.Count(x=>x.StatusCode==HttpStatusCode.OK)!=1 || disputa.Count(x=>x.StatusCode==HttpStatusCode.Conflict || x.StatusCode==HttpStatusCode.BadRequest)!=1)throw new Exception("Disputa saldo incorreta");
+    var registros=await db.Pagamentos.AsNoTracking().Where(x=>x.MensalidadeId==alvo).ToListAsync();
+    if(registros.Count!=2 || registros.Sum(x=>x.Valor)!=100m)throw new Exception("Saldo concorrente incorreto");
+    Console.WriteLine("PASS pagamentos concorrentes respeitam saldo");
+   using var webHandler=new HttpClientHandler{AllowAutoRedirect=false,ServerCertificateCustomValidationCallback=(request,cert,chain,errors)=>request.RequestUri?.IsLoopback==true};
+   using var webClient=new HttpClient(webHandler){BaseAddress=new Uri("https://localhost:15042/")};
+   using var anonWeb=await webClient.GetAsync("Administracao/Financeiro");
+   if(anonWeb.StatusCode!=HttpStatusCode.Redirect)throw new Exception("Painel anonimo HTTP "+anonWeb.StatusCode);
+   using var loginWeb=await webClient.GetAsync("Conta/Login");
+   var htmlLogin=await loginWeb.Content.ReadAsStringAsync();
+   var antiforgery=System.Text.RegularExpressions.Regex.Match(htmlLogin,"name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+   if(loginWeb.StatusCode!=HttpStatusCode.OK || string.IsNullOrEmpty(antiforgery))throw new Exception("Formulario login web invalido");
+   using var entrar=await webClient.PostAsync("Conta/Login",new FormUrlEncodedContent(new Dictionary<string,string>{{"Email",email},{"Senha",senha},{"__RequestVerificationToken",antiforgery}}));
+   if(entrar.StatusCode!=HttpStatusCode.Redirect)throw new Exception("Login web HTTP "+entrar.StatusCode);
+   Console.WriteLine("PASS login administrativo web e antiforgery");
+   using var painel=await webClient.GetAsync($"Administracao/Financeiro?inicio={dia:yyyy-MM-dd}&fim={dia.AddMonths(3):yyyy-MM-dd}");
+   var htmlPainel=await painel.Content.ReadAsStringAsync();
+   if(painel.StatusCode!=HttpStatusCode.OK || !htmlPainel.Contains("Taxa de inadimplencia") || !htmlPainel.Contains("Exportar CSV") || htmlPainel.Contains("Nao foi possivel carregar os dados financeiros"))throw new Exception("Painel web nao renderizado");
+   Console.WriteLine("PASS painel financeiro Razor com API real");
+   using var listaWeb=await webClient.GetAsync($"Administracao/Financeiro/Mensalidades?inicio={dia:yyyy-MM-dd}&fim={dia.AddMonths(3):yyyy-MM-dd}&beneficiarioId={b.Id}");
+   var htmlLista=await listaWeb.Content.ReadAsStringAsync();
+   if(listaWeb.StatusCode!=HttpStatusCode.OK || !htmlLista.Contains(numero) || !htmlLista.Contains("Registrar pagamento"))throw new Exception("Lista web nao renderizada");
+   Console.WriteLine("PASS mensalidades Razor com dados reais");
+   using var csvWeb=await webClient.GetAsync("Administracao/Financeiro/ExportarInadimplencia");
+   if(csvWeb.StatusCode!=HttpStatusCode.OK || csvWeb.Content.Headers.ContentType?.MediaType!="text/csv")throw new Exception("CSV web invalido");
+   Console.WriteLine("PASS exportacao CSV web");
+   async Task<string> FormToken(HttpClient client,string path){
+    using var r=await client.GetAsync(path);
+    var html=await r.Content.ReadAsStringAsync();
+    var t=System.Text.RegularExpressions.Regex.Match(html,"name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+    if(r.StatusCode!=HttpStatusCode.OK || string.IsNullOrEmpty(t))throw new Exception("Formulario portal invalido "+path);
+    return t;
+   }
+   using var bh=new HttpClientHandler{AllowAutoRedirect=false,ServerCertificateCustomValidationCallback=(request,cert,chain,errors)=>request.RequestUri?.IsLoopback==true};
+   using var ch=new HttpClientHandler{AllowAutoRedirect=false,ServerCertificateCustomValidationCallback=(request,cert,chain,errors)=>request.RequestUri?.IsLoopback==true};
+   using var bw=new HttpClient(bh){BaseAddress=webClient.BaseAddress};
+   using var cw=new HttpClient(ch){BaseAddress=webClient.BaseAddress};
+   // Preserve the production rate limit; wait for a new window before portal login.
+   await Task.Delay(TimeSpan.FromSeconds(61));
+   var bl="Beneficiario/BeneficiarioConta/Login";
+   var cl="Credenciado/Portal/Login";
+   using var br=await bw.PostAsync(bl,new FormUrlEncodedContent(new Dictionary<string,string>{{"Cpf",cpf},{"Senha",senha},{"__RequestVerificationToken",await FormToken(bw,bl)}}));
+   if(br.StatusCode!=HttpStatusCode.Redirect)throw new Exception("Login beneficiario web "+br.StatusCode);
+   using var area=await bw.GetAsync("Beneficiario/MinhaArea");
+   if(area.StatusCode!=HttpStatusCode.OK || !(await area.Content.ReadAsStringAsync()).Contains(numero))throw new Exception("Area beneficiario web invalida");
+   Console.WriteLine("PASS beneficiario web login e area privada");
+   using var cr=await cw.PostAsync(cl,new FormUrlEncodedContent(new Dictionary<string,string>{{"Email",uc.Email},{"Senha",senha},{"__RequestVerificationToken",await FormToken(cw,cl)}}));
+   if(cr.StatusCode!=HttpStatusCode.Redirect)throw new Exception("Login credenciado web "+cr.StatusCode);
+   var ctWeb=await FormToken(cw,"Credenciado/Portal");
+   using var validacaoWeb=await cw.PostAsync("Credenciado/Portal/Validar",new FormUrlEncodedContent(new Dictionary<string,string>{{"token",tokenCarteira!},{"__RequestVerificationToken",ctWeb}}));
+   if(validacaoWeb.StatusCode!=HttpStatusCode.OK || !(await validacaoWeb.Content.ReadAsStringAsync()).Contains("<strong>INAPTO</strong>"))throw new Exception("Validacao credenciado web invalida");
+   Console.WriteLine("PASS credenciado web login e validacao INAPTO");
+   using var negado=await bw.GetAsync("Administracao/Financeiro");
+   if(negado.StatusCode!=HttpStatusCode.Redirect)throw new Exception("Isolamento beneficiario web falhou");
+   Console.WriteLine("PASS isolamento administrativo web");
+   var contaRota="api/acesso-beneficiario/contas/"+ub.Id;
+   using var proibido=await hb.PostAsync(contaRota+"/bloquear",null);
+   if(proibido.StatusCode!=HttpStatusCode.Unauthorized)throw new Exception("Bloqueio indevido");
+   Console.WriteLine("PASS beneficiario nao bloqueia contas");
+   using var bloqueio=await h.PostAsync(contaRota+"/bloquear",null);
+   if(bloqueio.StatusCode!=HttpStatusCode.NoContent)throw new Exception("Bloqueio administrativo "+bloqueio.StatusCode);
+   using var revogado=await hb.GetAsync("api/acesso-beneficiario/sessao");
+   if(revogado.StatusCode!=HttpStatusCode.Unauthorized)throw new Exception("JWT nao revogado");
+   using var webRevogado=await bw.GetAsync("Beneficiario/MinhaArea");
+   if(webRevogado.StatusCode!=HttpStatusCode.Redirect)throw new Exception("Cookie nao revogado");
+   Console.WriteLine("PASS bloqueio revoga JWT e cookie");
+   using var loginBloqueado=await hb.PostAsJsonAsync("Auth/beneficiario",new{Cpf=cpf,Senha=senha});
+   if(loginBloqueado.StatusCode!=HttpStatusCode.Unauthorized)throw new Exception("Login bloqueado aceito");
+   Console.WriteLine("PASS login bloqueado rejeitado");
+   using var reativado=await h.PostAsync(contaRota+"/reativar",null);
+   if(reativado.StatusCode!=HttpStatusCode.NoContent)throw new Exception("Reativacao "+reativado.StatusCode);
+   using var antigo=await hb.GetAsync("api/acesso-beneficiario/sessao");
+   if(antigo.StatusCode!=HttpStatusCode.Unauthorized)throw new Exception("JWT antigo aceito");
+   await Autenticar(hb,"Auth/beneficiario",new{Cpf=cpf,Senha=senha});
+   using var novo=await hb.GetAsync("api/acesso-beneficiario/sessao");
+   if(novo.StatusCode!=HttpStatusCode.OK)throw new Exception("Nova sessao rejeitada");
+   Console.WriteLine("PASS reativacao exige novo JWT");
+   } finally {foreach(var r in disputa)r.Dispose();}
+   } finally { ub.Ativo=false; uc.Ativo=false; await db.SaveChangesAsync(); }
   } finally {
    u.Ativo=false;
    await db.SaveChangesAsync();
