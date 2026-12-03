@@ -8,7 +8,7 @@ public class BeneficiarioEntradaVm
 {
     [Required, StringLength(150)] public string Nome { get; set; } = string.Empty;
     [Required, StringLength(18), RegularExpression(@"(?:\d{11}|\d{14}|\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2})")] public string Cpf { get; set; } = string.Empty;
-    [DataType(DataType.Date)] public DateTime DataNascimento { get; set; }
+    [Required, DataNascimento, DataType(DataType.Date)] public DateTime DataNascimento { get; set; }
     [StringLength(20)] public string? Telefone { get; set; }
     [EmailAddress] public string? Email { get; set; }
     [StringLength(250)] public string? Endereco { get; set; }

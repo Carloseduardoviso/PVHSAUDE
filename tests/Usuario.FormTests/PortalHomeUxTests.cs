@@ -95,6 +95,24 @@ internal static class PortalHomeUxTests
             consultaController.Contains("StringComparison.OrdinalIgnoreCase") &&
             consultaView.Contains("method=\"get\""),
             "consulta valida e limita número da carteirinha sem aceitar entrada excessiva");
+        var beneficiariosApi = File.ReadAllText(Path.Combine(root, "..", "Api", "Controllers", "BeneficiariosController.cs"));
+        var beneficiarioMvc = File.ReadAllText(Path.Combine(root, "Areas", "Administracao", "Controllers", "BeneficiarioController.cs"));
+        var beneficiarioService = File.ReadAllText(Path.Combine(root, "..", "Application", "AppService", "BeneficiarioService.cs"));
+        Check(beneficiariosApi.Contains("AcessoMenu.PodeAcessar(User, \"Beneficiario\")") &&
+            beneficiariosApi.Contains("PodeGerenciar()") && beneficiariosApi.Contains("PodeExcluir()"),
+            "API de beneficiários valida menu e separa consulta, gerenciamento e exclusão por perfil");
+        Check(beneficiarioMvc.Contains("[Authorize(Roles = \"Administrador,Gestor\")]") &&
+            beneficiarioMvc.Contains("ValidateAntiForgeryToken"),
+            "telas de cadastro, edição e inativação restringem alterações a gestor e administrador com antiforgery");
+        Check(beneficiarioService.Contains("ValidarDependentes(null") &&
+            beneficiarioService.Contains("ValidarDependentes(id") &&
+            beneficiarioService.Contains("cpfs.Distinct(StringComparer.Ordinal)") &&
+            beneficiarioService.Contains("Este CPF já está vinculado a outro dependente"),
+            "serviço impede CPF repetido entre titular e dependentes ou entre cadastros");
+        Check(beneficiarioService.Contains("lista.Count > 5") &&
+            beneficiarioService.Contains("Enum.IsDefined(vm.Status)") &&
+            File.ReadAllText(Path.Combine(root, "..", "Application", "ViewModels", "BeneficiarioEntradaVm.cs")).Contains("[Required, DataNascimento"),
+            "cadastro valida limite de dependentes, enum de situação e data de nascimento do titular");
         var css = File.ReadAllText(Path.Combine(root, "wwwroot", "css", "site.css"));
         Check(css.Contains(".rede-lista .rede-acoes") &&
             css.Contains("grid-template-columns: repeat(2, minmax(0, 1fr))") &&

@@ -38,8 +38,29 @@ public class BeneficiarioService(IEntityRepository<Beneficiario> repository, IEn
             if (vm.PlanoId == Guid.Empty)
                 throw new ServiceException(ServiceError.Invalid, "Selecione um plano para a pessoa física.");
         }
+        if (!Enum.IsDefined(vm.Status) || !Enum.IsDefined(vm.TipoPessoa))
+            throw new ServiceException(ServiceError.Validation, "Situação ou tipo de pessoa inválido.");
         if (vm.DataValidade < vm.DataInicio)
             throw new ServiceException(ServiceError.Validation, "A validade do benefício deve ser posterior à data de início.");
+    }
+    private async Task ValidarDependentes(Guid? beneficiarioId, string cpfTitular,
+        List<DependenteEntradaVm>? lista, CancellationToken ct)
+    {
+        if (lista is null) return;
+        if (lista.Count > 5)
+            throw new ServiceException(ServiceError.Validation, "É permitido cadastrar no máximo 5 dependentes.");
+        var cpfs = lista.Select(x => Digitos(x.Cpf)).ToArray();
+        if (cpfs.Any(cpf => cpf == cpfTitular) || cpfs.Distinct(StringComparer.Ordinal).Count() != cpfs.Length)
+            throw new ServiceException(ServiceError.Conflict, "O CPF do titular ou de outro dependente já está informado neste cadastro.");
+        foreach (var cpf in cpfs)
+        {
+            if (await dependentes.ExisteAsync(x => x.Cpf == cpf &&
+                (!beneficiarioId.HasValue || x.BeneficiarioId != beneficiarioId.Value), ct))
+                throw new ServiceException(ServiceError.Conflict, "Este CPF já está vinculado a outro dependente.");
+            if (await repository.ExisteAsync(x => x.Cpf == cpf &&
+                (!beneficiarioId.HasValue || x.Id != beneficiarioId.Value), ct))
+                throw new ServiceException(ServiceError.Conflict, "Este CPF já pertence a outro titular.");
+        }
     }
     private async Task ValidarDocumento(Guid? id, string cpf, CancellationToken ct)
     {
@@ -50,6 +71,7 @@ public class BeneficiarioService(IEntityRepository<Beneficiario> repository, IEn
     {
         await ValidarPlano(vm, ct);
         await ValidarDocumento(null, Digitos(vm.Cpf), ct);
+        await ValidarDependentes(null, Digitos(vm.Cpf), vm.Dependentes, ct);
         if (vm.Dependentes?.Any(x => x.Id != Guid.Empty) == true)
             throw new ServiceException(ServiceError.Invalid, "Novos dependentes não devem possuir um identificador.");
         var ano = DateTime.UtcNow.Year;
@@ -69,6 +91,7 @@ public class BeneficiarioService(IEntityRepository<Beneficiario> repository, IEn
         var ano = DateTime.UtcNow.Year;
         var proximo = await ProximoNumeroAsync(ct);
         await ValidarDocumento(id, Digitos(vm.Cpf), ct);
+        await ValidarDependentes(id, Digitos(vm.Cpf), vm.Dependentes, ct);
         if (vm.Dependentes is { } lista &&
             (lista.Any(d => d.Id != Guid.Empty && !entity.Dependentes.Any(x => x.Id == d.Id)) ||
             lista.Where(d => d.Id != Guid.Empty).GroupBy(d => d.Id).Any(g => g.Count() > 1)))

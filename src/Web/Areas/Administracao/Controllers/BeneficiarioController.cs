@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Web.Models;
 using Web.Services;
@@ -24,6 +25,7 @@ public class BeneficiarioController(BeneficiarioApiClient beneficiarios, PlanoAp
     }
 
     [HttpGet]
+    [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Create(CancellationToken cancellationToken)
     {
         await CarregarPlanos(cancellationToken);
@@ -93,6 +95,7 @@ public class BeneficiarioController(BeneficiarioApiClient beneficiarios, PlanoAp
     }
 
     [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Create(BeneficiarioVm model, CancellationToken cancellationToken)
     {
         await CarregarPlanos(cancellationToken);
@@ -105,6 +108,7 @@ public class BeneficiarioController(BeneficiarioApiClient beneficiarios, PlanoAp
     }
 
     [HttpGet]
+    [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Edit(Guid id, CancellationToken cancellationToken)
     {
         var model = await beneficiarios.ObterAsync(id, cancellationToken);
@@ -114,6 +118,7 @@ public class BeneficiarioController(BeneficiarioApiClient beneficiarios, PlanoAp
     }
 
     [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Edit(BeneficiarioVm model, CancellationToken cancellationToken)
     {
         await CarregarPlanos(cancellationToken);
@@ -126,6 +131,7 @@ public class BeneficiarioController(BeneficiarioApiClient beneficiarios, PlanoAp
     }
 
     [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Inativar(Guid id, CancellationToken cancellationToken)
     {
         try
