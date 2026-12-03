@@ -38,12 +38,14 @@ internal static class ApiDatabaseTests
         var empresaService = new CredenciadoService(empresasRepo, planosRepo, new EntityRepository<CredenciadoEspecialidade>(db),
             new EntityRepository<CredenciadoProcedimento>(db), work, mapper, storage, new EntityRepository<CredenciadoImagem>(db), beneficiariosRepo);
         var empresas = new CredenciadosController(empresaService);
-        var entrada = new CredenciadoEntradaVm { PlanoId = plano.Id, RazaoSocial = "Empresa", NomeFantasia = "Clínica",
-            Cnpj = "12.345.678/0001-90", Tipo = TipoCredenciado.Clinica, StatusCredenciamento = StatusCredenciamento.Ativo,
+        var entrada = new CredenciadoEntradaVm { PlanoId = plano.Id, RazaoSocial = "Empresa", NomeFantasia = "Studio Estética Homologação",
+            Cnpj = "12.345.678/0001-90", Tipo = TipoCredenciado.EsteticaBeleza, StatusCredenciamento = StatusCredenciamento.Ativo,
             EspecialidadeIds = [especialidade.Id], ProcedimentoIds = [procedimento.Id] };
         var empresa = (CredenciadoRespostaVm)((CreatedAtActionResult)await empresas.Criar(entrada, ct)).Value!;
         Check(empresa.Cnpj == "12345678000190" && empresa.EspecialidadeIds.Single() == especialidade.Id, "credenciado retorna vínculos após gravar.");
+        Check(empresa.Tipo == TipoCredenciado.EsteticaBeleza && empresa.NomeFantasia == "Studio Estética Homologação", "cadastro de Estética & Beleza persiste e retorna a categoria correta pela API.");
         var entidadeCredenciada = await empresasRepo.ObterAsync(x => x.Id == empresa.Id, ct, x => x.Imagens) ?? throw new Exception("Credenciado não encontrado.");
+        Check(entidadeCredenciada.Tipo == TipoCredenciado.EsteticaBeleza, "categoria Estética & Beleza permanece persistida após recarregar do banco.");
         var urlAntiga = $"/uploads/credenciados/{empresa.Id:N}-antiga.png";
         var urlNova = $"/uploads/credenciados/{empresa.Id:N}-nova.png";
         entidadeCredenciada.AdicionarImagem(urlAntiga, DateTime.UtcNow.AddMinutes(-1));
