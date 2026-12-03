@@ -27,6 +27,43 @@ internal static class PortalHomeUxTests
             "cadastro e edição administrativa geram opções a partir do enum de categorias");
         Check(!credenciadoForm.Contains("EsteticaBeleza"),
             "formulário administrativo não mantém lista manual desatualizável de categorias");
+        var enumPath = Path.GetFullPath(Path.Combine(root, "..", "Domain", "Enuns", "TipoCredenciado.cs"));
+        var enumSource = File.ReadAllText(enumPath);
+        var categoryActions = new[]
+        {
+            ("ClinicaTerapeutica", "TipoCredenciado.Clinica"),
+            ("ClinicaTerapeuticaCredenciada", "TipoCredenciado.ClinicaTerapeuticaCredenciada"),
+            ("ClinicaMedicaTerapeutica", "TipoCredenciado.Laboratorio"),
+            ("LaboratorioExames", "TipoCredenciado.Hospital"),
+            ("ExamesImagens", "TipoCredenciado.CentroDiagnostico"),
+            ("Odontologia", "TipoCredenciado.Farmacia"),
+            ("ClinicasPopulares", "TipoCredenciado.ClinicasPopulares"),
+            ("EsteticaBeleza", "TipoCredenciado.EsteticaBeleza"),
+            ("Academia", "TipoCredenciado.Academia"),
+            ("Futebol", "TipoCredenciado.Futebol"),
+            ("Natacao", "TipoCredenciado.Natacao"),
+            ("Otica", "TipoCredenciado.Otica"),
+            ("RoupaEsportiva", "TipoCredenciado.RoupaEsportiva")
+        };
+        foreach (var (action, tipo) in categoryActions)
+            Check(homeController.Contains($" {action}(CancellationToken ct)") &&
+                homeController.Contains($"MenuCredenciado({tipo}"),
+                $"rota {action} filtra exclusivamente {tipo}");
+        Check(enumSource.Contains("EsteticaBeleza = 14") &&
+            enumSource.Contains("ClinicasPopulares = 6") &&
+            enumSource.Contains("Academia = 7") &&
+            enumSource.Contains("EmpresaBeneficiada = 13"),
+            "novo tipo Estética & Beleza preserva os identificadores numéricos legados");
+        Check(credenciadoForm.Contains("x.Value != ((int)PVHSAUDE.Domain.Enuns.TipoCredenciado.EmpresaBeneficiada).ToString()"),
+            "categoria interna Empresa Beneficiada permanece fora do cadastro de estabelecimentos públicos");
+        Check(layout.IndexOf("asp-action=\"EsteticaBeleza\"", StringComparison.Ordinal) <
+            layout.IndexOf("id=\"esporte-parceiros-menu\"", StringComparison.Ordinal) &&
+            layout.Contains("asp-action=\"ClinicaTerapeutica\"") &&
+            layout.Contains("asp-action=\"ClinicaMedicaTerapeutica\"") &&
+            layout.Contains("asp-action=\"LaboratorioExames\"") &&
+            layout.Contains("asp-action=\"ExamesImagens\"") &&
+            layout.Contains("asp-action=\"Odontologia\""),
+            "menu público mantém todas as categorias de saúde e beleza antes das seções esportivas");
         var css = File.ReadAllText(Path.Combine(root, "wwwroot", "css", "site.css"));
         var script = File.ReadAllText(Path.Combine(root, "wwwroot", "js", "portal-carousel.js"));
         var bannerScript = File.ReadAllText(Path.Combine(root, "wwwroot", "js", "banner-form.js"));
