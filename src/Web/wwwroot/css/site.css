@@ -399,3 +399,20 @@ body {
   .public-sidebar .portal-nav-actions { flex-direction: row !important; flex-wrap: wrap; }
   .public-sidebar .portal-nav-actions .btn { width: auto; }
 }
+
+/* Contato direto e leitura responsiva dos estabelecimentos credenciados */
+.rede-lista .rede-card { min-width: 0; }
+.rede-lista .rede-texto { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
+.rede-lista .rede-texto h3 { overflow-wrap: anywhere; margin-bottom: .25rem; }
+.rede-lista .credenciamento-detalhes strong,
+.rede-lista .credenciamento-servicos strong { overflow-wrap: anywhere; }
+.rede-lista .rede-acoes { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: .25rem; }
+.rede-lista .rede-acoes .btn { min-height: 44px; min-width: 112px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+.rede-lista .rede-imagem { overflow: hidden; }
+.rede-lista .rede-imagem img { object-fit: contain; }
+@media (max-width: 575.98px) {
+  .rede-lista .rede-texto { padding: 1.15rem; }
+  .rede-lista .rede-imagem { min-height: 190px; }
+  .rede-lista .rede-acoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rede-lista .rede-acoes .btn { width: 100%; min-width: 0; }
+}

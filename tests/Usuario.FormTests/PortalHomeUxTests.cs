@@ -64,7 +64,22 @@ internal static class PortalHomeUxTests
             layout.Contains("asp-action=\"ExamesImagens\"") &&
             layout.Contains("asp-action=\"Odontologia\""),
             "menu público mantém todas as categorias de saúde e beleza antes das seções esportivas");
+        var empresaCard = File.ReadAllText(Path.Combine(root, "Views", "Home", "_EmpresaCard.cshtml"));
+        Check(empresaCard.Contains("href=\"tel:@telefoneDigits\"") &&
+            empresaCard.Contains("https://wa.me/@whatsappDigits") &&
+            empresaCard.Contains("rel=\"noopener noreferrer\""),
+            "cartões oferecem ligação e WhatsApp com links seguros e números normalizados");
+        Check(empresaCard.Contains("telefoneDigits.Length >= 10") &&
+            empresaCard.Contains("whatsappDigits.Length >= 12"),
+            "ações de contato só aparecem quando há número válido");
+        Check(empresaCard.Contains("empresa.ImagemUrls") &&
+            empresaCard.Contains("object-fit") == false,
+            "cartões mantêm a galeria e o conteúdo original das imagens");
         var css = File.ReadAllText(Path.Combine(root, "wwwroot", "css", "site.css"));
+        Check(css.Contains(".rede-lista .rede-acoes") &&
+            css.Contains("grid-template-columns: repeat(2, minmax(0, 1fr))") &&
+            css.Contains("min-height: 44px"),
+            "contatos têm botões acessíveis e grade responsiva em celulares");
         var script = File.ReadAllText(Path.Combine(root, "wwwroot", "js", "portal-carousel.js"));
         var bannerScript = File.ReadAllText(Path.Combine(root, "wwwroot", "js", "banner-form.js"));
         var bannersView = File.ReadAllText(Path.Combine(root, "Views", "Home", "_Banners.cshtml"));

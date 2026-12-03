@@ -7,6 +7,9 @@
     var procedimentos = Model.Rede.Procedimentos.Where(x => empresa.ProcedimentoIds.Contains(x.Id)).Select(x => x.Nome).ToList();
     var desconto = Model.Rede.Descontos.FirstOrDefault(x => x.Id == empresa.DescontoId);
     var endereco = string.Join(", ", new[] { empresa.Endereco, empresa.Cidade, empresa.Uf }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    var telefoneDigits = new string((empresa.Telefone ?? string.Empty).Where(char.IsDigit).ToArray());
+    var whatsappDigits = new string((empresa.WhatsApp ?? string.Empty).Where(char.IsDigit).ToArray());
+    if (whatsappDigits.Length is 10 or 11) whatsappDigits = "55" + whatsappDigits;
 }
 <article class="rede-card">
     <div class="rede-imagem">
@@ -43,7 +46,19 @@
             @if (!string.IsNullOrWhiteSpace(empresa.WhatsApp)) { <div><span>WhatsApp</span><strong>@empresa.WhatsApp</strong></div> }
             @if (!string.IsNullOrWhiteSpace(endereco)) { <div class="credenciamento-detalhe-completo"><span>Endereço</span><strong>@endereco</strong></div> }
         </div>
-        @if (especialidades.Count > 0 || procedimentos.Count > 0)
+        @if (telefoneDigits.Length >= 10 || whatsappDigits.Length >= 12)
+        {
+            <div class="rede-acoes" aria-label="Contato do estabelecimento">
+                @if (telefoneDigits.Length >= 10)
+                {
+                    <a class="btn btn-outline-primary" href="tel:@telefoneDigits" aria-label="Ligar para @empresa.NomeFantasia">Ligar</a>
+                }
+                @if (whatsappDigits.Length >= 12)
+                {
+                    <a class="btn btn-success" href="https://wa.me/@whatsappDigits" target="_blank" rel="noopener noreferrer" aria-label="Conversar pelo WhatsApp com @empresa.NomeFantasia">WhatsApp</a>
+                }
+            </div>
+        }        @if (especialidades.Count > 0 || procedimentos.Count > 0)
         {
             <div class="credenciamento-servicos">
                 @if (especialidades.Count > 0) { <div><span>Especialidades</span><strong>@string.Join(", ", especialidades)</strong></div> }
