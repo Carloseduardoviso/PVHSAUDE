@@ -41,3 +41,11 @@ Restaurar binarios anteriores somente se compativeis com o schema. Se necessario
 - Revisao de configuracoes e segredos do ambiente final.
 - Aceite do responsavel, backup restauravel e janela de implantacao autorizada.
 - Asaas permanece desabilitado.
+
+### Responsividade dos logins - homologacao visual
+
+- Microsoft Edge headless com Emulation.setDeviceMetricsOverride: 390x844, 768x1024 e 1366x768.
+- Administracao, beneficiario e credenciado: nove verificacoes com formulario presente, scrollWidth igual a clientWidth e nenhum elemento extrapolando a largura do viewport.
+- Capturas mobile das tres telas inspecionadas: formularios e botoes sem cortes. Capturas anteriores por window-size apresentavam corte nao reproduzido com emulacao real.
+- Nenhuma alteracao CSS necessaria para os logins.
+- Pendentes: inspecao das paginas autenticadas e teste fisico de camera/QR Code.
