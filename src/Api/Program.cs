@@ -17,6 +17,12 @@ using System.Threading.RateLimiting;
 
 
 var builder = WebApplication.CreateBuilder(args);
+var pastaAuditoria = builder.Configuration["AuditoriaSeguranca:Diretorio"];
+if (string.IsNullOrWhiteSpace(pastaAuditoria))
+    pastaAuditoria = Path.Combine(builder.Environment.ContentRootPath, "logs", "seguranca");
+// RetencaoDias=0 preserva todos os registros ate existir uma politica aprovada.
+var retencaoAuditoria = builder.Configuration.GetValue<int>("AuditoriaSeguranca:RetencaoDias");
+builder.Logging.AddProvider(new AuditoriaArquivoLoggerProvider(pastaAuditoria, retencaoAuditoria));
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
@@ -51,6 +57,11 @@ builder.Services.AddApplicationServices();
 builder.Services.AddScoped<IImagemStorage, ImagemStorage>();
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.Section));
 builder.Services.AddSingleton<IEmailSender, EmailSender>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<LimiteLoginBeneficiario>();
+builder.Services.AddScoped<IConfirmacaoAcessoBeneficiario, ConfirmacaoAcessoBeneficiario>();
+builder.Services.AddScoped<IRecuperacaoSenhaBeneficiario, RecuperacaoSenhaBeneficiarioService>();
+builder.Services.AddScoped<IAlteracaoSenhaBeneficiario, AlteracaoSenhaBeneficiarioService>();
 builder.Services.AddHostedService<EmailReminderWorker>();
 
 builder.Services.AddConfigRatesLimiter();
@@ -81,6 +92,8 @@ app.UseStaticFiles();
 
 app.UseMetricsAuthMiddleware();
 
+app.UseRouting();
+app.UseMiddleware<AuditoriaSegurancaMiddleware>();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();

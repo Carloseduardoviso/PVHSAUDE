@@ -9,9 +9,9 @@ public class UsuarioCookieEvents(IHttpClientFactory factory) : CookieAuthenticat
     {
         if (context.Scheme.Name == BeneficiarioAuthentication.Scheme)
         {
-            var login = "/Beneficiario/BeneficiarioConta/Login";
+            var login = "/Beneficiario/BeneficiarioConta/Login?sessaoEncerrada=true";
             if (HttpMethods.IsGet(context.Request.Method) && context.Request.Path.StartsWithSegments("/Beneficiario/MinhaArea"))
-                login += "?returnUrl=" + Uri.EscapeDataString(context.Request.Path + context.Request.QueryString);
+                login += "&returnUrl=" + Uri.EscapeDataString(context.Request.Path + context.Request.QueryString);
             context.Response.Redirect(login);
             return Task.CompletedTask;
         }

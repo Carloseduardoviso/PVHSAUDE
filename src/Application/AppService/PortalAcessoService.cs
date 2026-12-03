@@ -13,16 +13,18 @@ public class PortalAcessoService(
     IEntityRepository<Beneficiario> beneficiarios,
     IEntityRepository<Plano> planos,
     IUnitOfWork work,
-    IPasswordHasher<Usuario> hasher) : IPortalAcessoService
+    IPasswordHasher<Usuario> hasher,
+    IEntityRepository<RecuperacaoSenhaBeneficiario>? recuperacoes = null) : IPortalAcessoService
 {
     public async Task RegistrarAsync(CadastroAcessoBeneficiarioVm model, CancellationToken ct)
     {
         var cpf = Digitos(model.Cpf);
         if (cpf.Length != 11 || string.IsNullOrWhiteSpace(model.Senha))
             throw new ServiceException(ServiceError.Validation, "Informe CPF e senha válidos.");
+        await using var transacao = await work.BloquearConfirmacaoAsync(cpf, ct);
         var titular = await EncontrarTitularDoCpfAsync(cpf, ct);
         var nomeCadastrado = titular.Cpf == cpf ? titular.Nome : titular.Dependentes.Single(x => x.Cpf == cpf).Nome;
-        if (await usuarios.ExisteAsync(x => x.Role == Role.Beneficiario && x.CpfSolicitado == cpf && x.Ativo, ct))
+        if (await usuarios.ExisteAsync(x => x.Role == Role.Beneficiario && x.CpfSolicitado == cpf, ct))
             throw new ServiceException(ServiceError.Conflict, "Este CPF já possui acesso. Use a tela de login.", true);
 
         var usuarioId = Guid.NewGuid();
@@ -30,11 +32,15 @@ public class PortalAcessoService(
         var conta = new Usuario
         {
             Id = usuarioId, NomeCompleto = nomeCadastrado, Email = emailInterno, EmailNormalizado = emailInterno.ToUpperInvariant(),
-            CpfSolicitado = cpf, BeneficiarioId = titular.Id, Role = Role.Beneficiario, Ativo = true, MenusPermitidos = ""
+            CpfSolicitado = cpf, BeneficiarioId = null, Role = Role.Beneficiario, Ativo = false, MenusPermitidos = ""
         };
         conta.SenhaHash = hasher.HashPassword(conta, model.Senha);
         usuarios.Adicionar(conta);
-        try { await work.SalvarAsync(ct); }
+        try
+        {
+            await work.SalvarAsync(ct);
+            await transacao.CommitAsync(ct);
+        }
         catch (RegistroDuplicadoException)
         { throw new ServiceException(ServiceError.Conflict, "Este CPF já possui acesso.", true); }
     }
@@ -44,6 +50,47 @@ public class PortalAcessoService(
         .OrderBy(x => x.NomeCompleto)
         .Select(x => new AcessoBeneficiarioPendenteVm(x.Id, x.NomeCompleto, x.Email, x.CpfSolicitado ?? ""))
         .ToList();
+
+    public async Task<List<ContaAcessoBeneficiarioVm>> ListarContasAsync(CancellationToken ct) =>
+        (await usuarios.ListarAsync(x => x.Role == Role.Beneficiario && x.BeneficiarioId != null, ct))
+        .OrderBy(x => x.NomeCompleto)
+        .Select(x => new ContaAcessoBeneficiarioVm(x.Id, x.NomeCompleto, x.CpfSolicitado ?? "", x.Ativo))
+        .ToList();
+
+    public async Task DefinirBloqueioAsync(Guid usuarioId, bool bloquear, CancellationToken ct)
+    {
+        if (usuarioId == Guid.Empty)
+            throw new ServiceException(ServiceError.Validation, "Conta inválida.");
+        var resumo = await usuarios.ListarAsync(x => x.Id == usuarioId && x.Role == Role.Beneficiario, ct);
+        var cpf = resumo.SingleOrDefault()?.CpfSolicitado;
+        if (string.IsNullOrEmpty(cpf) || cpf.Length != 11 || resumo[0].BeneficiarioId is null)
+            throw new ServiceException(ServiceError.Validation, "A conta deve estar vinculada a um beneficiário.");
+        await using var transacao = await work.BloquearConfirmacaoAsync(cpf, ct);
+        var conta = await usuarios.ObterAsync(x => x.Id == usuarioId && x.Role == Role.Beneficiario, ct)
+            ?? throw new ServiceException(ServiceError.NotFound);
+        if (conta.BeneficiarioId is not Guid vinculoId || conta.CpfSolicitado != cpf)
+            throw new ServiceException(ServiceError.Validation, "Conta sem vínculo válido.");
+        var titular = await beneficiarios.ObterAsync(x => x.Id == vinculoId, ct, x => x.Dependentes);
+        if (titular is null || Digitos(titular.Cpf) != cpf && !titular.Dependentes.Any(x => Digitos(x.Cpf) == cpf))
+            throw new ServiceException(ServiceError.Validation, "Vínculo do CPF não encontrado.");
+        if (conta.Ativo == bloquear)
+        {
+            conta.Ativo = !bloquear;
+            conta.VersaoCredencial = Guid.NewGuid();
+            if (bloquear && recuperacoes is not null)
+            {
+                var pendentes = await recuperacoes.ListarAsync(
+                    x => x.UsuarioId == conta.Id && x.ConsumidoEmUtc == null, ct);
+                foreach (var resumoCodigo in pendentes)
+                {
+                    var codigo = await recuperacoes.ObterAsync(x => x.Id == resumoCodigo.Id, ct);
+                    codigo?.Consumir(DateTime.UtcNow);
+                }
+            }
+            await work.SalvarAsync(ct);
+        }
+        await transacao.CommitAsync(ct);
+    }
 
     public async Task AprovarAsync(Guid usuarioId, Guid beneficiarioId, CancellationToken ct)
     {
@@ -57,24 +104,23 @@ public class PortalAcessoService(
         if (await usuarios.ExisteAsync(x => x.BeneficiarioId == beneficiarioId && x.CpfSolicitado == conta.CpfSolicitado, ct))
             throw new ServiceException(ServiceError.Conflict, "Este beneficiário já possui acesso.", true);
 
-        conta.BeneficiarioId = beneficiarioId;
-        conta.Ativo = true;
-        try { await work.SalvarAsync(ct); }
-        catch (RegistroDuplicadoException)
-        { throw new ServiceException(ServiceError.Conflict, "Este beneficiário já possui acesso.", true); }
+        throw new ServiceException(ServiceError.Validation, "Use a emissao de credencial apos verificar a identidade.");
     }
 
     public async Task<AcessoBeneficiarioEmitidoVm> EmitirAcessoAsync(string cpfInformado, CancellationToken ct)
     {
         var cpf = Digitos(cpfInformado);
         if (cpf.Length != 11) throw new ServiceException(ServiceError.Validation, "Informe um CPF completo.");
+        await using var transacao = await work.BloquearConfirmacaoAsync(cpf, ct);
         var titular = await EncontrarTitularDoCpfAsync(cpf, ct);
         var pessoa = titular.Cpf == cpf ? titular.Nome : titular.Dependentes.Single(x => x.Cpf == cpf).Nome;
         var contas = await usuarios.ListarAsync(x => x.Role == Role.Beneficiario && x.CpfSolicitado == cpf, ct);
-        if (contas.Any(x => x.Ativo && x.BeneficiarioId != titular.Id))
+        if (contas.Any(x => x.BeneficiarioId is not null && !x.Ativo))
+            throw new ServiceException(ServiceError.Conflict, "A conta está bloqueada. Solicite reativação administrativa.", true);
+        if (contas.Count > 1 || contas.Any(x => x.BeneficiarioId != null && x.BeneficiarioId != titular.Id))
             throw new ServiceException(ServiceError.Conflict, "CPF já possui acesso em outro cadastro.", true);
-        var conta = contas.FirstOrDefault(x => x.BeneficiarioId == titular.Id)
-            ?? contas.FirstOrDefault(x => !x.Ativo && x.BeneficiarioId is null);
+        var resumo = contas.SingleOrDefault();
+        var conta = resumo is null ? null : await usuarios.ObterAsync(x => x.Id == resumo.Id, ct);
         if (conta is null)
         {
             var id = Guid.NewGuid();
@@ -91,7 +137,22 @@ public class PortalAcessoService(
         conta.Ativo = true;
         var senha = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         conta.SenhaHash = hasher.HashPassword(conta, senha);
-        try { await work.SalvarAsync(ct); }
+        conta.VersaoCredencial = Guid.NewGuid();
+        if (recuperacoes is not null)
+        {
+            var pendentes = await recuperacoes.ListarAsync(
+                x => x.UsuarioId == conta.Id && x.ConsumidoEmUtc == null, ct);
+            foreach (var resumoCodigo in pendentes)
+            {
+                var codigo = await recuperacoes.ObterAsync(x => x.Id == resumoCodigo.Id, ct);
+                codigo?.Consumir(DateTime.UtcNow);
+            }
+        }
+        try
+        {
+            await work.SalvarAsync(ct);
+            await transacao.CommitAsync(ct);
+        }
         catch (RegistroDuplicadoException)
         { throw new ServiceException(ServiceError.Conflict, "Já existe acesso para este CPF.", true); }
         return new AcessoBeneficiarioEmitidoVm(pessoa, cpf, senha);

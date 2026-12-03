@@ -14,6 +14,7 @@ public class CadastroAcessoBeneficiarioVm
 
 public record AcessoBeneficiarioPendenteVm(Guid UsuarioId, string Nome, string Email, string CpfSolicitado);
 public record AcessoBeneficiarioEmitidoVm(string Nome, string Cpf, string SenhaTemporaria);
+public record ContaAcessoBeneficiarioVm(Guid UsuarioId, string Nome, string Cpf, bool Ativo);
 
 public class LoginCpfBeneficiarioVm
 {

@@ -5,6 +5,7 @@ using Web.Services;
 
 namespace PVHSAUDE.Web.Areas.Beneficiario.Controllers;
 
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Area("Beneficiario"), Authorize(AuthenticationSchemes = BeneficiarioAuthentication.Scheme, Roles = "Beneficiario")]
 public class MinhaAreaController(AcessoBeneficiarioApiClient acessos) : Controller
 {
@@ -15,6 +16,40 @@ public class MinhaAreaController(AcessoBeneficiarioApiClient acessos) : Controll
     public Task<IActionResult> Dependentes(CancellationToken ct) => Pagina(nameof(Dependentes), ct);
     public Task<IActionResult> Carteirinha(CancellationToken ct) => Pagina(nameof(Carteirinha), ct);
 
+    [HttpGet]
+    public IActionResult AlterarSenha() => View(new PVHSAUDE.Web.Areas.Beneficiario.Models.AlteracaoSenhaBeneficiarioContaVm());
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> AlterarSenha(PVHSAUDE.Web.Areas.Beneficiario.Models.AlteracaoSenhaBeneficiarioContaVm model, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return View(model);
+        try
+        {
+            if (!await acessos.AlterarSenhaAsync(model.SenhaAtual, model.NovaSenha, ct))
+            {
+                ModelState.AddModelError("", "Confira a senha atual e escolha uma nova senha diferente.");
+                return View(model);
+            }
+            await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.SignOutAsync(HttpContext, BeneficiarioAuthentication.Scheme);
+            TempData["CadastroConcluido"] = "Senha alterada com sucesso. Entre novamente com sua nova senha.";
+            return RedirectToAction("Login", "BeneficiarioConta");
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.SignOutAsync(HttpContext, BeneficiarioAuthentication.Scheme);
+            return RedirectToAction("Login", "BeneficiarioConta", new { sessaoEncerrada = true });
+        }
+        catch (HttpRequestException)
+        {
+            ModelState.AddModelError("", "Não foi possível alterar a senha agora. Tente novamente.");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            ModelState.AddModelError("", "A operação demorou a responder. Tente novamente.");
+        }
+        return View(model);
+    }
+
     private async Task<IActionResult> Pagina(string view, CancellationToken ct)
     {
         try
@@ -23,6 +58,11 @@ public class MinhaAreaController(AcessoBeneficiarioApiClient acessos) : Controll
             if (view == nameof(Dependentes) && model?.EhDependente == true)
                 return RedirectToAction(nameof(Index));
             return model is null ? NotFound() : View(view, model);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.SignOutAsync(HttpContext, BeneficiarioAuthentication.Scheme);
+            return RedirectToAction("Login", "BeneficiarioConta", new { sessaoEncerrada = true, returnUrl = Request.Path.ToString() + Request.QueryString.ToString() });
         }
         catch (HttpRequestException)
         {

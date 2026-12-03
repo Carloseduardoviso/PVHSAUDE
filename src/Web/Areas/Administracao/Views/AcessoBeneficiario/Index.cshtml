@@ -10,6 +10,26 @@
     </form>
 </div></div>
 @if (TempData["AcessoEmitido"] is string acessoEmitido) { <div class="alert alert-success" role="status"><strong>Acesso emitido:</strong> @acessoEmitido</div> }
+<section class="card mb-4"><div class="card-body">
+    <h2 class="h5">Gerenciamento de acesso às contas</h2>
+    <p class="text-muted">O bloqueio impede novos acessos e invalida imediatamente os tokens anteriores. A reativação não restaura sessões antigas. Essa ação não modifica a validade da carteirinha ou o plano.</p>
+    @if (Model.Contas.Count == 0) { <p>Nenhuma conta vinculada encontrada.</p> }
+    else
+    {
+        <div class="table-responsive"><table class="table table-striped align-middle"><thead><tr><th>Nome</th><th>CPF</th><th>Situação do acesso</th><th>Ação</th></tr></thead><tbody>
+        @foreach (var conta in Model.Contas)
+        {
+            <tr><td>@conta.Nome</td><td>@conta.Cpf</td><td>@(conta.Ativo ? "Ativo" : "Bloqueado")</td><td>
+                <form asp-action="DefinirBloqueio" method="post" class="d-inline">
+                    <input type="hidden" name="usuarioId" value="@conta.UsuarioId" />
+                    <input type="hidden" name="bloquear" value="@(conta.Ativo ? "true" : "false")" />
+                    <button type="submit" class="btn btn-sm @(conta.Ativo ? "btn-outline-danger" : "btn-outline-success")" data-swal-confirm data-swal-title="@(conta.Ativo ? "Bloquear acesso?" : "Reativar acesso?")" data-swal-text="As sessões anteriores continuarão inválidas.">@(conta.Ativo ? "Bloquear acesso" : "Reativar acesso")</button>
+                </form>
+            </td></tr>
+        }
+        </tbody></table></div>
+    }
+</div></section>
 <p class="text-muted">Confirme a identidade da pessoa antes de vincular a conta ao cadastro. O sistema só permite vincular CPFs iguais.</p>
 @if (ViewData["Erro"] is string erro) { <div class="alert alert-danger">@erro</div> }
 @if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
@@ -27,14 +47,7 @@ else
             @if (correspondentes.Count == 0) { <div class="alert alert-warning mb-0">Nenhum beneficiário com este CPF. Cadastre ou confira o beneficiário antes de liberar o acesso.</div> }
             else
             {
-                <form asp-action="Aprovar" method="post">
-                    <input type="hidden" name="usuarioId" value="@pedido.UsuarioId" />
-                    <label for="beneficiario-@pedido.UsuarioId" class="form-label">Vincular ao beneficiário</label>
-                    <select id="beneficiario-@pedido.UsuarioId" name="beneficiarioId" class="form-select mb-3" required>
-                        @foreach (var titular in correspondentes) { <option value="@titular.BeneficiarioId">@titular.Nome · @titular.Codigo</option> }
-                    </select>
-                    <button type="submit" class="btn btn-success">Conferi os dados e aprovar</button>
-                </form>
+                <form asp-action="Emitir" method="post"><input type="hidden" name="cpf" value="@pedido.CpfSolicitado" /><label class="form-label"><input type="checkbox" required /> Confirmei a identidade por canal confiavel.</label><button type="submit" class="btn btn-success">Emitir nova credencial</button></form>
             }
         </div></article></div>
     }

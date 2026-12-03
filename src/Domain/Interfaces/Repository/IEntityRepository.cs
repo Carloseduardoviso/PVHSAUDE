@@ -13,6 +13,7 @@ public interface IUnitOfWork
 {
     Task SalvarAsync(CancellationToken ct);
     Task<IRepositoryTransaction> BloquearUsuariosAsync(CancellationToken ct);
+    Task<IRepositoryTransaction> BloquearConfirmacaoAsync(string cpf, CancellationToken ct);
 }
 public interface IRepositoryTransaction : IAsyncDisposable
 {

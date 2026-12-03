@@ -41,7 +41,8 @@ namespace PVHSAUDE.Api.Configs
                             : null;
                         if (usuario is null || !usuario.Ativo ||
                             usuario.Role == PVHSAUDE.Domain.Enuns.Role.Beneficiario && usuario.BeneficiarioId is null ||
-                            context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value != usuario.Role.ToString())
+                            context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value != usuario.Role.ToString() ||
+                            !string.Equals(context.Principal?.FindFirst("credencial_versao")?.Value, usuario.VersaoCredencial.ToString("N"), StringComparison.OrdinalIgnoreCase))
                             context.Fail("Usuário indisponível ou permissão alterada.");
                         else if (context.Principal?.Identity is System.Security.Claims.ClaimsIdentity identity)
                             AcessoMenu.Atualizar(identity, usuario.Menus);

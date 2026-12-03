@@ -15,7 +15,7 @@ public class AuthService(IEntityRepository<Usuario> repository, IEntityRepositor
         var entity = await repository.ObterAsync(x => x.EmailNormalizado == email, ct);
         var result = hasher.VerifyHashedPassword(entity ?? new Usuario(), entity?.SenhaHash ?? DummyHash, vm.Senha);
         if (entity is null || !entity.Ativo || result == PasswordVerificationResult.Failed ||
-            entity.Role == PVHSAUDE.Domain.Enuns.Role.Beneficiario && entity.BeneficiarioId is null)
+            entity.Role == PVHSAUDE.Domain.Enuns.Role.Beneficiario)
             throw new ServiceException(ServiceError.Unauthorized);
         if (result == PasswordVerificationResult.SuccessRehashNeeded)
         {
@@ -34,7 +34,7 @@ public class AuthService(IEntityRepository<Usuario> repository, IEntityRepositor
         if (contas.Count == 0)
         {
             hasher.VerifyHashedPassword(new Usuario(), DummyHash, vm.Senha);
-            throw new ServiceException(ServiceError.NotFound);
+            throw new ServiceException(ServiceError.Unauthorized);
         }
         var entity = contas.Count == 1 ? contas[0] : null;
         var result = hasher.VerifyHashedPassword(entity ?? new Usuario(), entity?.SenhaHash ?? DummyHash, vm.Senha);
@@ -43,11 +43,8 @@ public class AuthService(IEntityRepository<Usuario> repository, IEntityRepositor
         var titular = await beneficiarios.ObterAsync(x => x.Id == beneficiarioId, ct, x => x.Dependentes);
         if (titular is null || titular.Cpf != cpf && !titular.Dependentes.Any(x => x.Cpf == cpf))
             throw new ServiceException(ServiceError.Unauthorized);
-        if (result == PasswordVerificationResult.SuccessRehashNeeded)
-        {
-            entity.SenhaHash = hasher.HashPassword(entity, vm.Senha);
-            await work.SalvarAsync(ct);
-        }
+        // Nao atualizar hash de entidade sem tracking durante login por CPF.
+        // A troca de senha utiliza o fluxo transacional dedicado.
         var usuario = mapper.Map<UsuarioVm>(entity);
         return new LoginResponse(jwt.GenereteToken(usuario), usuario);
     }

@@ -55,12 +55,16 @@ public class UsuarioService(IEntityRepository<Usuario> repository, IUnitOfWork w
         if (excluir) repository.Remover(entity);
         else
         {
-            if (ativo.HasValue) entity.Ativo = ativo.Value;
+            if (ativo.HasValue && entity.Ativo != ativo.Value) { entity.Ativo = ativo.Value; entity.VersaoCredencial = Guid.NewGuid(); }
             if (vm is not null)
             {
                 await ValidarEmail(id, vm.Email, ct);
                 mapper.Map(vm, entity);
-                if (!string.IsNullOrEmpty(vm.Senha)) entity.SenhaHash = hasher.HashPassword(entity, vm.Senha);
+                if (!string.IsNullOrEmpty(vm.Senha))
+                {
+                    entity.SenhaHash = hasher.HashPassword(entity, vm.Senha);
+                    entity.VersaoCredencial = Guid.NewGuid();
+                }
             }
         }
         await Salvar(ct);

@@ -29,6 +29,7 @@ namespace PVHSAUDE.Application.AppService
                     new(ClaimTypes.Name, usuarioVm.Email!),
                     new(ClaimTypes.GivenName, usuarioVm.NomeCompleto!),
                     new(ClaimTypes.Role, usuarioVm.Role.ToString()),
+                    new("credencial_versao", usuarioVm.VersaoCredencial.ToString("N")),
                 ]),
                 Expires = DateTime.UtcNow.AddHours(6),
                 IssuedAt = DateTime.UtcNow,

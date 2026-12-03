@@ -8,6 +8,8 @@ public class Usuario
     public string Email { get; set; } = "";
     public string EmailNormalizado { get; set; } = "";
     public string SenhaHash { get; set; } = "";
+    /// <summary>Rotação invalida todos os JWTs emitidos anteriormente.</summary>
+    public Guid VersaoCredencial { get; set; } = Guid.NewGuid();
     public Role Role { get; set; }
     public bool Ativo { get; set; } = true;
     public string MenusPermitidos { get; set; } = "";

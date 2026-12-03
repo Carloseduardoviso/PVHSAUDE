@@ -35,6 +35,17 @@ public class UnitOfWork(Context context) : IUnitOfWork
         catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
         { throw new RegistroDuplicadoException(ex); }
     }
+    public async Task<IRepositoryTransaction> BloquearConfirmacaoAsync(string cpf, CancellationToken ct)
+    {
+        var transaction = await context.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"DECLARE @r int; EXEC @r = sp_getapplock @Resource = {"AcessoBeneficiario:" + cpf}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000; IF @r < 0 THROW 50001, 'Não foi possível bloquear a confirmação.', 1;", ct);
+            return new RepositoryTransaction(transaction);
+        }
+        catch { await transaction.DisposeAsync(); throw; }
+    }
+
     public async Task<IRepositoryTransaction> BloquearUsuariosAsync(CancellationToken ct)
     {
         var transaction = await context.Database.BeginTransactionAsync(ct);

@@ -11,7 +11,12 @@ using PVHSAUDE.Web.Controllers;
 using Web.Services;
 
 if (args.Contains("--whatsapp")) { await WhatsAppTests.Run(); return; }
-if (args.Contains("--area-beneficiario")) { await AreaBeneficiarioTests.Run(); return; }
+if (args.Contains("--homologacao-integrada")) { await HomologacaoIntegradaTests.Run(); return; }
+if (args.Contains("--revogacao-sessoes")) { await RevogacaoSessoesTests.Run(); return; }
+if (args.Contains("--area-beneficiario")) { await AuditoriaArquivoTests.Run(); await AuditoriaSegurancaTests.Run(); LimiteLoginBeneficiarioTests.Run(); await AreaBeneficiarioTests.Run(); await ConfirmacaoBeneficiarioTests.Run(); await RecuperacaoSenhaBeneficiarioTests.Run(); await AlteracaoSenhaBeneficiarioTests.Run(); return; }
+if (args.Contains("--alteracao-senha")) { await AlteracaoSenhaBeneficiarioTests.Run(); return; }
+if (args.Contains("--recuperacao-senha")) { await RecuperacaoSenhaBeneficiarioTests.Run(); return; }
+if (args.Contains("--confirmacao")) { await ConfirmacaoBeneficiarioTests.Run(); return; }
 if (args.Contains("--database")) { await UsuarioDatabaseTests.Run(); return; }
 if (args.Contains("--galeria")) { AutoMapperTests.RunGaleria(); return; }
 if (args.Contains("--imagem-storage")) { await ImagemStorageTests.Run(); return; }

@@ -45,3 +45,35 @@
   .portal-navbar-beneficiario .navbar-collapse { flex-basis: 100%; }
   .portal-navbar-beneficiario .portal-nav-actions { width: 100%; flex-wrap: wrap; margin-left: 0; }
 }
+
+/* Authenticated beneficiary dashboard */
+.beneficiario-senha-card { max-width: 600px; }
+.beneficiario-senha-card .login-field { margin-bottom: 1rem; }
+.beneficiario-senha-card .login-field input { display: block; width: 100%; max-width: 100%; padding: .7rem; border: 1px solid #a8bdd9; border-radius: .5rem; }
+.beneficiario-senha-card .login-field label { display: block; font-weight: 600; margin-bottom: .3rem; }
+.beneficiario-senha-card .login-submit { cursor: pointer; }
+
+.beneficiario-area { position: relative; width: 100%; max-width: 1280px; min-height: 65vh; padding: 1.5rem; margin: 1rem auto 3rem; background: #f3f6fb; border-radius: 1rem; }
+.beneficiario-area:has(.beneficiario-tabs) { padding-left: 260px; min-height: 680px; }
+.beneficiario-area .beneficiario-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); align-items: stretch; }
+.beneficiario-grid .beneficiario-card { display: flex; flex-direction: column; gap: .45rem; min-width: 0; }
+.beneficiario-grid .beneficiario-card strong { overflow-wrap: anywhere; }
+.beneficiario-grid .beneficiario-card p { color: #435675; margin-bottom: .5rem; }
+.beneficiario-grid .beneficiario-card a { margin-top: auto; align-self: flex-start; padding: .55rem .8rem; border-radius: .5rem; background: #e9f3ff; color: #15357a; }
+.beneficiario-tabs a:focus-visible, .beneficiario-card a:focus-visible { outline: 3px solid #80bc22; outline-offset: 3px; }
+.beneficiario-area > [role="status"] { margin-bottom: 1rem; border-top-color: #b7791f; background: #fffaf0; }
+@media (max-width: 767.98px) { .beneficiario-area:has(.beneficiario-tabs) { min-height: 0; } }
+.beneficiario-tabs { position: absolute; inset: 0 auto 0 0; width: 236px; margin: 0; padding: 1.25rem .85rem; display: flex; flex-direction: column; flex-wrap: nowrap; background: #15357a; border-radius: 1rem 0 0 1rem; }
+.beneficiario-menu-title { color: #fff; padding: .6rem .8rem 1rem; border-bottom: 2px solid #80bc22; }
+.beneficiario-tabs a { display: flex; align-items: center; gap: .65rem; border: 0; border-radius: .5rem; color: white; background: transparent; padding: .8rem; }
+.beneficiario-tabs a:hover, .beneficiario-tabs a:focus, .beneficiario-tabs a.is-active { color: white; background: #31538e; }
+.beneficiario-tabs a.is-active { box-shadow: inset 3px 0 #80bc22; }
+.beneficiario-card { border-top: 3px solid #80bc22; }
+.beneficiario-card a { display: inline-block; margin-top: .5rem; }
+.beneficiario-area h1 { overflow-wrap: anywhere; }
+@media (max-width: 767.98px) {
+  .beneficiario-area:has(.beneficiario-tabs) { padding: 1rem; }
+  .beneficiario-tabs { position: static; width: 100%; margin: 1rem 0; border-radius: .75rem; flex-direction: row; flex-wrap: wrap; }
+  .beneficiario-menu-title { width: 100%; }
+  .beneficiario-tabs a { flex: 1 1 130px; }
+}

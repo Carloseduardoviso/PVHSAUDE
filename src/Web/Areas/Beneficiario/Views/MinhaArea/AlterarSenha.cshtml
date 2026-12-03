@@ -1,0 +1,25 @@
+@model PVHSAUDE.Web.Areas.Beneficiario.Models.AlteracaoSenhaBeneficiarioContaVm
+@{ ViewData["Title"] = "Alterar senha"; }
+<section class="beneficiario-area">
+    <h1>Alterar minha senha</h1>
+    <p>Para proteger sua conta, confirme a senha atual antes de definir uma nova.</p>
+    <nav class="beneficiario-tabs" aria-label="Navegação da área do beneficiário">
+        <strong class="beneficiario-menu-title">Minha área</strong>
+        <a asp-action="Index">Visão geral</a>
+        <a asp-action="Dados">Meus dados</a>
+        <a asp-action="Carteirinha">Carteirinha digital</a>
+        <a asp-action="AlterarSenha" class="is-active" aria-current="page">Alterar senha</a>
+    </nav>
+    <div class="beneficiario-card beneficiario-senha-card">
+        <h2>Segurança da conta</h2>
+        <p>Sua senha deve ter entre 8 e 128 caracteres e ser diferente da atual. Após a alteração, será necessário entrar novamente em todos os dispositivos.</p>
+        <form asp-action="AlterarSenha" method="post" autocomplete="off" class="login-form">
+            <div asp-validation-summary="ModelOnly" class="login-validation" role="alert"></div>
+            <div class="login-field"><label asp-for="SenhaAtual"></label><input asp-for="SenhaAtual" autocomplete="current-password" /><span asp-validation-for="SenhaAtual"></span></div>
+            <div class="login-field"><label asp-for="NovaSenha"></label><input asp-for="NovaSenha" autocomplete="new-password" /><span asp-validation-for="NovaSenha"></span></div>
+            <div class="login-field"><label asp-for="ConfirmarNovaSenha"></label><input asp-for="ConfirmarNovaSenha" autocomplete="new-password" /><span asp-validation-for="ConfirmarNovaSenha"></span></div>
+            <button type="submit" class="login-submit">Salvar nova senha</button>
+        </form>
+    </div>
+</section>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

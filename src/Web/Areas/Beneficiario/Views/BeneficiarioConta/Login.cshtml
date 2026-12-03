@@ -10,13 +10,16 @@
         </div>
         <form asp-action="Login" method="post" asp-route-returnUrl="@ViewData["ReturnUrl"]" class="login-form">
             @if (TempData["CadastroConcluido"] is string cadastroConcluido) { <div class="alert alert-success" role="status">@cadastroConcluido</div> }
-            @if (ViewData["SemCadastro"] is true) { <div class="alert alert-warning" role="alert">Não encontramos uma conta para este CPF. <a asp-action="Cadastro">Crie sua conta</a>.</div> }
+
+            @if (ViewData["SessaoEncerrada"] is true) { <div class="alert alert-info" role="status">Entre novamente para continuar. Sua sessão pode ter expirado ou sido encerrada por segurança.</div> }
             <div asp-validation-summary="ModelOnly" class="login-validation" role="alert"></div>
             <div class="login-field"><label asp-for="Cpf"></label><input asp-for="Cpf" inputmode="numeric" autocomplete="username" placeholder="000.000.000-00" maxlength="14" data-cpf-mask /><span asp-validation-for="Cpf"></span></div>
             <div class="login-field"><label asp-for="Senha"></label><div class="login-password-wrap"><input asp-for="Senha" autocomplete="current-password" placeholder="Digite sua senha" /><button type="button" class="login-password-toggle" data-password-toggle aria-controls="Senha" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button></div><span asp-validation-for="Senha"></span></div>
             <button class="login-submit" type="submit">Entrar <span aria-hidden="true">→</span></button>
         </form>
         <p class="login-footer-note">Ainda não tem acesso? <a asp-action="Cadastro">Crie sua conta</a>. Seu CPF precisa constar no cadastro de beneficiários ou dependentes.</p>
+        <p class="login-footer-note">Cadastro pendente? <a asp-action="Confirmar">Confirme seu e-mail</a>.</p>
+        <p class="login-footer-note">Esqueceu sua senha? <a asp-action="RecuperarSenha">Recupere o acesso por e-mail</a>.</p>
     </div>
 </section>
 @section Scripts { <partial name="_ValidationScriptsPartial" /><script src="~/js/beneficiario-conta.js" asp-append-version="true"></script> }

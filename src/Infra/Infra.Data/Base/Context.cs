@@ -35,6 +35,8 @@ namespace Infra.Data.Base
         public DbSet<Contato> Contatos { get; set; } = null!;
         public DbSet<IntencaoVenda> IntencoesVenda { get; set; } = null!;
         public DbSet<EmailLembrete> EmailLembretes { get; set; } = null!;
+        public DbSet<VerificacaoAcessoBeneficiario> VerificacoesAcessoBeneficiario { get; set; } = null!;
+        public DbSet<RecuperacaoSenhaBeneficiario> RecuperacoesSenhaBeneficiario { get; set; } = null!;
 
         #region Configuração do Modelo
 
@@ -42,6 +44,7 @@ namespace Infra.Data.Base
         {
             modelBuilder.ApplyConfiguration(new CredenciadoConfig());
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(Context).Assembly);
+            modelBuilder.Entity<Usuario>().Property(x => x.VersaoCredencial).HasDefaultValueSql("NEWID()");
             modelBuilder.ApplyConfiguration(new PlanoConfig());
             modelBuilder.ApplyConfiguration(new BeneficiarioConfig());
             modelBuilder.ApplyConfiguration(new DependenteConfig());

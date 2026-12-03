@@ -1,9 +1,15 @@
 @model PVHSAUDE.Application.ViewModels.AreaBeneficiarioVm
+@{
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    var links = new[] { ("Index", "Visão geral", "⌂"), ("Dados", "Meus dados", "◎"), ("Plano", Model.EhDependente ? "Plano vinculado" : "Meu plano", "▤"), ("Carteirinha", "Carteirinha digital", "▣"), ("Dependentes", "Dependentes", "♧"), ("Pagamentos", "Financeiro", "$"), ("AlterarSenha", "Alterar senha", "⚿") };
+}
 <nav class="beneficiario-tabs" aria-label="Navegação da área do beneficiário">
-    <a asp-controller="MinhaArea" asp-action="Index">Resumo</a>
-    <a asp-controller="MinhaArea" asp-action="Dados">Meus dados</a>
-    <a asp-controller="MinhaArea" asp-action="Plano">@(Model.EhDependente ? "Plano vinculado" : "Meu plano")</a>
-    <a asp-controller="MinhaArea" asp-action="Pagamentos">Pagamentos</a>
-    @if (!Model.EhDependente) { <a asp-controller="MinhaArea" asp-action="Dependentes">Dependentes</a> }
-    <a asp-controller="MinhaArea" asp-action="Carteirinha">Carteirinha</a>
+    <strong class="beneficiario-menu-title">Minha área</strong>
+    @foreach (var link in links)
+    {
+        if (link.Item1 == "Dependentes" && Model.EhDependente) { continue; }
+        <a asp-controller="MinhaArea" asp-action="@link.Item1" class="@(action == link.Item1 ? "is-active" : "")" aria-current="@(action == link.Item1 ? "page" : null)"><span aria-hidden="true">@link.Item3</span> @link.Item2</a>
+    }
+    <a asp-area="" asp-controller="Home" asp-action="Index">Rede de benefícios</a>
+    <a asp-area="" asp-controller="Contato" asp-action="Index">Atendimento</a>
 </nav>

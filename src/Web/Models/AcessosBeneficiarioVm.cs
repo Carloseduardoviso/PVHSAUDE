@@ -4,4 +4,5 @@ namespace Web.Models;
 
 public record AcessosBeneficiarioVm(
     IReadOnlyCollection<AcessoBeneficiarioPendenteVm> Pendentes,
-    IReadOnlyCollection<BeneficiarioVm> Beneficiarios);
+    IReadOnlyCollection<BeneficiarioVm> Beneficiarios,
+    IReadOnlyCollection<ContaAcessoBeneficiarioVm> Contas);

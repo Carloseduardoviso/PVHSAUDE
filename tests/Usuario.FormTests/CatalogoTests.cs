@@ -58,5 +58,6 @@ internal static class CatalogoTests
     {
         public Task SalvarAsync(CancellationToken ct) => Task.CompletedTask;
         public Task<IRepositoryTransaction> BloquearUsuariosAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<IRepositoryTransaction> BloquearConfirmacaoAsync(string cpf, CancellationToken ct) => throw new NotSupportedException();
     }
 }

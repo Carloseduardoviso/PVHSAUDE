@@ -14,12 +14,13 @@ namespace PVHSAUDE.Web.Areas.Beneficiario.Controllers;
 public class BeneficiarioContaController(AcessoBeneficiarioApiClient acessos) : Controller
 {
     [AllowAnonymous, HttpGet]
-    public async Task<IActionResult> Login(string? returnUrl = null)
+    public async Task<IActionResult> Login(string? returnUrl = null, bool sessaoEncerrada = false)
     {
         var sessao = await HttpContext.AuthenticateAsync(BeneficiarioAuthentication.Scheme);
         if (sessao.Succeeded && sessao.Principal?.IsInRole("Beneficiario") == true)
             return LocalRedirect("/Beneficiario/MinhaArea");
         ViewData["ReturnUrl"] = returnUrl;
+        ViewData["SessaoEncerrada"] = sessaoEncerrada;
         return View(new LoginCpfBeneficiarioContaVm());
     }
 
@@ -31,11 +32,6 @@ public class BeneficiarioContaController(AcessoBeneficiarioApiClient acessos) : 
         try
         {
             var resultado = await acessos.LoginCpfAsync(new LoginCpfBeneficiarioVm { Cpf = model.Cpf, Senha = model.Senha }, ct);
-            if (resultado.SemCadastro)
-            {
-                ViewData["SemCadastro"] = true;
-                return View(model);
-            }
             var login = resultado.Login;
             if (login is null || login.Usuario.Role != Role.Beneficiario || login.Usuario.BeneficiarioId is null)
             {
@@ -55,11 +51,102 @@ public class BeneficiarioContaController(AcessoBeneficiarioApiClient acessos) : 
             return LocalRedirect(Url.IsLocalUrl(returnUrl) && returnUrl!.StartsWith("/Beneficiario/MinhaArea", StringComparison.OrdinalIgnoreCase)
                 ? returnUrl : "/Beneficiario/MinhaArea");
         }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.TooManyRequests)
+        { ModelState.AddModelError("", "Muitas tentativas de acesso. Aguarde cinco minutos antes de tentar novamente."); }
         catch (HttpRequestException)
         { ModelState.AddModelError("", "Não foi possível entrar. Tente novamente em instantes."); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         { ModelState.AddModelError("", "A API demorou para responder. Tente novamente."); }
         return View(model);
+    }
+
+    [AllowAnonymous, HttpGet]
+    public IActionResult Confirmar(string? cpf = null) =>
+        View(new ConfirmacaoBeneficiarioContaVm { Cpf = cpf ?? "" });
+
+    [AllowAnonymous, HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SolicitarCodigo(string cpf, CancellationToken ct)
+    {
+        try
+        {
+            await acessos.SolicitarConfirmacaoAsync(cpf ?? "", ct);
+            TempData["ConfirmacaoEnviada"] = "Se houver uma solicitação pendente com e-mail cadastrado, enviaremos o código. Aguarde dois minutos antes de reenviar.";
+        }
+        catch (HttpRequestException)
+        {
+            TempData["ConfirmacaoEnviada"] = "Não foi possível solicitar o código. Tente novamente ou contate o suporte.";
+        }
+        return RedirectToAction(nameof(Confirmar), new { cpf });
+    }
+
+    [AllowAnonymous, HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Confirmar(ConfirmacaoBeneficiarioContaVm model, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return View(model);
+        try
+        {
+            if (!await acessos.ConfirmarCodigoAsync(model.Cpf, model.Codigo, model.NovaSenha, ct))
+            {
+                ModelState.AddModelError("", "Código inválido ou expirado. Solicite outro código.");
+                return View(model);
+            }
+            TempData["CadastroConcluido"] = "E-mail confirmado. Seu acesso foi liberado. Entre com a nova senha.";
+            return RedirectToAction(nameof(Login));
+        }
+        catch (HttpRequestException)
+        {
+            ModelState.AddModelError("", "Não foi possível confirmar agora. Tente novamente.");
+            return View(model);
+        }
+    }
+
+    [AllowAnonymous, HttpGet]
+    public IActionResult RecuperarSenha() => View(new RecuperacaoSenhaBeneficiarioContaVm());
+
+    [AllowAnonymous, HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SolicitarRecuperacao(string cpf, CancellationToken ct)
+    {
+        try
+        {
+            await acessos.SolicitarRecuperacaoAsync(cpf ?? "", ct);
+            TempData["RecuperacaoAviso"] = "Se existir um acesso ativo com e-mail cadastrado, enviaremos o código. Aguarde dois minutos antes de solicitar outro.";
+        }
+        catch (HttpRequestException)
+        {
+            TempData["RecuperacaoAviso"] = "Não foi possível solicitar o código. Tente novamente.";
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            TempData["RecuperacaoAviso"] = "A solicitação demorou para responder. Tente novamente.";
+        }
+        return RedirectToAction(nameof(RecuperarSenha));
+    }
+
+    [AllowAnonymous, HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> RecuperarSenha(RecuperacaoSenhaBeneficiarioContaVm model, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return View(model);
+        try
+        {
+            if (!await acessos.RedefinirSenhaAsync(model.Cpf, model.Codigo, model.NovaSenha, ct))
+            {
+                ModelState.AddModelError("", "Código inválido ou expirado. Solicite outro código.");
+                return View(model);
+            }
+            await HttpContext.SignOutAsync(BeneficiarioAuthentication.Scheme);
+            TempData["CadastroConcluido"] = "Senha redefinida com sucesso. Entre novamente com sua nova senha.";
+            return RedirectToAction(nameof(Login));
+        }
+        catch (HttpRequestException)
+        {
+            ModelState.AddModelError("", "Não foi possível redefinir a senha agora. Tente novamente.");
+            return View(model);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            ModelState.AddModelError("", "A solicitação demorou para responder. Tente novamente.");
+            return View(model);
+        }
     }
 
     [AllowAnonymous, HttpGet]
@@ -73,18 +160,8 @@ public class BeneficiarioContaController(AcessoBeneficiarioApiClient acessos) : 
         {
             var status = await acessos.RegistrarAsync(new CadastroAcessoBeneficiarioVm
                 { Cpf = model.Cpf, Senha = model.Senha }, ct);
-            if (status == HttpStatusCode.BadRequest)
-            {
-                ModelState.AddModelError(nameof(model.Cpf), "Não existe carteirinha para o CPF informado. Solicite primeiro sua carteirinha.");
-                return View(model);
-            }
-            if (status == HttpStatusCode.Conflict)
-            {
-                ModelState.AddModelError("", "Este CPF já possui acesso. Entre com sua senha ou fale com a equipe da PVH Saúde.");
-                return View(model);
-            }
-            TempData["CadastroConcluido"] = "Conta criada. Entre com seu CPF e a senha que você definiu.";
-            return RedirectToAction(nameof(Login));
+            TempData["ConfirmacaoEnviada"] = "Solicitação recebida. Se houver cadastro elegível, solicite o código de confirmação. Caso precise de ajuda, contate a equipe PVH Saúde.";
+            return RedirectToAction(nameof(Confirmar), new { cpf = model.Cpf });
         }
         catch (HttpRequestException)
         { ModelState.AddModelError("", "Não foi possível criar sua conta. Tente novamente."); }
