@@ -109,3 +109,13 @@ Nao efetuar deploy, alterar a conexao de producao ou ativar cobrancas reais nest
 - Pacotes sem appsettings.Development.json ou artifacts; campos conhecidos de conexao, JWT e senha SMTP vazios. Esta verificacao nao substitui auditoria completa de segredos.
 - Preparacao local concluida; liberacao de producao continua condicionada ao checklist anterior, incluindo camera fisica, configuracao final, backup restauravel e aceite.
 - Nenhuma migration aplicada em producao; Asaas desabilitado.
+
+### 04.04.13 - Regressao operacional
+
+- Release: compilacao dos testes com zero avisos e zero erros.
+- Processo 5192: exit code 0 em 27,74 segundos.
+- 432 linhas PASS: area beneficiario 133, carteirinha 93, permissoes financeiras 113, seguranca financeira 72, administracao financeira 16 e JWT audience 5.
+- Inclui seis verificacoes adicionais de CPF formatado e sem pontuacao para titular e dependente.
+- Aviso IOException da auditoria observado durante testes de falha de armazenamento e protecao de links; suite aprovada.
+- Contagem de linhas PASS nao comprova ausencia de testes opcionais ignorados.
+- Testes fisicos de camera, aceite operacional e configuracoes finais continuam pendentes. Producao preservada.
