@@ -71,16 +71,18 @@ public sealed class FinanceiroController(FinanceiroApiClient api) : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Contratos(Guid? beneficiarioId, [FromServices] BeneficiarioApiClient beneficiarios, CancellationToken ct)
+    public async Task<IActionResult> Contratos(Guid? beneficiarioId, CancellationToken ct)
     {
         if (!AcessoFinanceiro.PodeExecutar(User, OperacaoFinanceira.GerenciarContratos)) return Forbid();
         try
         {
-            ViewBag.Beneficiarios = (await beneficiarios.ListarAsync(ct)).OrderBy(x => x.Nome)
-                .Select(x => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem(x.Nome, x.BeneficiarioId.ToString(), x.BeneficiarioId == beneficiarioId)).ToList();
+            ViewBag.Beneficiarios = (await api.BeneficiariosAsync(ct)).OrderBy(x => x.Nome)
+                .Select(x => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem(x.Nome, x.Id.ToString(), x.Id == beneficiarioId)).ToList();
             ViewBag.BeneficiarioId = beneficiarioId;
             return View(beneficiarioId.HasValue && beneficiarioId != Guid.Empty ? await api.ContratosAsync(beneficiarioId.Value,ct) : new List<ContratoAdminVm>());
         }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden) { return StatusCode(403); }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized) { return Challenge(); }
         catch (HttpRequestException) { return StatusCode(503); }
     }
 

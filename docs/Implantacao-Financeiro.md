@@ -49,3 +49,12 @@ Restaurar binarios anteriores somente se compativeis com o schema. Se necessario
 - Capturas mobile das tres telas inspecionadas: formularios e botoes sem cortes. Capturas anteriores por window-size apresentavam corte nao reproduzido com emulacao real.
 - Nenhuma alteracao CSS necessaria para os logins.
 - Pendentes: inspecao das paginas autenticadas e teste fisico de camera/QR Code.
+
+### Homologacao das paginas autenticadas e contratos
+
+- Suite integrada: 71 verificacoes aprovadas (63 anteriores e oito adicionais).
+- Dados, plano, pagamentos, dependentes, carteirinha e alteracao de senha renderizados via HTTP autenticado.
+- Corrigida dependencia do cadastro integral na pagina de contratos: GET api/financeiro/beneficiarios/selecao exige GerenciarContratos e retorna somente Id e Nome.
+- Teste confirmou selecao financeira HTTP 200 e cadastro integral HTTP 403 para usuario com apenas menu Financeiro.
+- Contratos autenticados HTTP 200; tratamento de 403 e 401 separado de indisponibilidade.
+- Ainda pendentes: inspecao visual autenticada e camera fisica.

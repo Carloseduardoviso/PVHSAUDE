@@ -2,6 +2,8 @@ using PVHSAUDE.Application.AppService;
 namespace Web.Services;
 public sealed class FinanceiroApiClient(HttpClient http)
 {
+    public async Task<List<BeneficiarioSelecaoFinanceiraVm>> BeneficiariosAsync(CancellationToken ct)
+        => await http.GetFromJsonAsync<List<BeneficiarioSelecaoFinanceiraVm>>("api/financeiro/beneficiarios/selecao", ct) ?? [];
     public Task<IndicadoresFinanceirosVm?> IndicadoresAsync(DateTime inicio, DateTime fim, CancellationToken ct)
         => http.GetFromJsonAsync<IndicadoresFinanceirosVm>($"api/financeiro/indicadores?inicio={inicio:yyyy-MM-dd}&fim={fim:yyyy-MM-dd}", ct);
     public Task<List<BeneficiarioInadimplenciaVm>?> InadimplentesAsync(CancellationToken ct)
@@ -83,3 +85,4 @@ public sealed class PagamentoManualFormVm
     public DateTime Fim { get; set; }
     public Guid? BeneficiarioId { get; set; }
 }
+public sealed record BeneficiarioSelecaoFinanceiraVm(Guid Id, string Nome);

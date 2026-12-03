@@ -311,6 +311,24 @@ internal static class FinanceiroLoginHttpTests
    using var area=await bw.GetAsync("Beneficiario/MinhaArea");
    if(area.StatusCode!=HttpStatusCode.OK || !(await area.Content.ReadAsStringAsync()).Contains(numero))throw new Exception("Area beneficiario web invalida");
    Console.WriteLine("PASS beneficiario web login e area privada");
+   foreach(var pagina in new[]{"Dados","Plano","Pagamentos","Dependentes","Carteirinha","AlterarSenha"})
+   {
+    using var respostaPagina=await bw.GetAsync("Beneficiario/MinhaArea/"+pagina);
+    var htmlPagina=await respostaPagina.Content.ReadAsStringAsync();
+    if(respostaPagina.StatusCode!=HttpStatusCode.OK || !htmlPagina.Contains("</html>",StringComparison.OrdinalIgnoreCase))
+     throw new Exception("Pagina beneficiario "+pagina+" HTTP "+respostaPagina.StatusCode);
+    Console.WriteLine("PASS pagina autenticada beneficiario "+pagina);
+   }
+   using var selecao=await h.GetAsync("api/financeiro/beneficiarios/selecao");
+   if(selecao.StatusCode!=HttpStatusCode.OK)throw new Exception("Selecao financeira "+selecao.StatusCode);
+   using var jsonSelecao=System.Text.Json.JsonDocument.Parse(await selecao.Content.ReadAsStringAsync());
+   if(jsonSelecao.RootElement.GetArrayLength()==0 || jsonSelecao.RootElement.EnumerateArray().Any(x=>x.EnumerateObject().Count()!=2 || !x.TryGetProperty("id",out _) || !x.TryGetProperty("nome",out _)))throw new Exception("Selecao financeira expos dados indevidos");
+   using var cadastroRestrito=await h.GetAsync("api/beneficiarios");
+   if(cadastroRestrito.StatusCode!=HttpStatusCode.Forbidden)throw new Exception("Cadastro integral liberado indevidamente");
+   Console.WriteLine("PASS selecao financeira minima sem liberar cadastro");
+   using var contratosWeb=await webClient.GetAsync("Administracao/Financeiro/Contratos");
+   if(contratosWeb.StatusCode!=HttpStatusCode.OK)throw new Exception("Contratos web "+contratosWeb.StatusCode);
+   Console.WriteLine("PASS pagina autenticada contratos");
    using var cr=await cw.PostAsync(cl,new FormUrlEncodedContent(new Dictionary<string,string>{{"Email",uc.Email},{"Senha",senha},{"__RequestVerificationToken",await FormToken(cw,cl)}}));
    if(cr.StatusCode!=HttpStatusCode.Redirect)throw new Exception("Login credenciado web "+cr.StatusCode);
    var ctWeb=await FormToken(cw,"Credenciado/Portal");

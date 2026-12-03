@@ -14,6 +14,16 @@ public sealed class FinanceiroController(ContratoFinanceiroService contratos,
     MensalidadeFinanceiraService mensalidades, ConsultaMensalidadeService consulta,
     PagamentoFinanceiroService pagamentos, ConsultaInadimplenciaService inadimplencia) : ServiceController
 {
+    [HttpGet("beneficiarios/selecao")]
+    public async Task<IActionResult> SelecionarBeneficiarios(
+        [FromServices] PVHSAUDE.Domain.Interfaces.Repository.IEntityRepository<PVHSAUDE.Domain.Entities.Beneficiario> beneficiarios,
+        CancellationToken ct)
+    {
+        if (!AcessoFinanceiro.PodeExecutar(User, OperacaoFinanceira.GerenciarContratos)) return Forbid();
+        return await Executar(async () => Ok((await beneficiarios.ListarAsync(null, ct))
+            .OrderBy(x => x.Nome).ThenBy(x => x.Id).Select(x => new { x.Id, x.Nome })));
+    }
+
     [HttpPost("contratos")]
     public async Task<IActionResult> CriarContrato(CriarContratoFinanceiroVm model, CancellationToken ct)
     {
