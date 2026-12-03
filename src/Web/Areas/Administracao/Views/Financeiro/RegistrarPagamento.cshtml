@@ -1,0 +1,40 @@
+﻿@model Web.Services.PagamentoManualFormVm
+@{ ViewData["Title"] = "Registrar pagamento"; var parcela = ViewBag.Parcela as PVHSAUDE.Application.AppService.MensalidadeConsultaVm; var cultura = System.Globalization.CultureInfo.GetCultureInfo("pt-BR"); }
+<h1 class="h3">Registrar pagamento manual</h1>
+<a asp-action="Mensalidades" asp-route-inicio="@Model.Inicio.ToString("yyyy-MM-dd")"
+   asp-route-fim="@Model.Fim.ToString("yyyy-MM-dd")" asp-route-beneficiarioId="@Model.BeneficiarioId"
+   class="btn btn-outline-secondary mb-3">Voltar as mensalidades</a>
+@if(ViewBag.Erro is string erro){<div class="alert alert-warning" role="alert">@erro</div>}
+@if(parcela is not null){
+<div class="card mb-4"><div class="card-body">
+<h2 class="h6">Cobranca selecionada</h2>
+<p class="mb-1">@parcela.Beneficiario — Contrato @parcela.NumeroContrato — Parcela @parcela.Parcela</p>
+<p class="mb-1">Vencimento: @parcela.Vencimento.ToString("dd/MM/yyyy")</p>
+<p class="mb-0">Valor: @parcela.Valor.ToString("C",cultura) |
+Recebido: @parcela.Recebido.ToString("C",cultura) |
+Saldo: <strong>@parcela.Saldo.ToString("C",cultura)</strong></p>
+</div></div>
+}
+<form asp-action="RegistrarPagamento" method="post" class="row g-3">
+@Html.AntiForgeryToken()
+<input asp-for="ContratoId" type="hidden"/>
+<input asp-for="MensalidadeId" type="hidden"/>
+<input asp-for="SolicitacaoId" type="hidden"/>
+<input asp-for="Inicio" type="hidden"/>
+<input asp-for="Fim" type="hidden"/>
+<input asp-for="BeneficiarioId" type="hidden"/>
+<div class="col-md-4"><label asp-for="Valor" class="form-label">Valor recebido (R$)</label>
+<input asp-for="Valor" type="number" min="0.01" step="0.01" class="form-control" required /></div>
+<div class="col-md-4"><label asp-for="DataPagamento" class="form-label">Data do pagamento</label>
+<input asp-for="DataPagamento" type="date" class="form-control" required /></div>
+<div class="col-md-4"><label asp-for="FormaPagamento" class="form-label">Forma de pagamento</label>
+<select asp-for="FormaPagamento" class="form-select" required>
+<option value="">Selecione</option><option>PIX</option><option>Dinheiro</option>
+<option>Boleto</option><option>Cartao</option><option>Transferencia</option>
+</select></div>
+<div class="col-12"><label asp-for="Observacao" class="form-label">Observacoes (opcional)</label>
+<textarea asp-for="Observacao" maxlength="500" class="form-control" rows="3"></textarea></div>
+<div class="col-12"><button type="submit" class="btn btn-primary">Registrar pagamento</button></div>
+</form>
+<p class="small text-muted mt-3">Este formulario registra o recebimento manual informado pelo operador.
+Nao cria transacoes no Asaas.</p>

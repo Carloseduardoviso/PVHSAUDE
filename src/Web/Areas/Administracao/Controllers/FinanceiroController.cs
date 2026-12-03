@@ -23,6 +23,7 @@ public sealed class FinanceiroController(FinanceiroApiClient api) : Controller
             var indicadores = await api.IndicadoresAsync(a,b,ct);
             var inadimplentes = await api.InadimplentesAsync(ct);
             if (indicadores is null || inadimplentes is null) throw new HttpRequestException();
+            ViewBag.MensalidadesGrafico = await api.MensalidadesAsync(a,b,null,null,ct);
             return View(new PainelFinanceiroVm(a,b,indicadores,inadimplentes,null));
         }
         catch (HttpRequestException) { return View(new PainelFinanceiroVm(a,b,null,[],"Nao foi possivel carregar os dados financeiros.")); }
@@ -115,6 +116,63 @@ public sealed class FinanceiroController(FinanceiroApiClient api) : Controller
         catch (HttpRequestException) { return StatusCode(503); }
     }
 
+    [HttpGet]
+    public async Task<IActionResult> RegistrarPagamento(Guid contratoId, Guid mensalidadeId,
+        DateTime inicio, DateTime fim, Guid? beneficiarioId, CancellationToken ct)
+    {
+        if (!AcessoFinanceiro.PodeExecutar(User, OperacaoFinanceira.RegistrarPagamento)) return Forbid();
+        if (contratoId == Guid.Empty || mensalidadeId == Guid.Empty || inicio == default ||
+            fim.Date < inicio.Date || (fim.Date-inicio.Date).TotalDays > 366) return BadRequest();
+        try
+        {
+            var itens = await api.MensalidadesAsync(inicio, fim, null, beneficiarioId, ct);
+            var parcela = itens.SingleOrDefault(x => x.Id == mensalidadeId && x.ContratoId == contratoId);
+            if (parcela is null) return NotFound();
+            if (parcela.Saldo <= 0 || parcela.Situacao == PVHSAUDE.Domain.Enuns.StatusPagamento.Cancelado)
+                return BadRequest("Cobranca sem saldo disponivel.");
+            ViewBag.Parcela = parcela;
+            return View(new PagamentoManualFormVm {
+                ContratoId = contratoId, MensalidadeId = mensalidadeId,
+                SolicitacaoId = Guid.NewGuid(), Valor = parcela.Saldo,
+                DataPagamento = DateTime.UtcNow.AddHours(-4).Date,
+                Inicio = inicio.Date, Fim = fim.Date, BeneficiarioId = beneficiarioId
+            });
+        }
+        catch (HttpRequestException) { return StatusCode(503); }
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> RegistrarPagamento(PagamentoManualFormVm model, CancellationToken ct)
+    {
+        if (!AcessoFinanceiro.PodeExecutar(User, OperacaoFinanceira.RegistrarPagamento)) return Forbid();
+        if (model.ContratoId == Guid.Empty || model.MensalidadeId == Guid.Empty ||
+            model.SolicitacaoId == Guid.Empty || !ModelState.IsValid ||
+            model.Valor <= 0 || decimal.Round(model.Valor,2) != model.Valor ||
+            model.DataPagamento == default || model.DataPagamento.Date > DateTime.UtcNow.AddHours(-4).Date ||
+            model.Inicio == default || model.Fim.Date < model.Inicio.Date ||
+            (model.Fim.Date-model.Inicio.Date).TotalDays > 366 || model.BeneficiarioId == Guid.Empty)
+            return BadRequest("Dados de pagamento invalidos.");
+
+        try
+        {
+            await api.RegistrarPagamentoAsync(model.ContratoId,model.MensalidadeId,model,ct);
+            TempData["Sucesso"] = "Pagamento registrado.";
+            return RedirectToAction(nameof(Mensalidades),new { inicio=model.Inicio.ToString("yyyy-MM-dd"),
+                fim=model.Fim.ToString("yyyy-MM-dd"), beneficiarioId=model.BeneficiarioId });
+        }
+        catch (HttpRequestException)
+        {
+            // Mantem o identificador original para permitir nova tentativa idempotente.
+            ViewBag.Erro = "Nao foi possivel confirmar o pagamento. Consulte o extrato antes de tentar novamente.";
+            try
+            {
+                var itens = await api.MensalidadesAsync(model.Inicio,model.Fim,null,model.BeneficiarioId,ct);
+                ViewBag.Parcela = itens.SingleOrDefault(x=>x.Id==model.MensalidadeId && x.ContratoId==model.ContratoId);
+            }
+            catch (HttpRequestException) { }
+            return View(model);
+        }
+    }
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> GerarMensalidade(Guid contratoId, Guid beneficiarioId, int numeroParcela, CancellationToken ct)
     {
@@ -134,4 +192,58 @@ public sealed class FinanceiroController(FinanceiroApiClient api) : Controller
         catch (HttpRequestException) { TempData["Erro"]="Nao foi possivel confirmar a geracao. Consulte as mensalidades antes de repetir."; }
         return RedirectToAction(nameof(Contratos),new { beneficiarioId });
     }
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> EstornarPagamento(Guid beneficiarioId, Guid contratoId,
+        Guid mensalidadeId, Guid pagamentoId, DateTime inicio, DateTime fim, string motivo,
+        bool confirmar, CancellationToken ct)
+    {
+        if (!AcessoFinanceiro.PodeExecutar(User, OperacaoFinanceira.EstornarPagamento)) return Forbid();
+        if (!ModelState.IsValid || beneficiarioId == Guid.Empty || contratoId == Guid.Empty ||
+            mensalidadeId == Guid.Empty || pagamentoId == Guid.Empty || inicio == default ||
+            fim.Date < inicio.Date || (fim.Date-inicio.Date).TotalDays > 366 ||
+            string.IsNullOrWhiteSpace(motivo) || motivo.Trim().Length > 500 || !confirmar)
+            return BadRequest("Confirme o estorno e informe uma justificativa valida.");
+        try
+        {
+            var historico = await api.HistoricoAsync(beneficiarioId,inicio,fim,ct);
+            var parcela = historico?.Parcelas.SingleOrDefault(x=>x.Id==mensalidadeId && x.ContratoId==contratoId);
+            var pagamento = parcela?.Pagamentos.SingleOrDefault(x=>x.Id==pagamentoId);
+            if (pagamento is null) return NotFound();
+            if (pagamento.EstornadoEmUtc.HasValue) return Conflict("Pagamento ja estornado.");
+            await api.EstornarPagamentoAsync(contratoId,mensalidadeId,pagamentoId,motivo.Trim(),ct);
+            TempData["Sucesso"]="Estorno registrado.";
+        }
+        catch (HttpRequestException)
+        {
+            TempData["Erro"]="Nao foi possivel confirmar o estorno. Confira o historico antes de repetir.";
+        }
+        return RedirectToAction(nameof(Historico),new { id=beneficiarioId,inicio=inicio.ToString("yyyy-MM-dd"),fim=fim.ToString("yyyy-MM-dd") });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelarCobranca(Guid beneficiarioId, Guid contratoId,
+        Guid mensalidadeId, DateTime inicio, DateTime fim, string motivo, bool confirmar, CancellationToken ct)
+    {
+        if (!AcessoFinanceiro.PodeExecutar(User, OperacaoFinanceira.CancelarCobranca)) return Forbid();
+        if (!ModelState.IsValid || beneficiarioId == Guid.Empty || contratoId == Guid.Empty ||
+            mensalidadeId == Guid.Empty || inicio == default || fim.Date < inicio.Date ||
+            (fim.Date-inicio.Date).TotalDays > 366 || string.IsNullOrWhiteSpace(motivo) ||
+            motivo.Trim().Length > 500 || !confirmar) return BadRequest("Confirme o cancelamento e informe a justificativa.");
+        try
+        {
+            var historico = await api.HistoricoAsync(beneficiarioId,inicio,fim,ct);
+            var parcela = historico?.Parcelas.SingleOrDefault(x=>x.Id==mensalidadeId && x.ContratoId==contratoId);
+            if (parcela is null) return NotFound();
+            if (parcela.DataCancelamento.HasValue || parcela.Pagamentos.Any(x=>!x.EstornadoEmUtc.HasValue))
+                return Conflict("Cobranca cancelada ou com pagamentos ativos.");
+            await api.CancelarCobrancaAsync(contratoId,mensalidadeId,motivo.Trim(),ct);
+            TempData["Sucesso"]="Cobranca cancelada.";
+        }
+        catch (HttpRequestException)
+        {
+            TempData["Erro"]="Nao foi possivel confirmar o cancelamento. Confira o historico antes de repetir.";
+        }
+        return RedirectToAction(nameof(Historico),new { id=beneficiarioId,inicio=inicio.ToString("yyyy-MM-dd"),fim=fim.ToString("yyyy-MM-dd") });
+    }
+
 }

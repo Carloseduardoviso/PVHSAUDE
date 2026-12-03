@@ -1,0 +1,41 @@
+﻿@model IReadOnlyList<PVHSAUDE.Application.AppService.MensalidadeConsultaVm>
+@using PVHSAUDE.Domain.Enuns
+@{
+    var cultura = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var meses = Model.GroupBy(x=>new DateTime(x.Vencimento.Year,x.Vencimento.Month,1)).OrderBy(g=>g.Key)
+        .Select(g=>new { Mes=g.Key, Previsto=g.Where(x=>x.Situacao!=StatusPagamento.Cancelado).Sum(x=>x.Valor),
+            Recebido=g.Where(x=>x.Situacao!=StatusPagamento.Cancelado).Sum(x=>x.Recebido),
+            Vencido=g.Where(x=>x.Situacao==StatusPagamento.Vencido).Sum(x=>x.Saldo) }).ToArray();
+    var max = Math.Max(1m,meses.Select(x=>x.Previsto).DefaultIfEmpty(0).Max());
+    var total = Math.Max(1,Model.Count);
+    var estados = new[]{(StatusPagamento.Pago,"Pago","bg-success"),(StatusPagamento.Pendente,"Pendente","bg-warning"),(StatusPagamento.Vencido,"Vencido","bg-danger"),(StatusPagamento.Cancelado,"Cancelado","bg-secondary")};
+}
+<section class="row g-3 mb-4" aria-label="Graficos financeiros">
+<div class="col-12 col-xl-8"><article class="card h-100 shadow-sm"><div class="card-body">
+<h2 class="h5">Previsto, recebido e vencido por mes</h2>
+<p class="small text-muted">Agrupado pelo vencimento da mensalidade, nao pela data de recebimento.</p>
+@if(meses.Length==0){<p>Nenhuma mensalidade no periodo.</p>}
+@foreach(var m in meses){
+<div class="mb-3">
+<h3 class="h6">@m.Mes.ToString("MMM/yyyy",cultura)</h3>
+@foreach(var item in new[]{("Previsto",m.Previsto,"bg-primary"),("Recebido",m.Recebido,"bg-success"),("Vencido",m.Vencido,"bg-danger")}){
+<div class="d-flex justify-content-between small"><span>@item.Item1</span><span>@item.Item2.ToString("C",cultura)</span></div>
+<div class="progress mb-1" style="height:10px"><div class="progress-bar @item.Item3" style="width:@((100m*item.Item2/max).ToString("0.##",inv))%"></div></div>
+}
+</div>
+}
+</div></article></div>
+<div class="col-12 col-xl-4"><article class="card h-100 shadow-sm"><div class="card-body">
+<h2 class="h5">Situacao das mensalidades</h2>
+@foreach(var e in estados){
+var quantidade=Model.Count(x=>x.Situacao==e.Item1);
+<div class="d-flex justify-content-between mt-3"><span>@e.Item2</span><strong>@quantidade</strong></div>
+<div class="progress" style="height:14px"><div class="progress-bar @e.Item3" style="width:@((100m*quantidade/total).ToString("0.##",inv))%"></div></div>
+}
+<hr/>
+<p>Total de mensalidades: <strong>@Model.Count</strong></p>
+<p>Saldo pendente: <strong>@Model.Where(x=>x.Situacao==StatusPagamento.Pendente).Sum(x=>x.Saldo).ToString("C",cultura)</strong></p>
+<p>Saldo vencido: <strong>@Model.Where(x=>x.Situacao==StatusPagamento.Vencido).Sum(x=>x.Saldo).ToString("C",cultura)</strong></p>
+</div></article></div>
+</section>

@@ -24,6 +24,18 @@ public sealed class FinanceiroApiClient(HttpClient http)
         r.EnsureSuccessStatusCode();
     }
 
+    public async Task CancelarCobrancaAsync(Guid contratoId, Guid mensalidadeId, string motivo, CancellationToken ct)
+    {
+        using var r = await http.PostAsJsonAsync($"api/financeiro/contratos/{contratoId}/mensalidades/{mensalidadeId}/cancelamento", new { Motivo = motivo }, ct);
+        r.EnsureSuccessStatusCode();
+    }
+
+    public async Task EstornarPagamentoAsync(Guid contratoId, Guid mensalidadeId, Guid pagamentoId, string motivo, CancellationToken ct)
+    {
+        using var r = await http.PostAsJsonAsync($"api/financeiro/contratos/{contratoId}/mensalidades/{mensalidadeId}/pagamentos/{pagamentoId}/estorno", new { Motivo = motivo }, ct);
+        r.EnsureSuccessStatusCode();
+    }
+
     public async Task RegistrarPagamentoAsync(Guid contratoId, Guid mensalidadeId,
         PagamentoManualFormVm model, CancellationToken ct)
     {

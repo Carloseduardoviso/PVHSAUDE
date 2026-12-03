@@ -1,4 +1,4 @@
-﻿using Infra.Data.Base;
+using Infra.Data.Base;
 using Microsoft.EntityFrameworkCore;
 using PVHSAUDE.Domain.Entities;
 using PVHSAUDE.Domain.Enuns;
@@ -48,6 +48,19 @@ public static class FinanceiroPersistenciaTests
         pagamentos = await db.Pagamentos.ToListAsync();
         Check(RegraFinanceira.Avaliar(m,pagamentos,dia).Saldo == 60,"Saldo apos estorno persistido");
         Check(pagamentos.Single(x=>x.Id==a.Id).MotivoEstorno == "Estorno teste","Auditoria estorno persistida");
+        var segundo = pagamentos.Single(x=>x.Id==b.Id);
+        segundo.Estornar(usuario.Id,agora.AddMinutes(2),"Segundo estorno teste");
+        await db.SaveChangesAsync();
+        RegraFinanceira.ValidarCancelamento(m,pagamentos,dia);
+        db.Mensalidades.Attach(m);
+        m.Cancelar(usuario.Id,agora.AddMinutes(3),"Cancelamento teste");
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var cancelada = await db.Mensalidades.Include(x=>x.Contrato).SingleAsync();
+        Check(cancelada.CanceladoPorId==usuario.Id && cancelada.CanceladoEmUtc.HasValue &&
+            cancelada.MotivoCancelamento=="Cancelamento teste","Auditoria cancelamento persistida");
+        Check(RegraFinanceira.Avaliar(cancelada,await db.Pagamentos.ToListAsync(),dia).Situacao==StatusPagamento.Cancelado,
+            "Situacao cancelada recuperada");
         await tx.RollbackAsync();
         db.ChangeTracker.Clear();
         Check(!await db.Contratos.AnyAsync() && !await db.Mensalidades.AnyAsync() && !await db.Pagamentos.AnyAsync(),"Rollback dos dados financeiros");

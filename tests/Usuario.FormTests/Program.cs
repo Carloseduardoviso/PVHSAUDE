@@ -10,6 +10,7 @@ using PVHSAUDE.Domain.Enuns;
 using PVHSAUDE.Web.Controllers;
 using Web.Services;
 
+if (args.Contains("--financeiro-seguranca")) { await FinanceiroSegurancaTests.Run(); return; }
 if (args.Contains("--financeiro-persistencia")) { await FinanceiroPersistenciaTests.Run(); return; }
 if (args.Contains("--financeiro-permissoes")) { await MenuPermissionsTests.Run(); FinanceiroTests.Run(); return; }
 if (args.Contains("--financeiro")) { FinanceiroTests.Run(); return; }
