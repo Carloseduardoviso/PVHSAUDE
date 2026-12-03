@@ -10,6 +10,8 @@ using PVHSAUDE.Domain.Enuns;
 using PVHSAUDE.Web.Controllers;
 using Web.Services;
 
+if (args.Contains("--financeiro-login-http")) { await FinanceiroLoginHttpTests.Run(); return; }
+if (args.Contains("--jwt-audience")) { JwtAudienceTests.Run(); return; }
 if (args.Contains("--financeiro-administrativo")) { await FinanceiroAdministrativoTests.Run(); return; }
 if (args.Contains("--financeiro-seguranca")) { await FinanceiroSegurancaTests.Run(); return; }
 if (args.Contains("--financeiro-persistencia")) { await FinanceiroPersistenciaTests.Run(); return; }

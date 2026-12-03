@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference='Stop'
+$ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $database='PVHSAUDE_Homologacao_0404_20261203'
 $connection="Server=(localdb)\MSSQLLocalDB;Database=$database;Integrated Security=True;TrustServerCertificate=True"
@@ -29,6 +29,13 @@ try {
   if(!$ok){throw "Health falhou: $url; logs: $logs"}
   Write-Output "PASS $url"
  }
+ foreach($path in @('indicadores','contratos','mensalidades','inadimplencia')){
+  $status=& curl.exe -s -o NUL -w '%{http_code}' --max-time 5 "http://127.0.0.1:15041/api/financeiro/$path"
+  if($status -ne '401'){throw "Financeiro anonimo: $path retornou $status"}
+  Write-Output "PASS financeiro anonimo: $path HTTP 401"
+ }
+ & dotnet "$root/tests/Usuario.FormTests/bin/Debug/net10.0/Usuario.FormTests.dll" --financeiro-login-http
+ if($LASTEXITCODE -ne 0){throw 'Teste de login financeiro falhou'}
  Write-Output "Banco: $database; logs: $logs"
 } finally {
  foreach($p in @($api,$web)){if($null -ne $p -and !$p.HasExited){& taskkill.exe /PID $p.Id /T /F | Out-Null}}

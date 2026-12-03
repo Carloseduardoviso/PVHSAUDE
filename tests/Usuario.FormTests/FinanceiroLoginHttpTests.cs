@@ -1,0 +1,146 @@
+using Infra.Data.Base;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using PVHSAUDE.Domain.Entities;
+using PVHSAUDE.Domain.Enuns;
+using PVHSAUDE.Application.ViewModels;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Net.Http.Headers;
+internal static class FinanceiroLoginHttpTests
+{
+ public static async Task Run()
+ {
+  const string banco="PVHSAUDE_Homologacao_0404_20261203";
+  var options=new DbContextOptionsBuilder<Context>().UseSqlServer(@"Server=(localdb)\MSSQLLocalDB;Database="+banco+";Integrated Security=True;TrustServerCertificate=True").Options;
+  var account=new PVHSAUDE.Infra.Auth.Account(new Infra.Auth.ProfileManager(new System.Security.Claims.ClaimsPrincipal()),new PVHSAUDE.Infra.Auth.Access(new Microsoft.AspNetCore.Http.HttpContextAccessor(),new HttpClient(),Microsoft.Extensions.Options.Options.Create(new PVHSAUDE.Infra.Helper.Settings.ApisSetting{SsaUrlApi="http://127.0.0.1:15041"})));
+  await using var db=new Context(options,account);
+  await db.Database.OpenConnectionAsync();
+  if(db.Database.GetDbConnection().Database!=banco) throw new Exception("Banco incorreto");
+  var senha=Guid.NewGuid().ToString("N");
+  var email=Guid.NewGuid().ToString("N")+"@example.test";
+  var u=new Usuario{NomeCompleto="Teste Financeiro HTTP",Email=email,EmailNormalizado=email.ToUpperInvariant(),Role=Role.Administrador,Ativo=true,MenusPermitidos=MenusAdministrativos.Gravar(new[]{"Financeiro"})};
+  u.SenhaHash=new PasswordHasher<Usuario>().HashPassword(u,senha);
+  db.Set<Usuario>().Add(u);
+  await db.SaveChangesAsync();
+  try {
+   using var h=new HttpClient{BaseAddress=new Uri("http://127.0.0.1:15041/")};
+   using var login=await h.PostAsJsonAsync("Auth/login",new{Email=email,Senha=senha});
+   if(login.StatusCode!=HttpStatusCode.OK)throw new Exception("Login HTTP "+login.StatusCode);
+   Console.WriteLine("PASS login administrativo HTTP 200");
+   using var json=JsonDocument.Parse(await login.Content.ReadAsStringAsync());
+   h.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",json.RootElement.GetProperty("token").GetString());
+   using var sessao=await h.GetAsync("Auth/sessao");
+   if(sessao.StatusCode!=HttpStatusCode.OK)throw new Exception("Sessao HTTP "+sessao.StatusCode);
+   Console.WriteLine("PASS sessao JWT HTTP 200");
+   using var invalido=await h.GetAsync("api/financeiro/contratos");
+   if(invalido.StatusCode!=HttpStatusCode.BadRequest)throw new Exception("Parametro obrigatorio nao validado");
+   Console.WriteLine("PASS contratos sem beneficiario HTTP 400");
+   using var contratos=await h.GetAsync("api/financeiro/contratos?beneficiarioId="+Guid.NewGuid());
+   if(contratos.StatusCode!=HttpStatusCode.OK)throw new Exception("Contratos HTTP "+contratos.StatusCode);
+   Console.WriteLine("PASS contratos autenticados HTTP 200");
+   var dia=DateTime.UtcNow.AddHours(-4).Date;
+   var numero="TEST-"+Guid.NewGuid().ToString("N");
+   var plano=new Plano(numero,null,100m,Periodicidade.Mensal,null);
+   var cpf=Random.Shared.NextInt64(10000000000L,99999999999L).ToString();
+   var b=new Beneficiario(numero,cpf,new DateTime(1990,1,1),plano.Id,dia,dia.AddYears(1));
+   db.AddRange(plano,b);
+   await db.SaveChangesAsync();
+   var payload=new{Numero=numero,BeneficiarioId=b.Id,DataContratacao=dia,PrimeiroVencimento=dia};
+   using var criado=await h.PostAsJsonAsync("api/financeiro/contratos",payload);
+   if(criado.StatusCode!=HttpStatusCode.OK)throw new Exception("Criacao contrato HTTP "+criado.StatusCode);
+   using var resposta=JsonDocument.Parse(await criado.Content.ReadAsStringAsync());
+   var id=resposta.RootElement.GetProperty("id").GetGuid();
+   Console.WriteLine("PASS criacao contrato HTTP 200");
+   using var duplicado=await h.PostAsJsonAsync("api/financeiro/contratos",payload);
+   if(duplicado.StatusCode!=HttpStatusCode.Conflict)throw new Exception("Duplicado HTTP "+duplicado.StatusCode);
+   Console.WriteLine("PASS contrato duplicado HTTP 409");
+   var salvo=await db.Contratos.AsNoTracking().SingleAsync(x=>x.Id==id);
+   if(salvo.BeneficiarioId!=b.Id || salvo.Valor!=100m || salvo.Numero!=numero)throw new Exception("Persistencia incorreta");
+   Console.WriteLine("PASS contrato persistido SQL Server");
+   using var obtido=await h.GetAsync("api/financeiro/contratos/"+id);
+   if(obtido.StatusCode!=HttpStatusCode.OK)throw new Exception("Consulta contrato HTTP "+obtido.StatusCode);
+   Console.WriteLine("PASS consulta contrato criado HTTP 200");
+   var rota=$"api/financeiro/contratos/{id}/mensalidades";
+   using var parcela=await h.PostAsJsonAsync(rota,new{NumeroParcela=1});
+   if(parcela.StatusCode!=HttpStatusCode.OK)throw new Exception("Parcela HTTP "+parcela.StatusCode);
+   using var parcelaJson=JsonDocument.Parse(await parcela.Content.ReadAsStringAsync());
+   var mensalidadeId=parcelaJson.RootElement.GetProperty("id").GetGuid();
+   Console.WriteLine("PASS mensalidade individual HTTP 200");
+   using var repetida=await h.PostAsJsonAsync(rota,new{NumeroParcela=1});
+   if(repetida.StatusCode!=HttpStatusCode.Conflict)throw new Exception("Parcela duplicada HTTP "+repetida.StatusCode);
+   Console.WriteLine("PASS mensalidade duplicada HTTP 409");
+   async Task<int> Lote(){
+    using var r=await h.PostAsJsonAsync(rota+"/lote",new{Limite=dia.AddMonths(2)});
+    if(r.StatusCode!=HttpStatusCode.OK)throw new Exception("Lote HTTP "+r.StatusCode);
+    using var j=JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+    return j.RootElement.GetProperty("quantidade").GetInt32();
+   }
+   if(await Lote()!=2)throw new Exception("Quantidade lote incorreta");
+   Console.WriteLine("PASS lote gerou duas mensalidades");
+   if(await Lote()!=0)throw new Exception("Lote repetido duplicou mensalidades");
+   Console.WriteLine("PASS lote repetido sem duplicacao");
+   var parcelas=await db.Mensalidades.AsNoTracking().Where(x=>x.ContratoId==id).OrderBy(x=>x.NumeroParcela).ToListAsync();
+   if(parcelas.Count!=3 || parcelas[0].Id!=mensalidadeId)throw new Exception("Quantidade persistida incorreta");
+   for(int i=0;i<3;i++){
+    var venc=dia.AddMonths(i);
+    if(parcelas[i].NumeroParcela!=i+1 || parcelas[i].Valor!=100m || parcelas[i].DataVencimento!=venc || parcelas[i].Competencia!=new DateTime(venc.Year,venc.Month,1))throw new Exception("Dados parcela incorretos");
+   }
+   Console.WriteLine("PASS tres mensalidades persistidas com valores vencimentos e competencias corretos");
+   var pagamentoRota=$"{rota}/{mensalidadeId}/pagamentos";
+   var solicitacao=Guid.NewGuid();
+   var parcial=new{SolicitacaoId=solicitacao,Valor=60m,DataPagamento=dia,FormaPagamento="PIX"};
+   using var pg=await h.PostAsJsonAsync(pagamentoRota,parcial);
+   if(pg.StatusCode!=HttpStatusCode.OK)throw new Exception("Pagamento parcial HTTP "+pg.StatusCode);
+   using var pgJson=JsonDocument.Parse(await pg.Content.ReadAsStringAsync());
+   var pagamentoId=pgJson.RootElement.GetProperty("id").GetGuid();
+   Console.WriteLine("PASS pagamento parcial HTTP 200");
+   using var retry=await h.PostAsJsonAsync(pagamentoRota,parcial);
+   if(retry.StatusCode!=HttpStatusCode.OK)throw new Exception("Retry HTTP "+retry.StatusCode);
+   using var retryJson=JsonDocument.Parse(await retry.Content.ReadAsStringAsync());
+   if(retryJson.RootElement.GetProperty("id").GetGuid()!=pagamentoId)throw new Exception("Retry criou outro pagamento");
+   Console.WriteLine("PASS pagamento idempotente");
+   var baixas=await db.Pagamentos.AsNoTracking().Where(x=>x.MensalidadeId==mensalidadeId).ToListAsync();
+   if(baixas.Count!=1 || baixas[0].Valor!=60m || baixas[0].RegistradoPorId!=u.Id || parcelas[0].Valor-baixas.Sum(x=>x.Valor)!=40m)throw new Exception("Saldo ou auditoria incorretos");
+   Console.WriteLine("PASS pagamento persistido 60 saldo 40 usuario correto");
+   using var excesso=await h.PostAsJsonAsync(pagamentoRota,new{SolicitacaoId=Guid.NewGuid(),Valor=41m,DataPagamento=dia,FormaPagamento="PIX"});
+   if(excesso.IsSuccessStatusCode)throw new Exception("Pagamento acima do saldo aceito");
+   if(excesso.StatusCode!=HttpStatusCode.BadRequest && excesso.StatusCode!=HttpStatusCode.Conflict)throw new Exception("Excesso HTTP "+excesso.StatusCode);
+   Console.WriteLine("PASS pagamento acima do saldo rejeitado");
+   using var integral=await h.PostAsJsonAsync(pagamentoRota,new{SolicitacaoId=Guid.NewGuid(),Valor=40m,DataPagamento=dia,FormaPagamento="PIX"});
+   if(integral.StatusCode!=HttpStatusCode.OK)throw new Exception("Quitacao HTTP "+integral.StatusCode);
+   using var integralJson=JsonDocument.Parse(await integral.Content.ReadAsStringAsync());
+   var segundoPagamentoId=integralJson.RootElement.GetProperty("id").GetGuid();
+   Console.WriteLine("PASS quitacao HTTP 200");
+   var quitados=await db.Pagamentos.AsNoTracking().Where(x=>x.MensalidadeId==mensalidadeId).ToListAsync();
+   if(quitados.Count!=2 || quitados.Sum(x=>x.Valor)!=100m || !quitados.Any(x=>x.Id==segundoPagamentoId))throw new Exception("Quitacao persistida incorreta");
+   Console.WriteLine("PASS dois pagamentos persistidos saldo zero");
+   using var extra=await h.PostAsJsonAsync(pagamentoRota,new{SolicitacaoId=Guid.NewGuid(),Valor=1m,DataPagamento=dia,FormaPagamento="PIX"});
+   if(extra.StatusCode!=HttpStatusCode.BadRequest && extra.StatusCode!=HttpStatusCode.Conflict)throw new Exception("Pagamento apos quitacao HTTP "+extra.StatusCode);
+   Console.WriteLine("PASS pagamento apos quitacao rejeitado");
+   if(await db.Pagamentos.CountAsync(x=>x.MensalidadeId==mensalidadeId)!=2)throw new Exception("Pagamento indevido persistido");
+   Console.WriteLine("PASS nenhuma baixa excedente persistida");
+   var estornoRota=$"{pagamentoRota}/{segundoPagamentoId}/estorno";
+   var motivo="Estorno ficticio homologacao";
+   using var estorno=await h.PostAsJsonAsync(estornoRota,new{Motivo=motivo});
+   if(estorno.StatusCode!=HttpStatusCode.NoContent)throw new Exception("Estorno HTTP "+estorno.StatusCode);
+   Console.WriteLine("PASS estorno HTTP 204");
+   var aposEstorno=await db.Pagamentos.AsNoTracking().Where(x=>x.MensalidadeId==mensalidadeId).ToListAsync();
+   var estornado=aposEstorno.Single(x=>x.Id==segundoPagamentoId);
+   if(aposEstorno.Count!=2 || estornado.Valor!=40m || estornado.EstornadoEmUtc==null || estornado.EstornadoPorId!=u.Id || estornado.MotivoEstorno!=motivo)throw new Exception("Auditoria estorno incorreta");
+   Console.WriteLine("PASS estorno preservou registro e auditoria");
+   if(parcelas[0].Valor-aposEstorno.Where(x=>x.EstornadoEmUtc==null).Sum(x=>x.Valor)!=40m)throw new Exception("Saldo apos estorno incorreto");
+   Console.WriteLine("PASS saldo reaberto 40");
+   using var estornoRepetido=await h.PostAsJsonAsync(estornoRota,new{Motivo=motivo});
+   if(estornoRepetido.StatusCode!=HttpStatusCode.Conflict && estornoRepetido.StatusCode!=HttpStatusCode.BadRequest)throw new Exception("Estorno repetido HTTP "+estornoRepetido.StatusCode);
+   Console.WriteLine("PASS estorno duplicado rejeitado");
+   var finalEstorno=await db.Pagamentos.AsNoTracking().SingleAsync(x=>x.Id==segundoPagamentoId);
+   if(finalEstorno.EstornadoEmUtc!=estornado.EstornadoEmUtc || finalEstorno.MotivoEstorno!=motivo)throw new Exception("Auditoria alterada");
+   Console.WriteLine("PASS auditoria original preservada");
+  } finally {
+   u.Ativo=false;
+   await db.SaveChangesAsync();
+  }
+ }
+}

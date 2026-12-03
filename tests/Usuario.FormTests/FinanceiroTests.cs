@@ -53,6 +53,13 @@ public static class FinanceiroTests
         Check(ativosIndicadores.Where(x=>x.Situacao==StatusPagamento.Vencido).Sum(x=>x.Saldo)==60,"Indicadores: vencido");
         Check(resumosIndicadores.Count(x=>x.Situacao==StatusPagamento.Cancelado)==1,"Indicadores: canceladas");
         Check(ativosIndicadores.Sum(x=>x.Valor)==ativosIndicadores.Sum(x=>x.Recebido+x.Saldo),"Indicadores: conciliacao");
+        quitacaoIndicadores.Estornar(usuario,agora.AddMinutes(1),"Teste");
+        var aposEstorno = parcelasIndicadores.Select(x => RegraFinanceira.Avaliar(x,new[]{baixaIndicadores,quitacaoIndicadores}.Where(p=>p.MensalidadeId==x.Id),dia.AddDays(1))).ToArray();
+        Check(aposEstorno.Sum(x=>x.Recebido)==40,"Indicadores: recebido apos estorno");
+        Check(aposEstorno.Sum(x=>x.Saldo)==160,"Indicadores: saldo apos estorno");
+        Check(aposEstorno.Where(x=>x.Situacao==StatusPagamento.Vencido).Sum(x=>x.Saldo)==160,"Indicadores: vencido apos estorno");
+        Check(aposEstorno.Count(x=>x.Situacao==StatusPagamento.Vencido)==2,"Indicadores: parcelas vencidas apos estorno");
+        IndicadoresDiretos.Run().GetAwaiter().GetResult();
         foreach(var role in Enum.GetNames<Role>())
         foreach(var menu in new[]{false,true})
         foreach(var op in Enum.GetValues<OperacaoFinanceira>())

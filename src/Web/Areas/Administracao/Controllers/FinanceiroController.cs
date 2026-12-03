@@ -15,7 +15,7 @@ public sealed class FinanceiroController(FinanceiroApiClient api) : Controller
         if (!AcessoFinanceiro.PodeExecutar(User, OperacaoFinanceira.ConsultarRelatorios)) return Forbid();
         var hoje = DateTime.UtcNow.AddHours(-4).Date;
         var a = inicio?.Date ?? new DateTime(hoje.Year, hoje.Month, 1);
-        var b = fim?.Date ?? a.AddMonths(1).AddDays(-1);
+        var b = fim?.Date ?? new DateTime(a.Year, a.Month, DateTime.DaysInMonth(a.Year, a.Month));
         if (!ModelState.IsValid || a == default || b < a || (b-a).TotalDays > 366)
             return View(new PainelFinanceiroVm(a,b,null,[],"Periodo invalido."));
         try

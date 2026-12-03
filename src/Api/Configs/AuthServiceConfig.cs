@@ -81,7 +81,8 @@ namespace PVHSAUDE.Api.Configs
                     ValidateIssuer = true,
                     ValidIssuer = jwtSettings.Issuer,
 
-                    ValidateAudience = false,
+                    ValidateAudience = true,
+                    ValidAudience = jwtSettings.Audience,
                     ValidateLifetime = true,
                     ValidateIssuerSigningKey = true,
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.SecretKey)),

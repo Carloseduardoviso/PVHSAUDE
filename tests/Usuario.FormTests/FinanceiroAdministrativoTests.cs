@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
@@ -39,6 +39,11 @@ public static class FinanceiroAdministrativoTests
         Check(transport.Paths.Last().EndsWith("/estorno") && transport.Body.Contains("Teste"),"Estorno encaminhado");
         await api.CancelarCobrancaAsync(id,id,"Teste",ct);
         Check(transport.Paths.Last().EndsWith("/cancelamento"),"Cancelamento encaminhado");
+        foreach(var (data,esperado) in new[]{(new DateTime(2026,12,15),new DateTime(2026,12,31)),(new DateTime(2028,2,10),new DateTime(2028,2,29)),(new DateTime(9999,12,1),new DateTime(9999,12,31))})
+        {
+            var periodo=await controller.Index(data,null,ct) as ViewResult;
+            Check(periodo?.Model is FinanceiroWeb.PainelFinanceiroVm modelo && modelo.Fim==esperado && modelo.Erro==null,"Filtro: fim do mes "+data.ToString("yyyy-MM-dd"));
+        }
         transport.Falhar=true;
         Check((await controller.Index(inicio,fim,ct) as ViewResult)?.Model is FinanceiroWeb.PainelFinanceiroVm erro && erro.Erro!=null,"Falha API sinalizada no painel");
         Console.WriteLine("TOTAL ADMINISTRATIVO: "+total);

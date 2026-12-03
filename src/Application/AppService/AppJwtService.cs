@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using PVHSAUDE.Application.Interface;
 using PVHSAUDE.Application.ViewModels;
@@ -34,6 +34,7 @@ namespace PVHSAUDE.Application.AppService
                 Expires = DateTime.UtcNow.AddHours(6),
                 IssuedAt = DateTime.UtcNow,
                 Issuer = _jwtSettings.Issuer,
+                Audience = _jwtSettings.Audience,
                 SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256Signature)
             };
 
@@ -57,6 +58,7 @@ namespace PVHSAUDE.Application.AppService
                 Expires = DateTime.UtcNow.AddMinutes(30),
                 IssuedAt = DateTime.UtcNow,
                 Issuer = _jwtSettings.Issuer,
+                Audience = _jwtSettings.Audience,
                 SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256Signature)
             };
 
@@ -103,7 +105,8 @@ namespace PVHSAUDE.Application.AppService
             {
                 ValidateIssuer = true,
                 ValidIssuer = _jwtSettings.Issuer,
-                ValidateAudience = false,
+                ValidateAudience = true,
+                ValidAudience = _jwtSettings.Audience,
                 IssuerSigningKey = new SymmetricSecurityKey(key),
                 ValidateLifetime = true,
                 ClockSkew = TimeSpan.FromMinutes(2),

@@ -34,4 +34,12 @@
   </ItemGroup>
 
   <ItemGroup><PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" /></ItemGroup>
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+    <Content Remove="artifacts/**" />
+    <None Remove="artifacts/**" />
+  </ItemGroup>
 </Project>
