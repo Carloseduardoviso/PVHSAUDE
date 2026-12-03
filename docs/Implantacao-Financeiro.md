@@ -97,3 +97,15 @@ Restaurar binarios anteriores somente se compativeis com o schema. Se necessario
 - [ ] Habilitar Asaas somente em etapa propria, com autorizacao e homologacao sandbox.
 
 Nao efetuar deploy, alterar a conexao de producao ou ativar cobrancas reais nesta etapa.
+
+### 04.04.12 - Evidencias do Release atualizado
+
+- Codigo-fonte 8532cf5; publicacao API e Web Release e SQL idempotente concluida (processo 30404, exit code 0, 38,15 s).
+- Diretorio local: %TEMP%\PVHSAUDE-release-98e7134fec3d46f9aad3c626681b0b42.
+- SHA256 API: 96635C676F52E2D8D5C49017387D42E0A7E60E78CAE4236E9937666728A4E981.
+- SHA256 Web: 9A4EA76429AE553E169B4281C4A0A8066CE0BD1834D9090DFDE947B7B68686B3.
+- SHA256 SQL: 08C3338E388118835D4D0DCBD473F1950E31ADC8503DBFD3FBD9B50A1F9F125D.
+- Auditoria 31224: exit code 0, 30,72 s; modelo EF sem mudancas pendentes, oito projetos sem vulnerabilidades conhecidas nas fontes NuGet consultadas.
+- Pacotes sem appsettings.Development.json ou artifacts; campos conhecidos de conexao, JWT e senha SMTP vazios. Esta verificacao nao substitui auditoria completa de segredos.
+- Preparacao local concluida; liberacao de producao continua condicionada ao checklist anterior, incluindo camera fisica, configuracao final, backup restauravel e aceite.
+- Nenhuma migration aplicada em producao; Asaas desabilitado.
