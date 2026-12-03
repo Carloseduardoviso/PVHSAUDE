@@ -23,7 +23,7 @@ public class PortalAcessoService(
             throw new ServiceException(ServiceError.Validation, "Informe CPF e senha válidos.");
         await using var transacao = await work.BloquearConfirmacaoAsync(cpf, ct);
         var titular = await EncontrarTitularDoCpfAsync(cpf, ct);
-        var nomeCadastrado = titular.Cpf == cpf ? titular.Nome : titular.Dependentes.Single(x => x.Cpf == cpf).Nome;
+        var nomeCadastrado = Digitos(titular.Cpf) == cpf ? titular.Nome : titular.Dependentes.Single(x => Digitos(x.Cpf) == cpf).Nome;
         if (await usuarios.ExisteAsync(x => x.Role == Role.Beneficiario && x.CpfSolicitado == cpf, ct))
             throw new ServiceException(ServiceError.Conflict, "Este CPF já possui acesso. Use a tela de login.", true);
 
@@ -113,7 +113,7 @@ public class PortalAcessoService(
         if (cpf.Length != 11) throw new ServiceException(ServiceError.Validation, "Informe um CPF completo.");
         await using var transacao = await work.BloquearConfirmacaoAsync(cpf, ct);
         var titular = await EncontrarTitularDoCpfAsync(cpf, ct);
-        var pessoa = titular.Cpf == cpf ? titular.Nome : titular.Dependentes.Single(x => x.Cpf == cpf).Nome;
+        var pessoa = Digitos(titular.Cpf) == cpf ? titular.Nome : titular.Dependentes.Single(x => Digitos(x.Cpf) == cpf).Nome;
         var contas = await usuarios.ListarAsync(x => x.Role == Role.Beneficiario && x.CpfSolicitado == cpf, ct);
         if (contas.Any(x => x.BeneficiarioId is not null && !x.Ativo))
             throw new ServiceException(ServiceError.Conflict, "A conta está bloqueada. Solicite reativação administrativa.", true);
@@ -166,8 +166,8 @@ public class PortalAcessoService(
         var beneficiario = await beneficiarios.ObterAsync(x => x.Id == beneficiarioId, ct, x => x.Dependentes)
             ?? throw new ServiceException(ServiceError.NotFound);
         var cpfAcesso = conta.CpfSolicitado;
-        var ehTitular = cpfAcesso == beneficiario.Cpf;
-        var dependentesDoCpf = ehTitular ? new List<Dependente>() : beneficiario.Dependentes.Where(x => x.Cpf == cpfAcesso).ToList();
+        var ehTitular = cpfAcesso == Digitos(beneficiario.Cpf);
+        var dependentesDoCpf = ehTitular ? new List<Dependente>() : beneficiario.Dependentes.Where(x => Digitos(x.Cpf) == cpfAcesso).ToList();
         if (!ehTitular && dependentesDoCpf.Count != 1) throw new ServiceException(ServiceError.Unauthorized);
         var dependente = dependentesDoCpf.FirstOrDefault();
         if (!ehTitular && dependente is null) throw new ServiceException(ServiceError.Unauthorized);
@@ -187,10 +187,10 @@ public class PortalAcessoService(
 
     private async Task<Beneficiario> EncontrarTitularDoCpfAsync(string cpf, CancellationToken ct)
     {
-        var encontrados = await beneficiarios.ListarAsync(x => x.Cpf == cpf || x.Dependentes.Any(d => d.Cpf == cpf), ct, x => x.Dependentes);
+        var encontrados = await beneficiarios.ListarAsync(x => x.Cpf.Replace(".", "").Replace("-", "") == cpf || x.Dependentes.Any(d => d.Cpf.Replace(".", "").Replace("-", "") == cpf), ct, x => x.Dependentes);
         if (encontrados.Count == 0)
             throw new ServiceException(ServiceError.Validation, "Não existe carteirinha para o CPF informado. Antes de criar sua conta, solicite a carteirinha em 'Peça sua carteirinha'.");
-        if (encontrados.Count != 1 || (encontrados[0].Cpf == cpf ? 1 : 0) + encontrados[0].Dependentes.Count(x => x.Cpf == cpf) != 1)
+        if (encontrados.Count != 1 || (Digitos(encontrados[0].Cpf) == cpf ? 1 : 0) + encontrados[0].Dependentes.Count(x => Digitos(x.Cpf) == cpf) != 1)
             throw new ServiceException(ServiceError.Conflict, "CPF encontrado em mais de um cadastro. Fale com a equipe da PVH Saúde.", true);
         return encontrados[0];
     }

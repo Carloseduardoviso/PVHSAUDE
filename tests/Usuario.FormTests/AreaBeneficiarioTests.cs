@@ -163,6 +163,23 @@ internal static class AreaBeneficiarioTests
         var entradaDependente = await auth.LoginCpfAsync(new LoginCpfBeneficiarioVm { Cpf = "55544433322", Senha = credencialDependente.SenhaTemporaria }, CancellationToken.None);
         Check(entradaTitular.Usuario.UsuarioId == conta.Id && entradaDependente.Usuario.UsuarioId == contaDependente.Id,
             "login com CPF e senha identifica titular e dependente separadamente");
+        titular.Atualizar(titular.Nome, "123.456.789-01", titular.DataNascimento, titular.Telefone, titular.Email, titular.Endereco, titular.PlanoId, titular.DataInicio, titular.DataValidade, titular.Status, titular.CredenciadoId);
+        var dependenteFormatado = titular.Dependentes.Single();
+        dependenteFormatado.Atualizar(dependenteFormatado.Nome, "555.444.333-22", dependenteFormatado.DataNascimento, dependenteFormatado.GrauParentesco, dependenteFormatado.Email);
+        foreach (var cpfTeste in new[] { "12345678901", "123.456.789-01" })
+        {
+            var entrada = await auth.LoginCpfAsync(new LoginCpfBeneficiarioVm { Cpf = cpfTeste, Senha = credencialTitular.SenhaTemporaria }, CancellationToken.None);
+            Check(entrada.Usuario.UsuarioId == conta.Id, "login titular com CPF armazenado formatado");
+        }
+        foreach (var cpfTeste in new[] { "55544433322", "555.444.333-22" })
+        {
+            var entrada = await auth.LoginCpfAsync(new LoginCpfBeneficiarioVm { Cpf = cpfTeste, Senha = credencialDependente.SenhaTemporaria }, CancellationToken.None);
+            Check(entrada.Usuario.UsuarioId == contaDependente.Id, "login dependente com CPF armazenado formatado");
+        }
+        Check(!(await service.MinhaAreaAsync(conta.Id, CancellationToken.None)).EhDependente, "area titular com CPF formatado");
+        Check((await service.MinhaAreaAsync(contaDependente.Id, CancellationToken.None)).EhDependente, "area dependente com CPF formatado");
+        titular.Atualizar(titular.Nome, "12345678901", titular.DataNascimento, titular.Telefone, titular.Email, titular.Endereco, titular.PlanoId, titular.DataInicio, titular.DataValidade, titular.Status, titular.CredenciadoId);
+        dependenteFormatado.Atualizar(dependenteFormatado.Nome, "55544433322", dependenteFormatado.DataNascimento, dependenteFormatado.GrauParentesco, dependenteFormatado.Email);
         foreach (var credencial in new[] { (conta, credencialTitular.SenhaTemporaria), (contaDependente, credencialDependente.SenhaTemporaria) })
         {
             try

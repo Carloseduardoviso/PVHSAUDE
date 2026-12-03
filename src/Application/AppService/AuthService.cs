@@ -41,7 +41,7 @@ public class AuthService(IEntityRepository<Usuario> repository, IEntityRepositor
         if (entity?.BeneficiarioId is not Guid beneficiarioId || result == PasswordVerificationResult.Failed)
             throw new ServiceException(ServiceError.Unauthorized);
         var titular = await beneficiarios.ObterAsync(x => x.Id == beneficiarioId, ct, x => x.Dependentes);
-        if (titular is null || titular.Cpf != cpf && !titular.Dependentes.Any(x => x.Cpf == cpf))
+        if (titular is null || (titular.Cpf.Replace(".", "").Replace("-", "") == cpf ? 1 : 0) + titular.Dependentes.Count(x => x.Cpf.Replace(".", "").Replace("-", "") == cpf) != 1)
             throw new ServiceException(ServiceError.Unauthorized);
         // Nao atualizar hash de entidade sem tracking durante login por CPF.
         // A troca de senha utiliza o fluxo transacional dedicado.
