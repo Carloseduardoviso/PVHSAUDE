@@ -66,3 +66,34 @@ Restaurar binarios anteriores somente se compativeis com o schema. Se necessario
 - Carteirinha e dependentes deixam de apresentar situacao ativa quando a elegibilidade nao e confirmada, sem alterar status cadastral.
 - Homologacao integrada concluida com exit code 0 em 99,59 segundos: saldo vencido 100, parcial 40, quitacao 0 e estorno 40; paginas autenticadas e revogacao de sessoes aprovadas.
 - Inspecao visual e camera fisica ainda pendentes.
+
+### 04.04.11 - Homologacao visual autenticada (03/12/2026)
+
+- Microsoft Edge headless isolado, emulacao CDP do viewport e escala 100%, com extensoes e sincronizacao desabilitadas.
+- Execucao de homologacao integrada com codigo de saida zero: processo 34080, 36 verificacoes visuais PASS e zero FAIL.
+- Foram verificadas 12 paginas autenticadas, cada uma em 390x844, 768x1024 e 1366x768.
+- Area administrativa: painel financeiro, contratos, mensalidades e historico.
+- Area do beneficiario: visao geral, dados, plano, pagamentos, dependentes, carteirinha e alteracao de senha.
+- Area do credenciado: portal de validacao de carteirinhas.
+- Validacoes automatizadas: rota autenticada correta, titulo H1 presente, largura efetiva esperada e ausencia de transbordamento horizontal da pagina (scrollWidth <= clientWidth + 2).
+- 36 capturas PNG em diretorio temporario da homologacao, sem incluir dados ou credenciais reais no repositorio; amostras inspecionadas em celular e tablet.
+- A primeira execucao apresentou escala incorreta de 125% do navegador (24 falsos negativos). Nova execucao isolada e corrigida aprovou os 36 cenarios; nao foi necessaria alteracao de CSS.
+- Observacao de usabilidade: a tabela financeira de mensalidades utiliza rolagem interna horizontal no celular para preservar colunas; aprimoramento de apresentacao pode ser planejado separadamente.
+- A validacao da camera fisica para leitura de QR Code nao foi realizada pelo navegador headless.
+- O hook visual opcional no teste integrado depende das variaveis PVHSAUDE_VISUAL_SCRIPT e PVHSAUDE_VISUAL_DIR, sem executar o navegador quando nao configuradas.
+- Evidencias locais: %TEMP%\PVHSAUDE-visual-5c43d9b9b0764707811b8ab2f95e7689 (36 PNG). Nao copiar o diretorio de perfil do navegador nem credenciais.
+- Producao nao alterada. Asaas permanece desabilitado.
+
+### 04.04.12 - Checklist de liberacao controlada
+
+- [x] Compilacao e testes funcionais integrados aprovados no ambiente de homologacao.
+- [x] 36 verificacoes visuais autenticadas aprovadas em 3 resolucoes.
+- [x] Validacao de direitos de acesso e revogacao de sessoes no ambiente de testes.
+- [ ] Teste fisico de camera e leitura de QR Code em dispositivo real.
+- [ ] Confirmar URL final de API e Web, HTTPS, certificados, CORS, JWT, e-mail e rate limiting conforme capacidade real.
+- [ ] Confirmar backup SQL Server restauravel, plano de rollback e janela de manutencao.
+- [ ] Revisar migrations idempotentes e permissao para aplicacao ao banco de producao.
+- [ ] Obter aceite formal do responsavel para a liberacao de producao.
+- [ ] Habilitar Asaas somente em etapa propria, com autorizacao e homologacao sandbox.
+
+Nao efetuar deploy, alterar a conexao de producao ou ativar cobrancas reais nesta etapa.
