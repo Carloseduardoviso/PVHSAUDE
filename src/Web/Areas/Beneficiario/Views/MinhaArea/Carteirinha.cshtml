@@ -16,9 +16,13 @@
         _ => ("CARTEIRINHA BLOQUEADA", "#991b1b", "#fee2e2", "Motivo: situação cadastral indisponível. Entre em contato com o atendimento.")
     };
 }
-<div class="beneficiario-area">
+<div class="beneficiario-area carteirinha-print-page">
     <h1>Minha carteirinha</h1>
     <partial name="_Navegacao" />
+    <div class="carteirinha-print-actions">
+        <button type="button" class="btn btn-primary" id="imprimir-carteirinha">Imprimir carteirinha</button>
+        <button type="button" class="btn btn-outline-primary" id="baixar-carteirinha-pdf">Salvar carteirinha em PDF</button>
+    </div>
 
     <section class="beneficiario-card" aria-label="Situação de atendimento" style="border-left: 5px solid @cor; background-color: @fundo; color: @cor;">
         <h2 style="color: inherit;">@rotulo</h2>
@@ -65,19 +69,24 @@
             <span>CONSULTAS, EXAMES E TERAPIAS</span>
         </div>
     </article>
+    <div class="carteirinha-print-note">
+        <strong>@rotulo</strong>
+        <p>@motivo</p>
+        <p>Documento impresso em @DateTime.Today.ToString("dd/MM/yyyy"). Não comprova elegibilidade atual. Consulte a carteirinha digital para validação no atendimento.</p>
+    </div>
     @if (ViewData["CarteirinhaQr"] is string qr)
     {
         <section class="beneficiario-card" aria-label="Código temporário da carteirinha">
             <h2>Código temporário</h2>
             <img src="data:image/png;base64,@qr" alt="QR Code temporário da carteirinha" style="width: 240px; max-width: 100%; height: auto;" />
             <p>Válido por cinco minutos após a abertura da página. Atualize a página para gerar outro código.</p>
-            <p>A consulta por estabelecimentos ainda não está disponível.</p>
+            <p>Apresente este código ao estabelecimento credenciado para validação. A confirmação é realizada pelo sistema no momento do atendimento.</p>
         </section>
     }
     <section class="beneficiario-card carteirinha-situacao" aria-label="Informações da carteirinha">
         <h2>Informações da carteirinha</h2>
         <dl class="beneficiario-details">
-            <div><dt>Situação cadastral</dt><dd>@(Model.Status == PVHSAUDE.Domain.Enuns.StatusBeneficiario.EmRenovacao ? "Em renovação" : Model.Status.ToString())</dd></div>
+            <div><dt>Situação para atendimento</dt><dd>@rotulo</dd></div>
             <div><dt>Prazo de validade</dt><dd>@(Model.DataValidade.Date < DateTime.Today ? "Vencida" : Model.DataValidade.Date == DateTime.Today ? "Vence hoje" : "Dentro do prazo")</dd></div>
             <div><dt>Número da carteirinha</dt><dd>@Model.Codigo</dd></div>
             <div><dt>Plano</dt><dd>@Model.PlanoNome</dd></div>
@@ -85,3 +94,7 @@
         <p>O prazo de validade não substitui a confirmação da situação cadastral pelo estabelecimento.</p>
     </section>
 </div>
+
+@section Scripts {
+    <script src="~/js/carteirinha-impressao.js" asp-append-version="true"></script>
+}
