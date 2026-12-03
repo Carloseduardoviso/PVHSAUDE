@@ -113,6 +113,57 @@ internal static class PortalHomeUxTests
             beneficiarioService.Contains("Enum.IsDefined(vm.Status)") &&
             File.ReadAllText(Path.Combine(root, "..", "Application", "ViewModels", "BeneficiarioEntradaVm.cs")).Contains("[Required, DataNascimento"),
             "cadastro valida limite de dependentes, enum de situação e data de nascimento do titular");
+        var apiRoot = Path.Combine(root, "..", "Api");
+        var authConfig = File.ReadAllText(Path.Combine(apiRoot, "Configs", "AuthServiceConfig.cs"));
+        var authController = File.ReadAllText(Path.Combine(apiRoot, "Controllers", "AuthController.cs"));
+        var jwtService = File.ReadAllText(Path.Combine(root, "..", "Application", "AppService", "AppJwtService.cs"));
+        var authService = File.ReadAllText(Path.Combine(root, "..", "Application", "AppService", "AuthService.cs"));
+        var usuarioService = File.ReadAllText(Path.Combine(root, "..", "Application", "AppService", "UsuarioService.cs"));
+        var usuarioController = File.ReadAllText(Path.Combine(root, "Areas", "Administracao", "Controllers", "UsuarioController.cs"));
+        var contaController = File.ReadAllText(Path.Combine(root, "Controllers", "ContaController.cs"));
+        var webProgram = File.ReadAllText(Path.Combine(root, "Program.cs"));
+        var cookieEvents = File.ReadAllText(Path.Combine(root, "Services", "UsuarioCookieEvents.cs"));
+        var apiProgram = File.ReadAllText(Path.Combine(apiRoot, "Program.cs"));
+        Check(authConfig.Contains("OnTokenValidated") && authConfig.Contains("!usuario.Ativo") &&
+            authConfig.Contains("credencial_versao") && authConfig.Contains("usuario.Role.ToString()"),
+            "JWT revalida conta ativa, perfil e versão da credencial no banco a cada autenticação");
+        Check(authConfig.Contains("AcessoMenu.Atualizar(identity, usuario.Menus)") &&
+            authConfig.Contains("action.ActionName is not (") &&
+            authConfig.Contains("context.Fail("),
+            "JWT atualiza menus e restringe tokens de beneficiário às rotas próprias");
+        Check(jwtService.Contains("DateTime.UtcNow.AddHours(6)") &&
+            jwtService.Contains("ValidateIssuer = true") && jwtService.Contains("ValidateAudience = true") &&
+            jwtService.Contains("ValidateIssuerSigningKey = true") &&
+            jwtService.Contains("SecurityAlgorithms.HmacSha256Signature"),
+            "JWT usa validade definida, emissor, audiência e assinatura HMAC validada");
+        Check(authController.Contains("EnableRateLimiting(\"login\")") &&
+            apiProgram.Contains("PermitLimit = 10") &&
+            apiProgram.Contains("Window = TimeSpan.FromMinutes(1)"),
+            "login possui limitação de tentativas por IP");
+        Check(authService.Contains("DummyHash") && authService.Contains("!entity.Ativo") &&
+            authService.Contains("PasswordVerificationResult.Failed"),
+            "login usa hash fictício para usuário inexistente e rejeita contas inativas ou senhas incorretas");
+        Check(webProgram.Contains("options.Cookie.HttpOnly = true") &&
+            webProgram.Contains("options.Cookie.SecurePolicy = CookieSecurePolicy.Always") &&
+            webProgram.Contains("options.SlidingExpiration = false") &&
+            webProgram.Contains("options.ExpireTimeSpan = TimeSpan.FromHours(6)"),
+            "cookies administrativos e de beneficiário são HttpOnly, Secure e expiram em seis horas");
+        Check(cookieEvents.Contains("ValidatePrincipal") && cookieEvents.Contains("context.RejectPrincipal()") &&
+            cookieEvents.Contains("Auth/sessao"),
+            "sessão web revalida o JWT na API e encerra o cookie quando a validação falha");
+        Check(contaController.Contains("ValidateAntiForgeryToken") &&
+            contaController.Contains("Url.IsLocalUrl(returnUrl)") &&
+            contaController.Contains("LocalRedirect"),
+            "login protege POST contra CSRF e impede redirecionamento para endereço externo");
+        Check(usuarioController.Contains("Authorize(Roles = \"Administrador\")") &&
+            usuarioController.Contains("ValidateAntiForgeryToken") &&
+            usuarioController.Contains("Inativar") && usuarioController.Contains("Ativar"),
+            "gestão de usuários é exclusiva do administrador e protege operações POST");
+        Check(usuarioService.Contains("Role.Administrador") &&
+            usuarioService.Contains("!await repository.ExisteAsync(x => x.Id != id && x.Ativo && x.Role == Role.Administrador, ct)") &&
+            usuarioService.Contains("VersaoCredencial = Guid.NewGuid()") &&
+            usuarioService.Contains("HashPassword"),
+            "gestão preserva último administrador e revoga sessões ao trocar senha, perfil ou situação");
         var css = File.ReadAllText(Path.Combine(root, "wwwroot", "css", "site.css"));
         Check(css.Contains(".rede-lista .rede-acoes") &&
             css.Contains("grid-template-columns: repeat(2, minmax(0, 1fr))") &&
