@@ -4,6 +4,12 @@
 @if(TempData["Sucesso"] is string sucesso){<div class="alert alert-success" role="status">@sucesso</div>}
 @if(TempData["Erro"] is string erro){<div class="alert alert-warning" role="alert">@erro</div>}
 <a asp-action="Index" class="btn btn-outline-secondary mb-3">Voltar</a>
+<form method="get" asp-action="Historico" class="row g-2 mb-3 align-items-end">
+<input type="hidden" name="id" value="@Model.BeneficiarioId"/>
+<div class="col-sm-4"><label for="inicio">Vencimento inicial</label><input id="inicio" name="inicio" type="date" class="form-control" value="@Context.Request.Query["inicio"]" required/></div>
+<div class="col-sm-4"><label for="fim">Vencimento final</label><input id="fim" name="fim" type="date" class="form-control" value="@Context.Request.Query["fim"]" required/></div>
+<div class="col-sm-4"><button class="btn btn-primary">Consultar periodo</button></div>
+</form>
 <h2 class="h5">Contratos</h2>
 @foreach(var c in Model.Contratos){<div class="card mb-2"><div class="card-body">@c.Numero — @c.Valor.ToString("C",cultura) — @c.DataContratacao.ToString("dd/MM/yyyy") @if(c.DataCancelamento.HasValue){<span class="badge bg-secondary">Cancelado</span>}</div></div>}
 <h2 class="h5 mt-4">Mensalidades no periodo</h2>

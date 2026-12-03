@@ -23,6 +23,6 @@ else if(Model.Indicadores is {} i){
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-2"><h2 class="h5">Inadimplencia atual (todos os vencimentos)</h2><a asp-action="ExportarInadimplencia" class="btn btn-outline-primary">Exportar CSV</a></div>
     @if(Model.Inadimplentes.Count==0){<div class="alert alert-info">Nenhum titular inadimplente.</div>}
     else{<div class="table-responsive"><table class="table table-striped align-middle"><thead><tr><th>Beneficiario</th><th>Parcelas</th><th>Saldo vencido</th><th>Maior atraso</th></tr></thead><tbody>
-    @foreach(var x in Model.Inadimplentes){<tr><td><a asp-action="Historico" asp-route-id="@x.BeneficiarioId" asp-route-inicio="@Model.Inicio.ToString("yyyy-MM-dd")" asp-route-fim="@Model.Fim.ToString("yyyy-MM-dd")">@x.Beneficiario</a></td><td>@x.QuantidadeVencidas</td><td>@x.SaldoVencido.ToString("C",cultura)</td><td>@x.MaiorAtrasoDias dias</td></tr>}
+    @foreach(var x in Model.Inadimplentes){<tr><td><a asp-action="Historico" asp-route-id="@x.BeneficiarioId" asp-route-inicio="@x.PrimeiroVencimento.ToString("yyyy-MM-dd")" asp-route-fim="@x.PrimeiroVencimento.AddDays(366).ToString("yyyy-MM-dd")">@x.Beneficiario</a></td><td>@x.QuantidadeVencidas</td><td>@x.SaldoVencido.ToString("C",cultura)</td><td>@x.MaiorAtrasoDias dias</td></tr>}
     </tbody></table></div>}
 }

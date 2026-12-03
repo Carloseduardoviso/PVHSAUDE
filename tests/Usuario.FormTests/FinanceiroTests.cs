@@ -1,4 +1,4 @@
-﻿using PVHSAUDE.Domain.Entities;
+using PVHSAUDE.Domain.Entities;
 using PVHSAUDE.Domain.Enuns;
 using PVHSAUDE.Domain.Services;
 using PVHSAUDE.Application.ViewModels;
@@ -41,6 +41,18 @@ public static class FinanceiroTests
         Check(RegraFinanceira.Avaliar(m,[b],dia.AddDays(1)).Situacao == StatusPagamento.Vencido,
             "Parcela parcialmente paga permanece vencida");
         Check(RegraFinanceira.Avaliar(new Mensalidade(Criar(valor:0),1),[],dia).Situacao == StatusPagamento.Pago,"Gratuidade");
+        var parcelasIndicadores = new[] { new Mensalidade(Criar(),1), new Mensalidade(Criar(),1), new Mensalidade(Criar(),1) };
+        var baixaIndicadores = new Pagamento(parcelasIndicadores[0],40,dia,"PIX",usuario,agora);
+        var quitacaoIndicadores = new Pagamento(parcelasIndicadores[1],100,dia,"PIX",usuario,agora);
+        parcelasIndicadores[2].Cancelar(usuario,agora,"Teste");
+        var resumosIndicadores = parcelasIndicadores.Select(x => RegraFinanceira.Avaliar(x,new[]{baixaIndicadores,quitacaoIndicadores}.Where(p => p.MensalidadeId == x.Id),dia.AddDays(1))).ToArray();
+        var ativosIndicadores = resumosIndicadores.Where(x => x.Situacao != StatusPagamento.Cancelado).ToArray();
+        Check(ativosIndicadores.Sum(x=>x.Valor)==200,"Indicadores: cobrancas");
+        Check(ativosIndicadores.Sum(x=>x.Recebido)==140,"Indicadores: recebido");
+        Check(ativosIndicadores.Sum(x=>x.Saldo)==60,"Indicadores: saldo");
+        Check(ativosIndicadores.Where(x=>x.Situacao==StatusPagamento.Vencido).Sum(x=>x.Saldo)==60,"Indicadores: vencido");
+        Check(resumosIndicadores.Count(x=>x.Situacao==StatusPagamento.Cancelado)==1,"Indicadores: canceladas");
+        Check(ativosIndicadores.Sum(x=>x.Valor)==ativosIndicadores.Sum(x=>x.Recebido+x.Saldo),"Indicadores: conciliacao");
         foreach(var role in Enum.GetNames<Role>())
         foreach(var menu in new[]{false,true})
         foreach(var op in Enum.GetValues<OperacaoFinanceira>())
