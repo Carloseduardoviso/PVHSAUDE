@@ -3,6 +3,30 @@ internal static class PortalHomeUxTests
     public static void Run()
     {
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Web"));
+        var layout = File.ReadAllText(Path.Combine(root, "Views", "Shared", "_Layout.cshtml"));
+        var credenciadas = File.ReadAllText(Path.Combine(root, "Views", "Home", "Credenciadas.cshtml"));
+        var credenciadoForm = File.ReadAllText(Path.Combine(root, "Areas", "Administracao", "Views", "Credenciado", "_Form.cshtml"));
+        var homeController = File.ReadAllText(Path.Combine(root, "Controllers", "HomeController.cs"));
+        var clinicasIndex = layout.IndexOf("asp-action=\"ClinicasPopulares\"", StringComparison.Ordinal);
+        var esteticaIndex = layout.IndexOf("asp-action=\"EsteticaBeleza\"", StringComparison.Ordinal);
+        var esporteIndex = layout.IndexOf("id=\"esporte-parceiros-menu\"", StringComparison.Ordinal);
+        Check(clinicasIndex >= 0 && esteticaIndex > clinicasIndex && esporteIndex > esteticaIndex,
+            "menu Estética & Beleza aparece imediatamente após Clínicas Populares e antes de Esporte Parceiros");
+        Check(layout.Contains("Estética &amp; Beleza") && layout.Contains("M12 3c1.4 2.8"),
+            "menu Estética & Beleza exibe rótulo e ícone de brilho");
+        Check(homeController.Contains("EsteticaBeleza(CancellationToken ct)") &&
+            homeController.Contains("MenuCredenciado(TipoCredenciado.EsteticaBeleza"),
+            "rota pública Estética & Beleza filtra pelo tipo correto");
+        Check(homeController.Contains("model.Empresas = model.Empresas.Where(x => x.Tipo == tipo).ToList()"),
+            "páginas de categorias exibem somente credenciados do tipo selecionado");
+        Check(credenciadas.Contains("foreach (var empresa in Model.Empresas)") &&
+            credenciadas.Contains("_EmpresaCard"),
+            "listagem Estética & Beleza reutiliza cartões padronizados de credenciados");
+        Check(credenciadoForm.Contains("GetEnumSelectList<PVHSAUDE.Domain.Enuns.TipoCredenciado>()") &&
+            credenciadoForm.Contains("asp-for=\"Tipo\""),
+            "cadastro e edição administrativa geram opções a partir do enum de categorias");
+        Check(!credenciadoForm.Contains("EsteticaBeleza"),
+            "formulário administrativo não mantém lista manual desatualizável de categorias");
         var css = File.ReadAllText(Path.Combine(root, "wwwroot", "css", "site.css"));
         var script = File.ReadAllText(Path.Combine(root, "wwwroot", "js", "portal-carousel.js"));
         var bannerScript = File.ReadAllText(Path.Combine(root, "wwwroot", "js", "banner-form.js"));
