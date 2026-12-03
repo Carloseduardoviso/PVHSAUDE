@@ -12,6 +12,7 @@ public interface IEntityRepository<T> where T : class
 public interface IUnitOfWork
 {
     Task SalvarAsync(CancellationToken ct);
+    Task<IRepositoryTransaction> BloquearContratoFinanceiroAsync(Guid contratoId, CancellationToken ct) => throw new NotSupportedException("Bloqueio financeiro nao implementado.");
     Task<IRepositoryTransaction> BloquearUsuariosAsync(CancellationToken ct);
     Task<IRepositoryTransaction> BloquearConfirmacaoAsync(string cpf, CancellationToken ct);
 }

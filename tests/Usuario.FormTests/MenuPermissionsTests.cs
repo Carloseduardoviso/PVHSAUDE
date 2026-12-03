@@ -16,6 +16,10 @@ public static class MenuPermissionsTests
         foreach (var (controller, action, method, menu) in new[]
         {
             ("ConfiguracaoWhatsApp", "Salvar", "PUT", "WhatsApp"),
+            ("Financeiro", "ConsultarMensalidades", "GET", "Financeiro"),
+            ("Financeiro", "CriarContrato", "POST", "Financeiro"),
+            ("Financeiro", "RegistrarPagamento", "POST", "Financeiro"),
+            ("Financeiro", "EstornarPagamento", "POST", "Financeiro"),
             ("Beneficiarios", "Listar", "GET", "Beneficiario"),
             ("Banners", "Listar", "GET", "Banner"),
             ("Banners", "Editar", "PUT", "Banner"),

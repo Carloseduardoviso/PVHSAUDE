@@ -51,6 +51,7 @@ builder.Services.AddHttpClient<CepConsultaClient>(client => client.Timeout = Tim
 builder.Services.AddAuthorization();
 builder.Services.AddHttpClient<BannerApiClient>(client =>
     client.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "https://localhost:44319/"));
+builder.Services.AddHttpClient<FinanceiroApiClient>(client => client.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "https://localhost:44319/"));
 builder.Services.AddHttpClient<ContatoApiClient>(client =>
     client.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "https://localhost:44319/"));
 builder.Services.AddHttpClient<UsuarioApiClient>(client =>

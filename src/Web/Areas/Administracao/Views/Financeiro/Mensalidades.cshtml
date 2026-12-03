@@ -1,0 +1,16 @@
+﻿@model List<PVHSAUDE.Application.AppService.MensalidadeConsultaVm>
+@{ ViewData["Title"]="Mensalidades"; var cultura=System.Globalization.CultureInfo.GetCultureInfo("pt-BR"); }
+<h1 class="h3">Mensalidades</h1>
+<a asp-action="Index" class="btn btn-outline-secondary mb-3">Voltar ao painel</a>
+<form method="get" class="row g-3 mb-4 align-items-end">
+<input type="hidden" name="beneficiarioId" value="@ViewBag.BeneficiarioId"/>
+<div class="col-md-3"><label for="inicio">Vencimento inicial</label><input type="date" id="inicio" name="inicio" value="@ViewBag.Inicio" class="form-control" required/></div>
+<div class="col-md-3"><label for="fim">Vencimento final</label><input type="date" id="fim" name="fim" value="@ViewBag.Fim" class="form-control" required/></div>
+<div class="col-md-3"><label for="situacao">Situacao</label><select id="situacao" name="situacao" class="form-select"><option value="">Todas</option>
+@foreach(var status in Enum.GetValues<PVHSAUDE.Domain.Enuns.StatusPagamento>()){<option value="@status" selected="@(Equals(ViewBag.Situacao,status))">@status</option>}
+</select></div><div class="col-md-3"><button class="btn btn-primary">Consultar</button></div>
+</form>
+@if(Model.Count==0){<p>Nenhuma mensalidade encontrada.</p>}
+else{<div class="table-responsive"><table class="table table-striped align-middle"><thead><tr><th>Beneficiario</th><th>Contrato</th><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Recebido</th><th>Saldo</th><th>Situacao</th></tr></thead><tbody>
+@foreach(var x in Model){<tr><td>@x.Beneficiario</td><td>@x.NumeroContrato</td><td>@x.Parcela</td><td>@x.Vencimento.ToString("dd/MM/yyyy")</td><td>@x.Valor.ToString("C",cultura)</td><td>@x.Recebido.ToString("C",cultura)</td><td>@x.Saldo.ToString("C",cultura)</td><td>@x.Situacao</td></tr>}
+</tbody></table></div>}

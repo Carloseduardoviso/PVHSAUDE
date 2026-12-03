@@ -57,6 +57,18 @@ public class UnitOfWork(Context context) : IUnitOfWork
         }
         catch { await transaction.DisposeAsync(); throw; }
     }
+    public async Task<IRepositoryTransaction> BloquearContratoFinanceiroAsync(Guid contratoId, CancellationToken ct)
+    {
+        if (contratoId == Guid.Empty) throw new ArgumentException("Contrato invalido.", nameof(contratoId));
+        var transaction = await context.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"DECLARE @r int; EXEC @r = sp_getapplock @Resource = {"Financeiro:Contrato:" + contratoId.ToString("D")}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000; IF @r < 0 THROW 50001, 'Bloqueio financeiro indisponivel.', 1;", ct);
+            return new RepositoryTransaction(transaction);
+        }
+        catch { await transaction.DisposeAsync(); throw; }
+    }
+
     private sealed class RepositoryTransaction(IDbContextTransaction transaction) : IRepositoryTransaction
     {
         public Task CommitAsync(CancellationToken ct) => transaction.CommitAsync(ct);

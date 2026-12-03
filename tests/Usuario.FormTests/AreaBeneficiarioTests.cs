@@ -211,7 +211,9 @@ internal static class AreaBeneficiarioTests
         dependente.DefinirCodigo("D-001");
         titular.Dependentes.Add(dependente);
         repo.Adicionar(titular);
-        var service = new ElegibilidadeCarteirinhaService(repo);
+        var mensalidades = new MemoryRepository<Mensalidade>();
+        var pagamentos = new MemoryRepository<Pagamento>();
+        var service = new ElegibilidadeCarteirinhaService(repo, new ConsultaInadimplenciaService(mensalidades, pagamentos));
         Task<bool> Consultar(Guid id, string codigo, DateTime data) => service.ConsultarAsync(id, codigo, data, CancellationToken.None);
         titular.DefinirStatus(StatusBeneficiario.Ativo);
         Check(await Consultar(titular.Id, titular.Codigo, hoje), "Elegibilidade titular ativo");
@@ -233,6 +235,34 @@ internal static class AreaBeneficiarioTests
         }
         titular.DefinirStatus(StatusBeneficiario.Ativo);
         Check(await Consultar(dependente.Id, dependente.Codigo, hoje), "Elegibilidade restaurada");
+        var contrato = new Contrato("TESTE", titular.Id, Guid.NewGuid(), 100, Periodicidade.Mensal, hoje.AddDays(-1), hoje.AddDays(-1));
+        var mensalidade = new Mensalidade(contrato, 1);
+        mensalidades.Adicionar(mensalidade);
+        Check(!await Consultar(titular.Id, titular.Codigo, hoje), "Titular inadimplente inapto");
+        Check(!await Consultar(dependente.Id, dependente.Codigo, hoje), "Dependente de inadimplente inapto");
+        var usuario = Guid.NewGuid();
+        var agora = new DateTimeOffset(hoje, TimeSpan.Zero);
+        var parcial = new Pagamento(mensalidade, 40, hoje, "PIX", usuario, agora);
+        pagamentos.Adicionar(parcial);
+        Check(!await Consultar(titular.Id, titular.Codigo, hoje), "Pagamento parcial nao libera");
+        pagamentos.Adicionar(new Pagamento(mensalidade, 60, hoje, "PIX", usuario, agora));
+        Check(await Consultar(titular.Id, titular.Codigo, hoje), "Quitacao libera titular ativo");
+        Check(await Consultar(dependente.Id, dependente.Codigo, hoje), "Quitacao libera dependente");
+        parcial.Estornar(usuario, agora.AddMinutes(1), "Teste");
+        Check(!await Consultar(titular.Id, titular.Codigo, hoje), "Estorno volta a bloquear");
+        var segunda = new Mensalidade(new Contrato("TESTE-2", titular.Id, Guid.NewGuid(), 50, Periodicidade.Mensal, hoje.AddDays(-2), hoje.AddDays(-2)), 1);
+        mensalidades.Adicionar(segunda);
+        pagamentos.Adicionar(new Pagamento(mensalidade, 40, hoje, "PIX", usuario, agora));
+        Check(!await Consultar(titular.Id, titular.Codigo, hoje), "Outra mensalidade vencida impede reativacao");
+        pagamentos.Adicionar(new Pagamento(segunda, 50, hoje, "PIX", usuario, agora));
+        Check(await Consultar(titular.Id, titular.Codigo, hoje), "Todas as dividas quitadas liberam titular");
+        titular.DefinirStatus(StatusBeneficiario.Inativo);
+        Check(!await Consultar(titular.Id, titular.Codigo, hoje), "Quitacao nao remove suspensao administrativa");
+        Check(!await Consultar(dependente.Id, dependente.Codigo, hoje), "Quitacao nao libera dependente suspenso");
+        titular.DefinirStatus(StatusBeneficiario.Ativo);
+        Check(!await Consultar(titular.Id, titular.Codigo, hoje.AddDays(31)), "Quitacao nao prorroga validade");
+        mensalidades.Remover(segunda);
+        mensalidades.Remover(mensalidade);
         titular.Dependentes.Remove(dependente);
         Check(!await Consultar(dependente.Id, dependente.Codigo, hoje), "Dependente removido");
     }

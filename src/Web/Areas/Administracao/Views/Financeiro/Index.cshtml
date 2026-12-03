@@ -1,0 +1,27 @@
+@model PVHSAUDE.Web.Areas.Administracao.Controllers.PainelFinanceiroVm
+@{ ViewData["Title"] = "Financeiro"; var cultura = System.Globalization.CultureInfo.GetCultureInfo("pt-BR"); }
+<h1 class="h3 mb-3">Financeiro</h1><a asp-action="Contratos" class="btn btn-outline-primary mb-3">Gerenciar contratos</a> <a asp-action="Mensalidades" class="btn btn-outline-primary mb-3">Mensalidades</a>
+<form method="get" class="row g-3 mb-4 align-items-end">
+    <div class="col-sm-4"><label for="inicio" class="form-label">Vencimento inicial</label><input class="form-control" type="date" id="inicio" name="inicio" value="@Model.Inicio.ToString("yyyy-MM-dd")" required /></div>
+    <div class="col-sm-4"><label for="fim" class="form-label">Vencimento final</label><input class="form-control" type="date" id="fim" name="fim" value="@Model.Fim.ToString("yyyy-MM-dd")" required /></div>
+    <div class="col-sm-4"><button class="btn btn-primary">Consultar</button></div>
+</form>
+@if(Model.Erro is not null){<div class="alert alert-warning" role="alert">@Model.Erro</div>}
+else if(Model.Indicadores is {} i){
+    <p class="text-muted">Indicadores por vencimento das cobrancas no periodo.</p>
+    <div class="row g-3 mb-4">
+    @foreach(var card in new (string Nome,string Valor)[]{
+        ("Cobrancas",i.ValorCobrancas.ToString("C",cultura)),("Recebido",i.Recebido.ToString("C",cultura)),
+        ("A receber",i.Saldo.ToString("C",cultura)),("Vencido",i.SaldoVencido.ToString("C",cultura)),
+        ("Titulares com cobrancas",i.BeneficiariosComCobrancas.ToString()),("Inadimplentes no periodo",i.BeneficiariosInadimplentes.ToString()),
+        ("Taxa de inadimplencia",i.TaxaInadimplencia.ToString("N2",cultura)+"%"),("Estornos",i.PagamentosEstornados.ToString()),
+        ("Cancelamentos",i.CobrancasCanceladas.ToString())}){
+        <div class="col-12 col-sm-6 col-xl-4"><article class="card shadow-sm h-100"><div class="card-body"><h2 class="h6 text-muted">@card.Nome</h2><p class="h4 mb-0">@card.Valor</p></div></article></div>
+    }
+    </div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2"><h2 class="h5">Inadimplencia atual (todos os vencimentos)</h2><a asp-action="ExportarInadimplencia" class="btn btn-outline-primary">Exportar CSV</a></div>
+    @if(Model.Inadimplentes.Count==0){<div class="alert alert-info">Nenhum titular inadimplente.</div>}
+    else{<div class="table-responsive"><table class="table table-striped align-middle"><thead><tr><th>Beneficiario</th><th>Parcelas</th><th>Saldo vencido</th><th>Maior atraso</th></tr></thead><tbody>
+    @foreach(var x in Model.Inadimplentes){<tr><td><a asp-action="Historico" asp-route-id="@x.BeneficiarioId" asp-route-inicio="@Model.Inicio.ToString("yyyy-MM-dd")" asp-route-fim="@Model.Fim.ToString("yyyy-MM-dd")">@x.Beneficiario</a></td><td>@x.QuantidadeVencidas</td><td>@x.SaldoVencido.ToString("C",cultura)</td><td>@x.MaiorAtrasoDias dias</td></tr>}
+    </tbody></table></div>}
+}

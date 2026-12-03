@@ -5,7 +5,7 @@ using PVHSAUDE.Domain.Interfaces.Repository;
 namespace PVHSAUDE.Application.AppService;
 
 // Regra interna; não expõe endpoint nem dados pessoais.
-public sealed class ElegibilidadeCarteirinhaService(IEntityRepository<Beneficiario> beneficiarios)
+public sealed class ElegibilidadeCarteirinhaService(IEntityRepository<Beneficiario> beneficiarios, ConsultaInadimplenciaService inadimplencia)
 {
     public async Task<bool> ConsultarAsync(Guid id, string codigo, DateTime hoje, CancellationToken ct)
     {
@@ -17,7 +17,8 @@ public sealed class ElegibilidadeCarteirinhaService(IEntityRepository<Beneficiar
         var corresponde = titular.Id == id
             ? string.Equals(titular.Codigo, codigo, StringComparison.Ordinal)
             : titular.Dependentes.Count(d => d.Id == id && string.Equals(d.Codigo, codigo, StringComparison.Ordinal)) == 1;
-        return corresponde && RegraSituacaoCarteirinha.Avaliar(titular.Status, titular.DataInicio, titular.DataValidade, hoje)
-            == SituacaoCarteirinha.Ativa;
+        if (!corresponde || RegraSituacaoCarteirinha.Avaliar(titular.Status, titular.DataInicio, titular.DataValidade, hoje)
+            != SituacaoCarteirinha.Ativa) return false;
+        return !await inadimplencia.PossuiPendenciaAsync(titular.Id, hoje, ct);
     }
 }

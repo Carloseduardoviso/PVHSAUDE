@@ -10,6 +10,9 @@ using PVHSAUDE.Domain.Enuns;
 using PVHSAUDE.Web.Controllers;
 using Web.Services;
 
+if (args.Contains("--financeiro-persistencia")) { await FinanceiroPersistenciaTests.Run(); return; }
+if (args.Contains("--financeiro-permissoes")) { await MenuPermissionsTests.Run(); FinanceiroTests.Run(); return; }
+if (args.Contains("--financeiro")) { FinanceiroTests.Run(); return; }
 if (args.Contains("--carteirinha")) { CarteirinhaTokenTests.Run(); CarteirinhaPermissoesTests.Run(); SituacaoCarteirinhaTests.Run(); CarteirinhaImpressaoTests.Run(); await AreaBeneficiarioTests.TestarElegibilidadeAsync(); await AreaBeneficiarioTests.TestarAutenticacaoCredenciadoAsync(); return; }
 CarteirinhaTokenTests.Run();
 if (args.Contains("--whatsapp")) { await WhatsAppTests.Run(); return; }

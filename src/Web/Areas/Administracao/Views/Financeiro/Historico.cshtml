@@ -1,0 +1,16 @@
+﻿@model PVHSAUDE.Application.AppService.HistoricoFinanceiroVm
+@{ ViewData["Title"]="Historico financeiro"; var cultura=System.Globalization.CultureInfo.GetCultureInfo("pt-BR"); }
+<h1 class="h3">Historico financeiro</h1>
+<a asp-action="Index" class="btn btn-outline-secondary mb-3">Voltar</a>
+<h2 class="h5">Contratos</h2>
+@foreach(var c in Model.Contratos){<div class="card mb-2"><div class="card-body">@c.Numero — @c.Valor.ToString("C",cultura) — @c.DataContratacao.ToString("dd/MM/yyyy") @if(c.DataCancelamento.HasValue){<span class="badge bg-secondary">Cancelado</span>}</div></div>}
+<h2 class="h5 mt-4">Mensalidades no periodo</h2>
+@if(Model.Parcelas.Count==0){<p>Nenhuma mensalidade no periodo.</p>}
+@foreach(var x in Model.Parcelas){
+<article class="card mb-3"><div class="card-body">
+<h3 class="h6">Parcela @x.Parcela — @x.Vencimento.ToString("dd/MM/yyyy") — @x.Resumo.Situacao</h3>
+<p>Valor: @x.Resumo.Valor.ToString("C",cultura) | Recebido: @x.Resumo.Recebido.ToString("C",cultura) | Saldo: @x.Resumo.Saldo.ToString("C",cultura)</p>
+@if(x.DataCancelamento.HasValue){<p>Cancelamento: @x.DataCancelamento.Value.ToString("dd/MM/yyyy") — @x.MotivoCancelamento — Responsavel: @x.CanceladoPorId</p>}
+@foreach(var p in x.Pagamentos){<div class="border-top pt-2 mt-2"><p>@p.DataPagamento.ToString("dd/MM/yyyy") — @p.Valor.ToString("C",cultura) — @p.FormaPagamento</p><p>Registro: @p.RegistradoEmUtc.ToString("u") — Responsavel: @p.RegistradoPorId</p>@if(p.EstornadoEmUtc.HasValue){<p>Estorno: @p.EstornadoEmUtc.Value.ToString("u") — @p.MotivoEstorno — Responsavel: @p.EstornadoPorId</p>}</div>}
+</div></article>
+}

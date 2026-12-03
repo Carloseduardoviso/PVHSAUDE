@@ -20,6 +20,8 @@
                 @foreach (var menu in PVHSAUDE.Domain.Enuns.MenusAdministrativos.Opcoes)
                 {
                     if (!PVHSAUDE.Application.ViewModels.AcessoMenu.PodeAcessar(User, menu.Key)) { continue; }
+                    // Painel financeiro exige permissao de relatorios.
+                    if (menu.Key == "Financeiro" && !PVHSAUDE.Application.ViewModels.AcessoFinanceiro.PodeExecutar(User, PVHSAUDE.Application.ViewModels.OperacaoFinanceira.ConsultarRelatorios)) { continue; }
                     var catalogo = menu.Key is "Especialidades" or "Procedimentos";
                     var destino = catalogo ? "Catalogo" : menu.Key;
                     var acao = catalogo ? menu.Key : "Index";

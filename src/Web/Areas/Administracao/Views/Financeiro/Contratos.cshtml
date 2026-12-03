@@ -1,0 +1,38 @@
+@model List<Web.Services.ContratoAdminVm>
+@{ ViewData["Title"]="Contratos"; Guid? id=ViewBag.BeneficiarioId; }
+<h1 class="h3">Contratos financeiros</h1>
+<a asp-action="Index" class="btn btn-outline-secondary mb-3">Voltar ao painel</a>
+@if(TempData["Erro"] is string erro){<div class="alert alert-danger">@erro</div>}
+@if(TempData["Sucesso"] is string sucesso){<div class="alert alert-success">@sucesso</div>}
+<form method="get" class="mb-4"><label for="beneficiarioId" class="form-label">Beneficiario titular</label><select id="beneficiarioId" name="beneficiarioId" asp-items="ViewBag.Beneficiarios" class="form-select" required><option value="">Selecione</option></select><button class="btn btn-primary mt-2">Consultar</button></form>
+@if(id.HasValue && id.Value != Guid.Empty){
+<h2 class="h5">Novo contrato</h2>
+<form asp-action="CriarContrato" method="post" class="row g-3 mb-4">
+<input type="hidden" name="BeneficiarioId" value="@id"/>
+<div class="col-md-4"><label for="Numero">Numero</label><input id="Numero" name="Numero" maxlength="50" required class="form-control"/></div>
+<div class="col-md-4"><label for="DataContratacao">Data de contratacao</label><input type="date" id="DataContratacao" name="DataContratacao" required class="form-control"/></div>
+<div class="col-md-4"><label for="PrimeiroVencimento">Primeiro vencimento</label><input type="date" id="PrimeiroVencimento" name="PrimeiroVencimento" required class="form-control"/></div>
+<div><button class="btn btn-primary">Criar contrato</button></div>
+</form>
+<p class="text-muted">Valor e periodicidade sao obtidos do plano cadastrado no servidor.</p>
+<h2 class="h5">Contratos cadastrados</h2>
+<div class="table-responsive"><table class="table table-striped"><thead><tr><th>Numero</th><th>Valor</th><th>Periodicidade</th><th>Primeiro vencimento</th><th>Situacao</th></tr></thead><tbody>
+@foreach(var c in Model){<tr><td>@c.Numero</td><td>@c.Valor.ToString("C",System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</td><td>@c.Periodicidade</td><td>@c.PrimeiroVencimento.ToString("dd/MM/yyyy")</td><td>@(c.DataCancelamento.HasValue?"Cancelado":"Vigente")</td></tr>}
+</tbody></table></div>
+}
+
+@if(id.HasValue && id.Value != Guid.Empty){
+<a asp-action="Mensalidades" asp-route-beneficiarioId="@id" class="btn btn-outline-primary mb-3">Consultar mensalidades</a>
+@if(PVHSAUDE.Application.ViewModels.AcessoFinanceiro.PodeExecutar(User,PVHSAUDE.Application.ViewModels.OperacaoFinanceira.GerarCobrancas)){
+@foreach(var c in Model.Where(x=>!x.DataCancelamento.HasValue)){
+<article class="card mb-3"><div class="card-body"><h3 class="h6">Gerar mensalidades — @c.Numero</h3>
+<form asp-action="GerarMensalidade" method="post" class="row g-2 mb-3 align-items-end">
+<input type="hidden" name="contratoId" value="@c.Id"/><input type="hidden" name="beneficiarioId" value="@id"/>
+<div class="col-sm-6"><label for="parcela-@c.Id">Numero da parcela</label><input id="parcela-@c.Id" type="number" min="1" name="numeroParcela" required class="form-control"/></div><div class="col-sm-6"><button class="btn btn-primary">Gerar parcela</button></div></form>
+<form asp-action="GerarLote" method="post" class="row g-2 align-items-end">
+<input type="hidden" name="contratoId" value="@c.Id"/><input type="hidden" name="beneficiarioId" value="@id"/>
+<div class="col-sm-6"><label for="limite-@c.Id">Gerar ate</label><input id="limite-@c.Id" type="date" name="limite" required class="form-control"/></div><div class="col-sm-6"><button class="btn btn-outline-primary">Gerar lote</button></div></form>
+</div></article>
+}
+}
+}

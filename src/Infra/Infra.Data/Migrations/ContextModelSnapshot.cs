@@ -214,6 +214,60 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.Contrato", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BeneficiarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DataCancelamento")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("DataContratacao")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Numero")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("Periodicidade")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("PlanoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("PrimeiroVencimento")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BeneficiarioId");
+
+                    b.HasIndex("Numero")
+                        .IsUnique();
+
+                    b.HasIndex("PlanoId");
+
+                    b.ToTable("Contrato", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Contrato_Datas", "[PrimeiroVencimento] >= [DataContratacao] AND ([DataCancelamento] IS NULL OR [DataCancelamento] >= [DataContratacao])");
+
+                            t.HasCheckConstraint("CK_Contrato_Periodicidade", "[Periodicidade] IN (0,1,2,3)");
+
+                            t.HasCheckConstraint("CK_Contrato_Valor", "[Valor] >= 0");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.Credenciado", b =>
                 {
                     b.Property<Guid>("Id")
@@ -669,6 +723,126 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.Mensalidade", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("CanceladoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CanceladoPorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("Competencia")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("ContratoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DataCancelamento")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("DataVencimento")
+                        .HasColumnType("date");
+
+                    b.Property<string>("MotivoCancelamento")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("NumeroParcela")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CanceladoPorId");
+
+                    b.HasIndex("DataVencimento");
+
+                    b.HasIndex("ContratoId", "Competencia")
+                        .IsUnique();
+
+                    b.HasIndex("ContratoId", "NumeroParcela")
+                        .IsUnique();
+
+                    b.ToTable("Mensalidade", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Mensalidade_Competencia", "DAY([Competencia]) = 1 AND YEAR([Competencia]) = YEAR([DataVencimento]) AND MONTH([Competencia]) = MONTH([DataVencimento])");
+
+                            t.HasCheckConstraint("CK_Mensalidade_Parcela", "[NumeroParcela] >= 1");
+
+                            t.HasCheckConstraint("CK_Mensalidade_Valor", "[Valor] >= 0");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.Pagamento", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("DataPagamento")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("EstornadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("EstornadoPorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("FormaPagamento")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid>("MensalidadeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("MotivoEstorno")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Observacao")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("RegistradoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("RegistradoPorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DataPagamento");
+
+                    b.HasIndex("EstornadoPorId");
+
+                    b.HasIndex("MensalidadeId");
+
+                    b.HasIndex("RegistradoPorId");
+
+                    b.ToTable("Pagamento", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Pagamento_Estorno", "([EstornadoEmUtc] IS NULL AND [EstornadoPorId] IS NULL AND [MotivoEstorno] IS NULL) OR ([EstornadoEmUtc] IS NOT NULL AND [EstornadoPorId] IS NOT NULL AND [MotivoEstorno] IS NOT NULL AND [EstornadoEmUtc] >= [RegistradoEmUtc])");
+
+                            t.HasCheckConstraint("CK_Pagamento_Valor", "[Valor] > 0");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.Plano", b =>
                 {
                     b.Property<Guid>("Id")
@@ -906,6 +1080,25 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.Navigation("EmpresaBeneficiada");
                 });
 
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.Contrato", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.Beneficiario", "Beneficiario")
+                        .WithMany()
+                        .HasForeignKey("BeneficiarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PVHSAUDE.Domain.Entities.Plano", "Plano")
+                        .WithMany()
+                        .HasForeignKey("PlanoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Beneficiario");
+
+                    b.Navigation("Plano");
+                });
+
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.Credenciado", b =>
                 {
                     b.HasOne("PVHSAUDE.Domain.Entities.Desconto", "Desconto")
@@ -1029,6 +1222,44 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.Navigation("EmpresaBeneficiada");
 
                     b.Navigation("Procedimento");
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.Mensalidade", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("CanceladoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PVHSAUDE.Domain.Entities.Contrato", "Contrato")
+                        .WithMany()
+                        .HasForeignKey("ContratoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Contrato");
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.Pagamento", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("EstornadoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PVHSAUDE.Domain.Entities.Mensalidade", "Mensalidade")
+                        .WithMany()
+                        .HasForeignKey("MensalidadeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PVHSAUDE.Domain.Entities.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("RegistradoPorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Mensalidade");
                 });
 
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.RecuperacaoSenhaBeneficiario", b =>

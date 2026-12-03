@@ -33,7 +33,7 @@ public sealed class PortalCredenciadoController(AutenticacaoCredenciadoService a
     {
         var identificacao = tokens.Ler(model.Token);
         if (identificacao is null) return BadRequest(new { Resultado = "CODIGO_INVALIDO" });
-        var apto = await elegibilidade.ConsultarAsync(identificacao.Id, identificacao.Codigo, DateTime.Today, ct);
+        var apto = await elegibilidade.ConsultarAsync(identificacao.Id, identificacao.Codigo, DateTime.UtcNow.AddHours(-4).Date, ct);
         return Ok(new { Resultado = apto ? "APTO" : "INAPTO" });
     }
 

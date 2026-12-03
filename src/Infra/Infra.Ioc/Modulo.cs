@@ -25,6 +25,14 @@ namespace PVHSAUDE.Infra.Ioc
             services.AddScoped<PVHSAUDE.Application.Interface.IIntencaoVendaService, PVHSAUDE.Application.AppService.IntencaoVendaService>();
             services.AddScoped<PVHSAUDE.Application.Interface.IPortalAcessoService, PVHSAUDE.Application.AppService.PortalAcessoService>();
             services.AddScoped<PVHSAUDE.Application.AppService.GestaoAcessoCredenciadoService>();
+            services.AddScoped<PVHSAUDE.Application.AppService.ContratoFinanceiroService>();
+            services.AddScoped<PVHSAUDE.Application.AppService.MensalidadeFinanceiraService>();
+            services.AddScoped<PVHSAUDE.Application.AppService.ConsultaMensalidadeService>();
+            services.AddScoped<PVHSAUDE.Application.AppService.ConsultaInadimplenciaService>();
+            services.AddScoped<PVHSAUDE.Application.AppService.HistoricoFinanceiroService>();
+            services.AddScoped<PVHSAUDE.Application.AppService.IndicadoresFinanceirosService>();
+            services.AddScoped<PVHSAUDE.Application.Interface.IProvedorCobrancaExterna, PVHSAUDE.Application.Interface.ProvedorCobrancaDesabilitado>();
+            services.AddScoped<PVHSAUDE.Application.AppService.PagamentoFinanceiroService>();
             services.AddScoped<PVHSAUDE.Application.AppService.AutenticacaoCredenciadoService>();
             services.AddScoped<PVHSAUDE.Application.AppService.AutorizacaoCredenciadoService>();
             services.AddScoped<PVHSAUDE.Application.AppService.ElegibilidadeCarteirinhaService>();
