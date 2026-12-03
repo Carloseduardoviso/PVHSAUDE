@@ -75,6 +75,26 @@ internal static class PortalHomeUxTests
         Check(empresaCard.Contains("empresa.ImagemUrls") &&
             empresaCard.Contains("object-fit") == false,
             "cartões mantêm a galeria e o conteúdo original das imagens");
+        var consultaController = File.ReadAllText(Path.Combine(root, "Areas", "Administracao", "Controllers", "ConsultarCarteirinhaController.cs"));
+        var consultaView = File.ReadAllText(Path.Combine(root, "Areas", "Administracao", "Views", "ConsultarCarteirinha", "Index.cshtml"));
+        var menusAdmin = File.ReadAllText(Path.Combine(root, "..", "Domain", "Enuns", "MenusAdministrativos.cs"));
+        var adminLayout = File.ReadAllText(Path.Combine(root, "Areas", "Administracao", "Views", "Shared", "_Layout.cshtml"));
+        Check(menusAdmin.Contains("[\"ConsultarCarteirinha\"] = \"Consultar carteirinha\"") &&
+            adminLayout.Contains("MenusAdministrativos.Opcoes") && adminLayout.Contains("AcessoMenu.PodeAcessar"),
+            "consulta de carteirinha entra no menu administrativo respeitando permissões por usuário");
+        Check(consultaController.Contains("AcessoFinanceiro.PodeExecutar") &&
+            consultaController.Contains("OperacaoFinanceira.ConsultarRelatorios") &&
+            consultaController.Contains("financeiro.InadimplentesAsync"),
+            "consulta exige permissão de relatório e verifica inadimplência financeira real");
+        Check(consultaController.Contains("Dependentes.Select") &&
+            consultaController.Contains("vigência futura") &&
+            consultaController.Contains("validade vencida") &&
+            consultaView.Contains("Dependentes vinculados"),
+            "consulta apresenta titular e dependentes com vigência e inadimplência");
+        Check(consultaController.Contains("codigo.Length > 32") &&
+            consultaController.Contains("StringComparison.OrdinalIgnoreCase") &&
+            consultaView.Contains("method=\"get\""),
+            "consulta valida e limita número da carteirinha sem aceitar entrada excessiva");
         var css = File.ReadAllText(Path.Combine(root, "wwwroot", "css", "site.css"));
         Check(css.Contains(".rede-lista .rede-acoes") &&
             css.Contains("grid-template-columns: repeat(2, minmax(0, 1fr))") &&

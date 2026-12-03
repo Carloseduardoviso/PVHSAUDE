@@ -1,0 +1,38 @@
+﻿@model Web.Models.BeneficiarioVm
+@{
+    ViewData["Title"] = "Consultar carteirinha";
+    var titular = ViewBag.Titular as Web.Models.BeneficiarioVm;
+    var status = ViewBag.ResultadoStatus as string;
+    var dependentes = ViewBag.ResultadosDependentes as List<PVHSAUDE.Web.Areas.Administracao.Controllers.ConsultarCarteirinhaController.ResultadoDependente> ?? [];
+    var dependenteConsultado = ViewBag.ResultadoDependente as Web.Models.DependenteViewModel;
+}
+<section class="admin-page">
+    <div class="mb-4">
+        <h1 class="h3">Consultar carteirinha</h1>
+        <p class="text-muted">Consulte a situação do titular e dos dependentes pelo número da carteirinha.</p>
+    </div>
+    <div class="card shadow-sm mb-4"><div class="card-body">
+        <form method="get" asp-area="Administracao" asp-controller="ConsultarCarteirinha" asp-action="Index" class="row g-3 align-items-end">
+            <div class="col-12 col-md-8"><label for="numero" class="form-label">Número da carteirinha</label><input id="numero" name="numero" value="@ViewBag.Numero" class="form-control form-control-lg" maxlength="32" required autocomplete="off" placeholder="Ex.: RO001/2026" /></div>
+            <div class="col-12 col-md-4"><button class="btn btn-primary btn-lg w-100" type="submit">Consultar</button></div>
+        </form>
+    </div></div>
+    @foreach (var erro in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <div class="alert alert-danger" role="alert">@erro.ErrorMessage</div> }
+    @if (ViewBag.NaoEncontrada == true) { <div class="alert alert-warning" role="status">Nenhuma carteirinha encontrada com esse número.</div> }
+    @if (titular is not null)
+    {
+        <div class="card shadow-sm mb-4"><div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between gap-3"><div><span class="text-muted small">Titular</span><h2 class="h4 mb-1">@titular.Nome</h2><div class="text-muted">Carteirinha: @titular.Codigo</div></div><div><span class="badge fs-6 @(status == "Ativo / Apto" ? "text-bg-success" : status == "Inadimplente" ? "text-bg-danger" : "text-bg-warning")">@status</span></div></div>
+            @if (dependenteConsultado is not null) { <hr/><h3 class="h6">Dependente consultado: @dependenteConsultado.Nome</h3><span class="badge text-bg-info">@status</span> }
+        </div></div>
+        @if (dependenteConsultado is null)
+        {
+            <div class="card shadow-sm"><div class="card-body"><h3 class="h5">Dependentes vinculados (@dependentes.Count)</h3>
+                @if (dependentes.Count == 0) { <p class="text-muted mb-0">Este titular não possui dependentes cadastrados.</p> }
+                else { <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Nome</th><th>Número da carteirinha</th><th>Situação</th></tr></thead><tbody>
+                    @foreach (var d in dependentes) { <tr><td>@d.Nome</td><td>@d.Codigo</td><td><span class="badge @(d.Situacao == "Ativo / Apto" ? "text-bg-success" : d.Situacao == "Inadimplente" ? "text-bg-danger" : "text-bg-warning")">@d.Situacao</span></td></tr> }
+                </tbody></table></div> }
+            </div></div>
+        }
+    }
+</section>

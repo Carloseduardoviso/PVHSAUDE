@@ -12,6 +12,7 @@ public static class MenusAdministrativos
         ["WhatsApp"] = "WhatsApp",
         ["Contato"] = "Mensagens",
         ["Beneficiario"] = "Beneficiários",
+        ["ConsultarCarteirinha"] = "Consultar carteirinha",
         ["Plano"] = "Planos",
         ["Desconto"] = "Desconto/Tabela",
         ["Credenciado"] = "Credenciamentos",
