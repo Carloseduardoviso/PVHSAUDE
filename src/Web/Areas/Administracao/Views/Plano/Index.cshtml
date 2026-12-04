@@ -2,7 +2,7 @@
 @{ ViewData["Title"] = "Planos"; }
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div><h1 class="h3">Planos</h1><p class="text-muted mb-0">Gerencie os planos disponíveis para os beneficiários.</p></div>
-    <a asp-action="Create" class="btn btn-success">Cadastrar plano</a>
+    @if (User.IsInRole("Administrador") || User.IsInRole("Gestor")) { <a asp-action="Create" class="btn btn-success">Cadastrar plano</a> }
 </div>
 @if (TempData["Success"] is string success) { <div class="alert alert-success">@success</div> }
 @if (ViewData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
@@ -11,7 +11,7 @@ else {
 <div class="card shadow-sm table-responsive d-none d-md-block" role="region" aria-label="Tabela de registros; role horizontalmente para ver todas as colunas" tabindex="0"><table class="table table-hover mb-0">
     <thead><tr><th>Nome</th><th>Tipo de pessoa</th><th>Valor</th><th>Periodicidade</th><th>Validade</th><th>Ações</th></tr></thead>
     <tbody>@foreach (var plano in Model) {
-        <tr><td>@plano.Nome</td><td>@Html.DisplayFor(_ => plano.TipoPessoa)</td><td>@plano.Valor.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</td><td>@plano.Periodicidade</td><td>@(plano.DataValidade?.ToString("dd/MM/yyyy") ?? "Sem validade definida")</td><td><a asp-action="Edit" asp-route-id="@plano.Id" class="btn btn-sm btn-outline-primary">Editar</a></td></tr>
+        <tr><td>@plano.Nome</td><td>@Html.DisplayFor(_ => plano.TipoPessoa)</td><td>@plano.Valor.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</td><td>@plano.Periodicidade</td><td>@(plano.DataValidade?.ToString("dd/MM/yyyy") ?? "Sem validade definida")</td><td>@if (User.IsInRole("Administrador") || User.IsInRole("Gestor")) { <a asp-action="Edit" asp-route-id="@plano.Id" class="btn btn-sm btn-outline-primary">Editar</a> }</td></tr>
     }</tbody>
 </table></div>
 <div class="admin-record-cards d-md-none">
@@ -23,7 +23,7 @@ else {
         <dt>Periodicidade</dt><dd>@plano.Periodicidade</dd>
         <dt>Validade</dt><dd>@(plano.DataValidade?.ToString("dd/MM/yyyy") ?? "Sem validade definida")</dd>
         </dl><div class="admin-record-actions border-top pt-3 mt-3" aria-label="Ações do registro">
-<a asp-action="Edit" asp-route-id="@plano.Id" class="btn btn-sm btn-outline-primary">Editar</a>
+@if (User.IsInRole("Administrador") || User.IsInRole("Gestor")) { <a asp-action="Edit" asp-route-id="@plano.Id" class="btn btn-sm btn-outline-primary">Editar</a> }
         </div></div></article>
 }
 </div>

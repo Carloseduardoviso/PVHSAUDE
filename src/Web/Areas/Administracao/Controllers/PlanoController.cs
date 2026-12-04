@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Web.Models;
 using Web.Services;
@@ -13,10 +14,10 @@ public class PlanoController(PlanoApiClient planos) : Controller
         catch (HttpRequestException) { ViewData["Error"] = "Não foi possível carregar os planos. Verifique se a API está disponível."; return View(Array.Empty<PlanoVm>()); }
     }
 
-    [HttpGet]
+    [Authorize(Roles = "Administrador,Gestor"), HttpGet]
     public IActionResult Create() => View(new PlanoVm());
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador,Gestor"), HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(PlanoVm model, CancellationToken ct)
     {
         model.Id = Guid.Empty;
@@ -27,14 +28,14 @@ public class PlanoController(PlanoApiClient planos) : Controller
         return RedirectToAction(nameof(Index));
     }
 
-    [HttpGet]
+    [Authorize(Roles = "Administrador,Gestor"), HttpGet]
     public async Task<IActionResult> Edit(Guid id, CancellationToken ct)
     {
         var model = await planos.ObterAsync(id, ct);
         return model is null ? NotFound() : View(model);
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador,Gestor"), HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(PlanoVm model, CancellationToken ct)
     {
         if (model.Id == Guid.Empty) return BadRequest();
@@ -45,7 +46,7 @@ public class PlanoController(PlanoApiClient planos) : Controller
         return RedirectToAction(nameof(Index));
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador,Gestor"), HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> SuspenderNotificacaoValidade(Guid id, CancellationToken ct)
     {
         if (id == Guid.Empty) return BadRequest();

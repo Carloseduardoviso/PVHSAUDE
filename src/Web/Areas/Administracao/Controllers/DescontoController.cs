@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Web.Models;
 using Web.Services;
@@ -13,7 +14,7 @@ public class DescontoController(DescontoApiClient descontos) : Controller
         catch (HttpRequestException) { TempData["Error"] = "Não foi possível carregar os descontos."; return View(Array.Empty<CatalogoItemVm>()); }
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador,Gestor"), HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Index(string nome, CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(nome))
@@ -22,7 +23,7 @@ public class DescontoController(DescontoApiClient descontos) : Controller
         return RedirectToAction(nameof(Index));
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador,Gestor"), HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Editar(Guid id, string nome, CancellationToken ct)
     {
         try { await descontos.AtualizarAsync(id, nome, ct); TempData["Success"] = "Desconto atualizado com sucesso."; }
@@ -30,7 +31,7 @@ public class DescontoController(DescontoApiClient descontos) : Controller
         return RedirectToAction(nameof(Index));
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador"), HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Excluir(Guid id, CancellationToken ct)
     {
         try { await descontos.ExcluirAsync(id, ct); TempData["Success"] = "Desconto excluído com sucesso."; }
