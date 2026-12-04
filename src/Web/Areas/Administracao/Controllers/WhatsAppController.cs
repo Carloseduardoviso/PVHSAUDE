@@ -5,7 +5,7 @@ using Web.Services;
 
 namespace PVHSAUDE.Web.Areas.Administracao.Controllers;
 
-[Area("Administracao"), Authorize]
+[Area("Administracao"), Authorize(Roles = "Administrador,Gestor,Comum")]
 public class WhatsAppController(WhatsAppApiClient api) : Controller
 {
     [HttpGet]
@@ -25,7 +25,7 @@ public class WhatsAppController(WhatsAppApiClient api) : Controller
         }
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador,Gestor"), HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Index(ConfiguracaoWhatsAppVm model, CancellationToken ct)
     {
         if (!ModelState.IsValid) return View(model);

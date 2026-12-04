@@ -18,9 +18,9 @@ public class BannersController(IBannerService service) : ServiceController
         Response.Headers.XContentTypeOptions = "nosniff";
         return File(imagem.Conteudo, imagem.ContentType);
     });
-    [HttpPost, Authorize, RequestSizeLimit(6_291_456)]
+    [HttpPost, Authorize(Roles = "Administrador,Gestor"), RequestSizeLimit(6_291_456)]
     public Task<IActionResult> Criar([FromForm] BannerRequest request, CancellationToken ct) => Salvar(null, request, ct);
-    [HttpPut("{id:guid}"), Authorize, RequestSizeLimit(6_291_456)]
+    [HttpPut("{id:guid}"), Authorize(Roles = "Administrador,Gestor"), RequestSizeLimit(6_291_456)]
     public Task<IActionResult> Editar(Guid id, [FromForm] BannerRequest request, CancellationToken ct) => Salvar(id, request, ct);
     private Task<IActionResult> Salvar(Guid? id, BannerRequest request, CancellationToken ct) => Executar(async () =>
     {

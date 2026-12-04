@@ -5,7 +5,7 @@
 @if (TempData["Sucesso"] is string sucesso) { <div class="alert alert-success" role="status">@sucesso</div> }
 <div class="row g-4">
     <div class="col-lg-5">
-        <form method="post" enctype="multipart/form-data" class="card card-body shadow-sm">
+        @if (User.IsInRole("Administrador") || User.IsInRole("Gestor")) { <form method="post" enctype="multipart/form-data" class="card card-body shadow-sm">
             <div asp-validation-summary="All" class="text-danger" role="alert"></div>
             <div class="mb-3">
                 <label for="logo" class="form-label fw-semibold">Arquivo da logo</label>
@@ -14,7 +14,7 @@
                 <span class="text-danger d-block mt-1" id="logo-erro">@ViewData.ModelState["logo"]?.Errors.FirstOrDefault()?.ErrorMessage</span>
             </div>
             <button class="btn btn-primary" type="submit">@(Model ? "Substituir logo" : "Salvar logo")</button>
-        </form>
+        </form> } else { <p class="text-muted">Consulta somente.</p> }
     </div>
 
     <div class="col-lg-7">
