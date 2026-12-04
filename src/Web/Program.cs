@@ -1,9 +1,25 @@
+using Microsoft.AspNetCore.DataProtection;
 using Web.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HttpOverrides;
 using System.Net;
 
 var builder = WebApplication.CreateBuilder(args);
+var keyDirectory = builder.Configuration["DataProtection:KeyDirectory"];
+if (!string.IsNullOrWhiteSpace(keyDirectory))
+{
+    if (!Path.IsPathFullyQualified(keyDirectory))
+        throw new InvalidOperationException("DataProtection:KeyDirectory must be an absolute path.");
+    var keys = new DirectoryInfo(keyDirectory);
+    keys.Create();
+    var protection = builder.Services.AddDataProtection()
+        .SetApplicationName("PVHSAUDE.Web")
+        .PersistKeysToFileSystem(keys);
+    if (OperatingSystem.IsWindows())
+        protection.ProtectKeysWithDpapi();
+    else
+        throw new InvalidOperationException("Persistent keys require an explicitly configured encryption provider on this platform.");
+}
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {

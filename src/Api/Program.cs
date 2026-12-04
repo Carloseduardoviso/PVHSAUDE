@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using AutoMapper.Extensions.ExpressionMapping;
 using Infra.Data.Base;
 using Microsoft.AspNetCore.Identity;
@@ -70,6 +71,21 @@ builder.Services.AddHttpClient();
 builder.Services.AddMemoryCache();
 
 builder.Services.AddDataProtection();
+var keyDirectory = builder.Configuration["DataProtection:KeyDirectory"];
+if (!string.IsNullOrWhiteSpace(keyDirectory))
+{
+    if (!Path.IsPathFullyQualified(keyDirectory))
+        throw new InvalidOperationException("DataProtection:KeyDirectory must be an absolute path.");
+    var keys = new DirectoryInfo(keyDirectory);
+    keys.Create();
+    var protection = builder.Services.AddDataProtection()
+        .SetApplicationName("PVHSAUDE.Api")
+        .PersistKeysToFileSystem(keys);
+    if (OperatingSystem.IsWindows())
+        protection.ProtectKeysWithDpapi();
+    else
+        throw new InvalidOperationException("Persistent keys require an explicitly configured encryption provider on this platform.");
+}
 builder.Services.AddScoped<PVHSAUDE.Api.Services.CarteirinhaToken>();
 var app = builder.Build();
 using (var migrationScope = app.Services.CreateScope())
