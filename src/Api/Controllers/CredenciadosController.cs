@@ -7,8 +7,27 @@ namespace PVHSAUDE.Api.Controllers;
 [ApiController, Route("api/credenciados")]
 public class CredenciadosController(ICredenciadoService service) : ServiceController
 {
-    [HttpGet] public Task<IActionResult> Listar(CancellationToken ct) => Executar(async () => Ok(await service.ListarAsync(ct)));
-    [HttpGet("{id:guid}")] public Task<IActionResult> Obter(Guid id, CancellationToken ct) => Executar(async () => Ok(await service.ObterAsync(id, ct)));
+    private bool PodeConsultarDadosInternos() =>
+        User.Identity?.IsAuthenticated == true &&
+        (User.IsInRole("Administrador") || User.IsInRole("Gestor") || User.IsInRole("Comum")) &&
+        AcessoMenu.PodeAcessar(User, "Credenciado");
+
+    [HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> Listar(CancellationToken ct) => Executar(async () =>
+    {
+        var registros = await service.ListarAsync(ct);
+        if (PodeConsultarDadosInternos()) return Ok(registros);
+        return Ok(registros.Where(x => x.StatusCredenciamento == PVHSAUDE.Domain.Enuns.StatusCredenciamento.Ativo)
+            .Select(x => x with { Observacoes = null }).ToList());
+    });
+    [HttpGet("{id:guid}"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> Obter(Guid id, CancellationToken ct) => Executar(async () =>
+    {
+        var registro = await service.ObterAsync(id, ct);
+        if (PodeConsultarDadosInternos()) return Ok(registro);
+        if (registro.StatusCredenciamento != PVHSAUDE.Domain.Enuns.StatusCredenciamento.Ativo) return NotFound();
+        return Ok(registro with { Observacoes = null });
+    });
     [Authorize(Roles = "Administrador,Gestor"), HttpPost] public Task<IActionResult> Criar(CredenciadoEntradaVm vm, CancellationToken ct) => Executar(async () =>
     { var p = await service.CriarAsync(vm, ct); return CreatedAtAction(nameof(Obter), new { id = p.Id }, p); });
     [Authorize(Roles = "Administrador,Gestor"), HttpPut("{id:guid}")] public Task<IActionResult> Atualizar(Guid id, CredenciadoEntradaVm vm, CancellationToken ct) => Executar(async () =>
