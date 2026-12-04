@@ -23,6 +23,7 @@ public class IntencaoVendaService(IEntityRepository<IntencaoVenda> repository, I
     public async Task AtualizarStatusAsync(Guid id, Domain.Enuns.StatusIntencaoVenda status, CancellationToken ct)
     {
         var entity = await repository.ObterAsync(x => x.Id == id, ct) ?? throw new ServiceException(ServiceError.NotFound);
+        if (!Enum.IsDefined(status)) throw new ServiceException(ServiceError.Invalid, "Situacao invalida.");
         entity.AtualizarStatus(status);
         await work.SalvarAsync(ct);
     }
