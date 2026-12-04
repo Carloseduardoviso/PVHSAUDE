@@ -440,3 +440,15 @@ body {
 .acesso-link:focus-visible, .acesso-secundario:focus-visible { outline: 3px solid #15357a; outline-offset: 3px; }
 .portal-orientacao { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .8rem 1rem; margin-bottom: 1rem; border: 1px solid #d8e2f2; border-radius: .75rem; background: #f4f8ff; color: #15357a; }
 .portal-orientacao a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; color: #15357a; }
+
+/* Keep assistance outside the access forms and request summary. */
+body:has(.beneficiario-acesso, .carteirinha-page) .whatsapp-float {
+    position: static;
+    margin: 1rem 1rem 1rem auto;
+    display: flex;
+}
+@media (max-width: 575.98px) {
+    .beneficiario-acesso { padding-block: .75rem 1.5rem; }
+    .beneficiario-acesso .login-brand img { width: min(140px, 65%); }
+    .beneficiario-acesso .login-brand { margin-bottom: .65rem; }
+}
