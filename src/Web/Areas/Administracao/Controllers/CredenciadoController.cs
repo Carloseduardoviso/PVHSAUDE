@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Web.Models;
 using Web.Services;
@@ -27,15 +28,20 @@ public class CredenciadoController(CredenciadoApiClient credenciados, DescontoAp
         ViewBag.Especialidades = await credenciados.EspecialidadesAsync(ct);
         ViewBag.Procedimentos = await credenciados.ProcedimentosAsync(ct);
     }
+    [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Create(CancellationToken ct) { await Catalogos(ct); return View(new CredenciadoVm()); }
     public async Task<IActionResult> Details(Guid id, CancellationToken ct) { var model = await credenciados.ObterAsync(id, ct); await Catalogos(ct); return model is null ? NotFound() : View(model); }
     [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Create(CredenciadoVm model, CancellationToken ct) { model.Id = Guid.Empty; await Catalogos(ct); if (!ModelState.IsValid) return View(model); try { await credenciados.SalvarAsync(model, ct); await EnviarImagem(model, ct); } catch (HttpRequestException ex) { ModelState.AddModelError("", ex.Message); return View(model); } TempData["Success"] = "Credenciamento cadastrado com sucesso."; return RedirectToAction(nameof(Index)); }
+    [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Edit(Guid id, CancellationToken ct) { var model = await credenciados.ObterAsync(id, ct); await Catalogos(ct); return model is null ? NotFound() : View(model); }
     [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Edit(CredenciadoVm model, CancellationToken ct) { if (model.Id == Guid.Empty) return BadRequest(); await Catalogos(ct); if (!ModelState.IsValid) return View(model); try { await credenciados.SalvarAsync(model, ct); await EnviarImagem(model, ct); } catch (HttpRequestException ex) { ModelState.AddModelError("", ex.Message); return View(model); } TempData["Success"] = "Credenciamento atualizado com sucesso."; return RedirectToAction(nameof(Index)); }
 
     [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Excluir(Guid id, CancellationToken ct)
     {
         if (id == Guid.Empty) return BadRequest();
@@ -53,6 +59,7 @@ public class CredenciadoController(CredenciadoApiClient credenciados, DescontoAp
     }
 
     [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> RemoverImagem(Guid id, string url, CancellationToken ct)
     {
         if (id == Guid.Empty || string.IsNullOrWhiteSpace(url)) return BadRequest();

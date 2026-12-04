@@ -12,7 +12,17 @@ internal static class ImagemStorageTests
         try
         {
             var storage = new ImagemStorage(new TestEnvironment(raiz));
-            var url = await storage.SalvarCredenciadoAsync(Guid.NewGuid(), ".png", new MemoryStream([1, 2, 3]), CancellationToken.None);
+            var url = await storage.SalvarCredenciadoAsync(Guid.NewGuid(), ".png", new MemoryStream(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=")), CancellationToken.None);
+            foreach (var ext in new[] { ".png", ".jpg", ".webp", ".html" })
+            {
+                try
+                {
+                    await storage.SalvarCredenciadoAsync(Guid.NewGuid(), ext, new MemoryStream([1, 2, 3]), CancellationToken.None);
+                    throw new Exception("Arquivo inválido aceito: " + ext);
+                }
+                catch (PVHSAUDE.Application.AppService.ServiceException) { }
+            }
+            Console.WriteLine("PASS: armazenamento rejeita conteúdo incompatível e extensão não permitida.");
             var arquivo = Path.Combine(raiz, url.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(arquivo)) throw new Exception("A imagem não foi salva na pasta de uploads.");
 
