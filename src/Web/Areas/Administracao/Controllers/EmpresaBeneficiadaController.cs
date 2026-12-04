@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Web.Models;
@@ -35,6 +36,7 @@ public class EmpresaBeneficiadaController(EmpresaBeneficiadaApiClient empresas, 
     }
 
     [HttpGet]
+    [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Create(CancellationToken ct)
     {
         await Catalogos(ct);
@@ -54,6 +56,7 @@ public class EmpresaBeneficiadaController(EmpresaBeneficiadaApiClient empresas, 
     }
 
     [HttpGet]
+    [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Edit(Guid id, CancellationToken ct)
     {
         var model = await empresas.ObterAsync(id, ct);
@@ -63,6 +66,7 @@ public class EmpresaBeneficiadaController(EmpresaBeneficiadaApiClient empresas, 
     }
 
     [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Create(CredenciadoVm model, CancellationToken ct)
     {
         model.Id = Guid.Empty;
@@ -70,6 +74,7 @@ public class EmpresaBeneficiadaController(EmpresaBeneficiadaApiClient empresas, 
     }
 
     [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Edit(CredenciadoVm model, CancellationToken ct)
     {
         if (model.Id == Guid.Empty) return BadRequest();
@@ -77,6 +82,7 @@ public class EmpresaBeneficiadaController(EmpresaBeneficiadaApiClient empresas, 
     }
 
     [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Excluir(Guid id, CancellationToken ct)
     {
         if (id == Guid.Empty) return BadRequest();
