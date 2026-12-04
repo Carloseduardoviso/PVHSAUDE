@@ -158,7 +158,18 @@ public class BeneficiarioContaController(AcessoBeneficiarioApiClient acessos) : 
         if (!ModelState.IsValid) return View(model);
         try
         {
-            await acessos.RegistrarAsync(new CadastroAcessoBeneficiarioVm
+            if (!string.IsNullOrWhiteSpace(model.CredencialTemporaria))
+            {
+                var sucesso = await acessos.AtivarCredencialAsync(new AtivacaoCredencialBeneficiarioVm(
+                    model.Cpf, model.CredencialTemporaria, model.Senha), ct);
+                if (!sucesso)
+                {
+                    ModelState.AddModelError("", "Não foi possível ativar a conta. Confira os dados ou solicite nova credencial à administração.");
+                    return View(model);
+                }
+                TempData["CadastroConcluido"] = "Senha definida com sucesso. Entre com seu CPF e a senha escolhida.";
+                return RedirectToAction(nameof(Login));
+            }            await acessos.RegistrarAsync(new CadastroAcessoBeneficiarioVm
                 { Cpf = model.Cpf, Senha = model.Senha }, ct);
             TempData["CadastroSolicitado"] = "Solicitação recebida. Se o CPF pertencer a um titular ou dependente cadastrado e ainda não houver conta, a equipe PVH Saúde poderá validar sua identidade e liberar o acesso. Não é necessário confirmar e-mail.";
             return RedirectToAction(nameof(Cadastro));

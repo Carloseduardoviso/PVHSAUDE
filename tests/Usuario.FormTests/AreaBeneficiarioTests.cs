@@ -74,7 +74,30 @@ internal static class AreaBeneficiarioTests
         Check(hasher.VerifyHashedPassword(conta, conta.SenhaHash, "senha-segura-123") == PasswordVerificationResult.Failed &&
               hasher.VerifyHashedPassword(conta, conta.SenhaHash, credencialTitular.SenhaTemporaria) != PasswordVerificationResult.Failed,
             "senha escolhida no cadastro pendente é substituída por credencial administrativa");
-        var versaoAntesBloqueio = conta.VersaoCredencial;
+        var versaoAntesAtivacao = conta.VersaoCredencial;
+        await service.AtivarCredencialAsync(new AtivacaoCredencialBeneficiarioVm(
+            titular.Cpf, credencialTitular.SenhaTemporaria, "NovaSenhaPrimeiroAcesso123!"), CancellationToken.None);
+        Check(hasher.VerifyHashedPassword(conta, conta.SenhaHash, "NovaSenhaPrimeiroAcesso123!") != PasswordVerificationResult.Failed &&
+              conta.VersaoCredencial != versaoAntesAtivacao,
+            "primeiro acesso troca a credencial administrativa e revoga sessões anteriores");
+        try
+        {
+            await service.AtivarCredencialAsync(new AtivacaoCredencialBeneficiarioVm(
+                titular.Cpf, credencialTitular.SenhaTemporaria, "SenhaInvasora123!"), CancellationToken.None);
+            throw new Exception("Credencial temporária reutilizada.");
+        }
+        catch (ServiceException ex) when (ex.Error == ServiceError.Validation) { }
+        Check(hasher.VerifyHashedPassword(conta, conta.SenhaHash, "NovaSenhaPrimeiroAcesso123!") != PasswordVerificationResult.Failed,
+            "credencial consumida não pode ser reutilizada");
+        try
+        {
+            await service.AtivarCredencialAsync(new AtivacaoCredencialBeneficiarioVm(
+                "55544433322", "SenhaIncorreta123!", "SenhaInvasora123!"), CancellationToken.None);
+            throw new Exception("Conta dependente ativada sem emissão.");
+        }
+        catch (ServiceException ex) when (ex.Error == ServiceError.Validation) { }
+        Check(usuarios.Items.Count == 1, "ativação não cria conta nova sem autorização");
+        credencialTitular = credencialTitular with { SenhaTemporaria = "NovaSenhaPrimeiroAcesso123!" };        var versaoAntesBloqueio = conta.VersaoCredencial;
         var codigoPendente = new RecuperacaoSenhaBeneficiario(conta.Id, titular.Id, "ana@example.com",
             "hash-ficticio", DateTime.UtcNow, TimeSpan.FromMinutes(10));
         recuperacoes.Adicionar(codigoPendente);

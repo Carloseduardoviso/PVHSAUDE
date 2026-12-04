@@ -45,6 +45,48 @@ public class PortalAcessoService(
         { throw new ServiceException(ServiceError.Conflict, "Este CPF já possui acesso.", true); }
     }
 
+    public async Task AtivarCredencialAsync(AtivacaoCredencialBeneficiarioVm model, CancellationToken ct)
+    {
+        const string mensagem = "Não foi possível ativar o acesso. Verifique os dados ou solicite uma credencial à administração.";
+        var cpf = Digitos(model.Cpf ?? "");
+        if (cpf.Length != 11 || string.IsNullOrWhiteSpace(model.CredencialTemporaria) ||
+            model.CredencialTemporaria.Length > 128 || string.IsNullOrWhiteSpace(model.NovaSenha) ||
+            model.NovaSenha.Length is < 8 or > 128)
+            throw new ServiceException(ServiceError.Validation, mensagem);
+
+        await using var transacao = await work.BloquearConfirmacaoAsync(cpf, ct);
+        var contas = await usuarios.ListarAsync(x => x.Role == Role.Beneficiario &&
+            x.CpfSolicitado == cpf && x.Ativo && x.BeneficiarioId != null, ct);
+        if (contas.Count != 1)
+            throw new ServiceException(ServiceError.Validation, mensagem);
+        var conta = await usuarios.ObterAsync(x => x.Id == contas[0].Id, ct)
+            ?? throw new ServiceException(ServiceError.Validation, mensagem);
+        if (conta.BeneficiarioId is not Guid beneficiarioId || !conta.Ativo || conta.CpfSolicitado != cpf)
+            throw new ServiceException(ServiceError.Validation, mensagem);
+
+        var titular = await beneficiarios.ObterAsync(x => x.Id == beneficiarioId, ct, x => x.Dependentes);
+        if (titular is null || (Digitos(titular.Cpf) == cpf ? 1 : 0) +
+            titular.Dependentes.Count(x => Digitos(x.Cpf) == cpf) != 1)
+            throw new ServiceException(ServiceError.Validation, mensagem);
+
+        if (hasher.VerifyHashedPassword(conta, conta.SenhaHash, model.CredencialTemporaria) == PasswordVerificationResult.Failed ||
+            hasher.VerifyHashedPassword(conta, conta.SenhaHash, model.NovaSenha) != PasswordVerificationResult.Failed)
+            throw new ServiceException(ServiceError.Validation, mensagem);
+
+        conta.SenhaHash = hasher.HashPassword(conta, model.NovaSenha);
+        conta.VersaoCredencial = Guid.NewGuid();
+        if (recuperacoes is not null)
+        {
+            var pendentes = await recuperacoes.ListarAsync(x => x.UsuarioId == conta.Id && x.ConsumidoEmUtc == null, ct);
+            foreach (var resumo in pendentes)
+            {
+                var codigo = await recuperacoes.ObterAsync(x => x.Id == resumo.Id, ct);
+                codigo?.Consumir(DateTime.UtcNow);
+            }
+        }
+        await work.SalvarAsync(ct);
+        await transacao.CommitAsync(ct);
+    }
     public async Task<List<AcessoBeneficiarioPendenteVm>> ListarPendentesAsync(CancellationToken ct) =>
         (await usuarios.ListarAsync(x => x.Role == Role.Beneficiario && !x.Ativo && x.BeneficiarioId == null, ct))
         .OrderBy(x => x.NomeCompleto)

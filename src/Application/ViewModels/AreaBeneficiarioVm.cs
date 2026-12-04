@@ -12,6 +12,8 @@ public class CadastroAcessoBeneficiarioVm
     public string Senha { get; set; } = "";
 }
 
+public record AtivacaoCredencialBeneficiarioVm(string Cpf, string CredencialTemporaria, string NovaSenha);
+
 public record AcessoBeneficiarioPendenteVm(Guid UsuarioId, string Nome, string Email, string CpfSolicitado);
 public record AcessoBeneficiarioEmitidoVm(string Nome, string Cpf, string SenhaTemporaria);
 public record ContaAcessoBeneficiarioVm(Guid UsuarioId, string Nome, string Cpf, bool Ativo);

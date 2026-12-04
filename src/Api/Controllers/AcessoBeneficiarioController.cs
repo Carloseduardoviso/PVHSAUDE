@@ -19,6 +19,13 @@ public class AcessoBeneficiarioController(IPortalAcessoService service, IConfirm
             return Accepted();
         });
 
+    [HttpPost("ativar"), AllowAnonymous, EnableRateLimiting("login")]
+    public Task<IActionResult> Ativar(AtivacaoCredencialBeneficiarioVm model, CancellationToken ct) =>
+        Executar(async () =>
+        {
+            await service.AtivarCredencialAsync(model, ct);
+            return NoContent();
+        });
     [HttpPost("confirmacao/solicitar"), AllowAnonymous, EnableRateLimiting("login")]
     public Task<IActionResult> SolicitarConfirmacao(SolicitarConfirmacaoAcessoVm model, CancellationToken ct) =>
         Executar(async () => { await (confirmacao ?? throw new InvalidOperationException("Serviço de confirmação indisponível.")).SolicitarAsync(model.Cpf, ct); return Accepted(); });

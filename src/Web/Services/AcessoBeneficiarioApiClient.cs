@@ -15,6 +15,13 @@ public class AcessoBeneficiarioApiClient(HttpClient client)
         return response.StatusCode;
     }
 
+    public async Task<bool> AtivarCredencialAsync(AtivacaoCredencialBeneficiarioVm model, CancellationToken ct)
+    {
+        using var response = await client.PostAsJsonAsync("api/acesso-beneficiario/ativar", model, ct);
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict) return false;
+        response.EnsureSuccessStatusCode();
+        return true;
+    }
     public async Task SolicitarConfirmacaoAsync(string cpf, CancellationToken ct)
     {
         using var response = await client.PostAsJsonAsync("api/acesso-beneficiario/confirmacao/solicitar", new { cpf }, ct);
