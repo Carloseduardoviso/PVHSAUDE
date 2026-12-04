@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Api.Controllers
 {
     [ApiController]
+    [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Administrador")]
     [Route("[controller]")]
     public class WeatherForecastController : ControllerBase
     {

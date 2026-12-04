@@ -34,7 +34,7 @@ public class CredenciadosController(ICredenciadoService service) : ServiceContro
     { await service.AtualizarAsync(id, vm, ct); return NoContent(); });
     [Authorize(Roles = "Administrador"), HttpDelete("{id:guid}")] public Task<IActionResult> Excluir(Guid id, CancellationToken ct) => Executar(async () =>
     { await service.ExcluirAsync(id, ct); return NoContent(); });
-    [Authorize(Roles = "Administrador,Gestor"), HttpPost("{id:guid}/imagem"), RequestSizeLimit(5_242_880)]
+    [Authorize(Roles = "Administrador,Gestor"), HttpPost("{id:guid}/imagem"), RequestSizeLimit(6_291_456)]
     public Task<IActionResult> UploadImagem(Guid id, IFormFile imagem, CancellationToken ct) => Executar(async () =>
     {
         await using var stream = imagem.OpenReadStream();

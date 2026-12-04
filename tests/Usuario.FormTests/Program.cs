@@ -43,6 +43,7 @@ if (args.Contains("--banner")) return;
 AutoMapperTests.Run();
 await CatalogoTests.Run();
 await CredenciadoPrivacidadeTests.Run();
+EndpointSegurancaTests.Run();
 await ContatoAvisosTests.Run();
 await IntencaoAvisosTests.Run();
 
