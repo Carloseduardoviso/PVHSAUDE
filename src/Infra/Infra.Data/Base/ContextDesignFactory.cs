@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.Extensions.Configuration;
 using PVHSAUDE.Infra.Auth.Interface;
@@ -17,10 +17,13 @@ public sealed class ContextDesignFactory : IDesignTimeDbContextFactory<Context>
             ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
             ?? "Development";
         var apiDirectory = FindApiDirectory();
-        var configuration = new ConfigurationBuilder()
+        var builder = new ConfigurationBuilder()
             .SetBasePath(apiDirectory)
             .AddJsonFile("appsettings.json", optional: false)
-            .AddJsonFile($"appsettings.{environment}.json", optional: true)
+            .AddJsonFile($"appsettings.{environment}.json", optional: true);
+        if (environment.Equals("Development", StringComparison.OrdinalIgnoreCase))
+            builder.AddUserSecrets("PVHSAUDE.Api-8f425b31-2df4-4cc9-b41e-94a90b95f418");
+        var configuration = builder
             .AddEnvironmentVariables()
             .Build();
 
