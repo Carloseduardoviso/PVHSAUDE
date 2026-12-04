@@ -1,6 +1,6 @@
 @model PVHSAUDE.Web.Areas.Beneficiario.Models.ConfirmacaoBeneficiarioContaVm
 @{ ViewData["Title"] = "Confirmar acesso"; }
-<section class="login-page" aria-labelledby="beneficiario-confirmar-title">
+<section class="login-page beneficiario-acesso" aria-labelledby="beneficiario-confirmar-title">
     <div class="login-card">
         <div class="login-heading">
             <span class="login-eyebrow">ÁREA DO BENEFICIÁRIO</span>
@@ -21,7 +21,7 @@
             <button class="login-submit" type="submit">Enviar ou reenviar código</button>
         </form>
         <p class="login-footer-note">Não possui e-mail cadastrado ou precisa corrigir seus dados? Entre em contato com a equipe da PVH Saúde.</p>
-        <p class="login-footer-note"><a asp-action="Login">Voltar para o login</a></p>
+        <p class="login-footer-note"><a asp-action="Login">Voltar para entrar na minha conta</a></p>
     </div>
 </section>
 @section Scripts { <partial name="_ValidationScriptsPartial" /><script src="~/js/beneficiario-conta.js" asp-append-version="true"></script> }

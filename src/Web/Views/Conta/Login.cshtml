@@ -1,6 +1,6 @@
 @model PVHSAUDE.Application.ViewModels.LoginVm
 @{ ViewData["Title"] = "Entrar na administração"; }
-<section class="login-page" aria-labelledby="login-title">
+<section class="login-page beneficiario-acesso" aria-labelledby="login-title">
     <div class="login-card">
         <div class="login-brand">
             <img src="~/images/pvh-saude-horizontal.jpeg" asp-append-version="true" alt="PVH Saúde" />
@@ -16,7 +16,7 @@
             <div class="login-field"><label asp-for="Senha"></label><input asp-for="Senha" autocomplete="current-password" placeholder="Digite sua senha" /><span asp-validation-for="Senha"></span></div>
             <button class="login-submit" type="submit">Entrar <span aria-hidden="true">→</span></button>
         </form>
-        <p class="login-footer-note">Acesso restrito à equipe autorizada.</p>
+        <p class="login-footer-note">Acesso restrito à equipe autorizada.</p><div class="acesso-opcoes"><a class="acesso-link" asp-area="Beneficiario" asp-controller="BeneficiarioConta" asp-action="Login">Sou beneficiário: acessar minha conta</a><a class="acesso-link" asp-area="" asp-controller="Home" asp-action="Index">Voltar ao início</a></div>
     </div>
 </section>
 @section Scripts { <partial name="_ValidationScriptsPartial" /> }

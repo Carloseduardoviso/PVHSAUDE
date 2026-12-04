@@ -8,12 +8,17 @@
         <h1 id="carteirinha-title">Peça sua carteirinha</h1>
         <p>Seu próximo passo para cuidar de você e da sua família.</p>
     </div>
+        <div class="portal-orientacao">
+        <strong>Já possui carteirinha?</strong>
+        <a asp-area="Beneficiario" asp-controller="BeneficiarioConta" asp-action="Login">Acessar minha conta</a>
+        <a asp-area="Beneficiario" asp-controller="BeneficiarioConta" asp-action="Cadastro">Criar meu acesso</a>
+    </div>
     <div class="carteirinha-layout">
         <div class="carteirinha-panel">
             <ol class="carteirinha-steps" aria-label="Etapas da solicitação">
                 <li aria-current="step"><span>1</span>Cadastro</li>
                 <li><span>2</span>Endereço</li>
-                <li><span>3</span>Adicionais</li>
+                <li><span>3</span>Dependentes</li>
                 <li><span>4</span>Pagamento</li>
             </ol>
             <form id="carteirinha-form" data-valor-dependente="@PVHSAUDE.Domain.Entities.Dependente.Valor.ToString(System.Globalization.CultureInfo.InvariantCulture)">

@@ -421,3 +421,22 @@ body {
   .rede-lista .rede-acoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rede-lista .rede-acoes .btn { width: 100%; min-width: 0; }
 }
+/* Beneficiary account: readable, touch-friendly actions. */
+.beneficiario-acesso { min-height: auto; padding-block: 2rem 3rem; }
+.beneficiario-acesso .login-card { width: min(100%, 520px); padding: clamp(1.25rem, 4vw, 2rem); }
+.beneficiario-acesso .login-brand { margin-bottom: 1rem; }
+.beneficiario-acesso .login-heading { margin-bottom: 1.25rem; }
+.beneficiario-acesso .login-footer-note { font-size: .95rem; color: #43536e; }
+.beneficiario-acesso .login-field label { font-size: 1rem; }
+.beneficiario-acesso .login-field input { font-size: 1rem; }
+.acesso-opcoes { display: grid; gap: .6rem; border-top: 1px solid #d8e2f2; margin-top: 1.25rem; padding-top: 1rem; text-align: center; }
+.acesso-opcoes h2, .acesso-passo { font-size: 1.1rem; color: #15357a; font-weight: 700; }
+.acesso-opcoes p { margin: 0; color: #43536e; font-size: .95rem; }
+.acesso-link, .acesso-secundario { display: flex; align-items: center; justify-content: center; min-height: 44px; font-weight: 650; color: #15357a; }
+.acesso-recuperar { justify-content: flex-end; }
+.acesso-secundario { border: 2px solid #387c25; border-radius: .55rem; color: #2d6820; text-decoration: none; padding: .65rem; }
+.acesso-secundario:hover { background: #edf7e8; color: #24551a; }
+.acesso-passo { margin: 1.4rem 0 .8rem; }
+.acesso-link:focus-visible, .acesso-secundario:focus-visible { outline: 3px solid #15357a; outline-offset: 3px; }
+.portal-orientacao { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .8rem 1rem; margin-bottom: 1rem; border: 1px solid #d8e2f2; border-radius: .75rem; background: #f4f8ff; color: #15357a; }
+.portal-orientacao a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; color: #15357a; }
