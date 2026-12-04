@@ -12,3 +12,10 @@
 **/*.pfx
 **/*.key
 graphify-out/
+
+.worktrees/
+**/.git
+**/.vs/
+**/artifacts/
+**/TestResults/
+tests/
