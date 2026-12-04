@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PVHSAUDE.Api.Controllers;
@@ -18,7 +18,7 @@ internal static class EndpointSegurancaTests
             "endpoint de exemplo nao e publico");
 
         var upload = typeof(CredenciadosController).GetMethod(nameof(CredenciadosController.UploadImagem))!;
-        Check(upload.GetCustomAttribute<RequestSizeLimitAttribute>()?.Bytes >= 6_291_456,
+        Check((upload.GetCustomAttribute<RequestSizeLimitAttribute>() as Microsoft.AspNetCore.Http.Metadata.IRequestSizeLimitMetadata)?.MaxRequestBodySize >= 6_291_456,
             "upload permite margem multipart sem ampliar limite do arquivo");
         Check(upload.GetCustomAttribute<AuthorizeAttribute>()?.Roles == "Administrador,Gestor",
             "upload exige perfil administrativo");

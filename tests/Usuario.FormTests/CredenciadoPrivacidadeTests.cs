@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using PVHSAUDE.Api.Controllers;
 using PVHSAUDE.Application.Interface;
@@ -10,7 +10,7 @@ internal static class CredenciadoPrivacidadeTests
     public static async Task Run()
     {
         var ativo = new CredenciadoRespostaVm(Guid.NewGuid(), "Empresa", "Empresa", "12345678000190", null, null, null, null, null, null, null, "Interno", TipoCredenciado.EsteticaBeleza, StatusCredenciamento.Ativo, null, [], [], null, DateTime.UtcNow);
-        var inativo = ativo with { Id = Guid.NewGuid(), StatusCredenciamento = StatusCredenciamento.Inativo };
+        var inativo = ativo with { Id = Guid.NewGuid(), StatusCredenciamento = StatusCredenciamento.Suspenso };
         var controller = new CredenciadosController(new Fake([ativo, inativo])) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
         foreach (var claims in new Claim[][] { [], [new(ClaimTypes.Role, "Administrador")], [new(ClaimTypes.Role, "Beneficiario"), new(AcessoMenu.Claim, "Credenciado")], [new(ClaimTypes.Role, "Administrador"), new(AcessoMenu.Claim, "Credenciado")] })
         {
