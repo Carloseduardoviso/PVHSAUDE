@@ -3,3 +3,12 @@
 .git/
 .vs/
 .env
+
+**/.env
+**/.env.*
+!**/.env.example
+**/appsettings.Development.json
+**/appsettings.Local.json
+**/*.pfx
+**/*.key
+graphify-out/
