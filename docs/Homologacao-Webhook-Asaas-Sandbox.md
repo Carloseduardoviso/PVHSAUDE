@@ -1,0 +1,9 @@
+# Etapa 01.23 — Preparacao de receptor isolado do webhook Asaas Sandbox (05/12/2026)
+
+- Criado projeto independente `tests/AsaasWebhook.Homologacao`: nao inicializa a API principal; porta local fixa `http://127.0.0.1:5089`; rota HTTP `POST /api/integracoes/asaas/webhook` reutiliza o controller e `AsaasWebhookInbox` existentes, com limite de 32 KiB, token no header `asaas-access-token`, rate limiter e gravacao SQL idempotente.
+- Criado script `scripts/Configurar-Webhook-Asaas-Homologacao.ps1`. Gera token aleatorio separado da API Key no perfil local, com ACL restrita; nao imprime segredos. O arquivo do token nao e versionado.
+- Banco LocalDB independente `PVHSAUDE_AsaasWebhook_RecepcaoIsolada_Conta02` criado e migrado exclusivamente pelo comando `--prepare-db`. A API principal e o banco principal nao foram iniciados ou migrados.
+- O receptor nao inicia sem `--listen`; quando inicia, confere migrations e disponibilidade do banco sem as aplicar. Logs confirmaram que escutou apenas em 127.0.0.1:5089 e o GET /health respondeu HTTP 200 com status sandbox-only e financeiro disabled.
+- O processo foi encerrado apos o teste de saude. Build Release aprovado com zero erros e avisos. O teste HTTP automatizado de entrega/reentrega com token nao foi executado: chamada de terminal bloqueada pelo cliente e enviada para revisao do usuario; nao declarar esse teste como aprovado.
+- Nao foram configurados URL publica, tunnel, webhook no painel Asaas, nem token operacional na conta. Nenhuma entrega REAL do Asaas ocorreu. Sem liberacao de pagamentos, baixa financeira ou carteirinha na API principal.
+- Proxima acao: homologar entrega local autenticada/reentrega, depois disponibilizar URL HTTPS de teste de forma temporaria e controlada; configurar webhook na conta Sandbox com o token local e verificar logs. Consultar https://docs.asaas.com/docs/receba-eventos-do-asaas-no-seu-endpoint-de-webhook e https://docs.asaas.com/docs/criar-novo-webhook-pela-aplicacao-web.
