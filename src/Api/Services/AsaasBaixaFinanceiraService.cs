@@ -50,8 +50,21 @@ public sealed class AsaasBaixaFinanceiraService(
         if (permiteConfirmacao && !confirmado || permiteEstorno && !estornado)
             return false;
 
-        // Lock pelo ID externo, nao pelo evento: eventos distintos podem referir-se a mesma baixa.
+        // A mesma exclusao por contrato usada na inclusao e cancelamento manuais.
+        // Para adesoes sem contrato, manter bloqueio pela cobranca externa.
+        var contratoId = cobrancaPendente.MensalidadeId is Guid origemMensalidade
+            ? await db.Mensalidades.AsNoTracking().Where(x => x.Id == origemMensalidade)
+                .Select(x => (Guid?)x.ContratoId).SingleOrDefaultAsync(ct)
+            : null;
+        if (cobrancaPendente.MensalidadeId.HasValue && !contratoId.HasValue) return false;
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        if (contratoId.HasValue)
+        {
+            var recursoContrato = "Financeiro:Contrato:" + contratoId.Value.ToString("D");
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"DECLARE @resultado int; EXEC @resultado=sp_getapplock @Resource={recursoContrato}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @resultado < 0 THROW 50017, 'Bloqueio financeiro indisponivel.', 1;", ct);
+        }
+        // Lock pelo ID externo, nao pelo evento: eventos distintos podem referir-se a mesma baixa.
         var recurso = "Asaas:Baixa:" + eventoPendente.CobrancaAsaasId;
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"DECLARE @resultado int; EXEC @resultado=sp_getapplock @Resource={recurso}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @resultado < 0 THROW 50016, 'Bloqueio de baixa Asaas indisponivel.', 1;", ct);

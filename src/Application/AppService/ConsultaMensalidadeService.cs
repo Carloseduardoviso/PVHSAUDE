@@ -1,4 +1,4 @@
-﻿using PVHSAUDE.Domain.Entities;
+using PVHSAUDE.Domain.Entities;
 using PVHSAUDE.Domain.Enuns;
 using PVHSAUDE.Domain.Services;
 using PVHSAUDE.Domain.Interfaces.Repository;
@@ -12,7 +12,7 @@ public sealed record MensalidadeConsultaVm(Guid Id, Guid ContratoId, string Nume
 // Consulta interna; autorizacao e escopo do beneficiario devem ser impostos pelo endpoint.
 public sealed class ConsultaMensalidadeService(
     IEntityRepository<Mensalidade> mensalidades,
-    IEntityRepository<Pagamento> pagamentos)
+    IEntityRepository<Pagamento> pagamentos, IEntityRepository<AsaasBaixaFinanceira>? asaasBaixas = null)
 {
     public async Task<IReadOnlyList<MensalidadeConsultaVm>> ConsultarAsync(
         DateTime inicio, DateTime fim, DateTime hoje, Guid? beneficiarioId,
@@ -33,9 +33,12 @@ public sealed class ConsultaMensalidadeService(
             var ids = lote.Select(x => x.Id).ToArray();
             var baixas = (await pagamentos.ListarAsync(x => ids.Contains(x.MensalidadeId), ct))
                 .ToLookup(x => x.MensalidadeId);
+            var externas = (asaasBaixas is null ? new List<AsaasBaixaFinanceira>() :
+                await asaasBaixas.ListarAsync(x => x.MensalidadeId.HasValue && ids.Contains(x.MensalidadeId.Value), ct))
+                .ToLookup(x => x.MensalidadeId);
             foreach (var item in lote)
             {
-                var resumo = RegraFinanceira.Avaliar(item, baixas[item.Id], hoje);
+                var resumo = RegraFinanceira.Avaliar(item, baixas[item.Id], hoje, externas[item.Id]);
                 if (situacao.HasValue && resumo.Situacao != situacao.Value) continue;
                 resultado.Add(new(item.Id, item.ContratoId, item.Contrato.Numero,
                     item.Contrato.BeneficiarioId, item.Contrato.Beneficiario.Nome,

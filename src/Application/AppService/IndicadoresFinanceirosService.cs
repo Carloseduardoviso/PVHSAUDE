@@ -1,4 +1,4 @@
-﻿using PVHSAUDE.Domain.Entities;
+using PVHSAUDE.Domain.Entities;
 using PVHSAUDE.Domain.Enuns;
 using PVHSAUDE.Domain.Interfaces.Repository;
 using PVHSAUDE.Domain.Services;
@@ -10,7 +10,7 @@ public sealed record IndicadoresFinanceirosVm(decimal ValorCobrancas, decimal Re
     int BeneficiariosComCobrancas, int BeneficiariosInadimplentes, decimal TaxaInadimplencia);
 
 public sealed class IndicadoresFinanceirosService(IEntityRepository<Mensalidade> mensalidades,
-    IEntityRepository<Pagamento> pagamentos)
+    IEntityRepository<Pagamento> pagamentos, IEntityRepository<AsaasBaixaFinanceira>? asaasBaixas = null)
 {
     public async Task<IndicadoresFinanceirosVm> ConsultarAsync(DateTime inicio, DateTime fim,
         DateTime hoje, CancellationToken ct)
@@ -30,10 +30,13 @@ public sealed class IndicadoresFinanceirosService(IEntityRepository<Mensalidade>
             var ids = lote.Select(x => x.Id).ToArray();
             var baixas = (await pagamentos.ListarAsync(x => ids.Contains(x.MensalidadeId), ct))
                 .ToLookup(x => x.MensalidadeId);
+            var externas = (asaasBaixas is null ? new List<AsaasBaixaFinanceira>() :
+                await asaasBaixas.ListarAsync(x => x.MensalidadeId.HasValue && ids.Contains(x.MensalidadeId.Value), ct))
+                .ToLookup(x => x.MensalidadeId);
             foreach (var x in lote)
             {
-                var resumo = RegraFinanceira.Avaliar(x, baixas[x.Id], hoje);
-                estornos += baixas[x.Id].Count(p => p.EstornadoEmUtc != null);
+                var resumo = RegraFinanceira.Avaliar(x, baixas[x.Id], hoje, externas[x.Id]);
+                estornos += baixas[x.Id].Count(p => p.EstornadoEmUtc != null) + externas[x.Id].Count(p => p.EstornadoEmUtc != null);
                 if (resumo.Situacao == StatusPagamento.Cancelado) { canceladas++; continue; }
                 valor += resumo.Valor;
                 recebido += resumo.Recebido;

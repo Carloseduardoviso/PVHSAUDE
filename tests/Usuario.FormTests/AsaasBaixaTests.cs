@@ -94,6 +94,19 @@ internal static class AsaasBaixaTests
                 "Livro financeiro registra valor integral e referencia");
             Check(await db.Pagamentos.AsNoTracking().CountAsync() == 0,
                 "Historico manual nao recebe usuario ficticio");
+            var mens = await db.Mensalidades.AsNoTracking().SingleAsync();
+            var recebimentos = await db.AsaasBaixas.AsNoTracking().ToListAsync();
+            var total = PVHSAUDE.Domain.Services.RegraFinanceira.Avaliar(mens, [], hoje.AddMonths(2), recebimentos);
+            Check(total.Recebido == 69.90m && total.Saldo == 0 && total.Situacao == StatusPagamento.Pago,
+                "Financeiro oficial inclui baixa Asaas e quita mensalidade");
+            var operador = Guid.NewGuid();
+            var manualExcedente = new Pagamento(mens, 1m, hoje, "PIX", operador, new DateTimeOffset(hoje, TimeSpan.Zero));
+            try
+            {
+                PVHSAUDE.Domain.Services.RegraFinanceira.ValidarNovoPagamento(mens, [], manualExcedente.Valor, hoje, recebimentos);
+                throw new Exception("FAIL: Saldo ja quitado");
+            }
+            catch (InvalidOperationException) { Console.WriteLine("PASS: Pagamento manual excedente bloqueado pelo saldo Asaas"); }
 
             Responder("CONFIRMED");
             Check(!await servico.AplicarAsync(repetido.EventoId, default),
@@ -110,6 +123,11 @@ internal static class AsaasBaixaTests
                 "Reentrega de estorno nao altera historico");
             Check(await db.AsaasBaixas.AsNoTracking().CountAsync() == 1,
                 "Estorno nao cria lancamento duplicado");
+            var estornados = await db.AsaasBaixas.AsNoTracking().ToListAsync();
+            var reaberto = PVHSAUDE.Domain.Services.RegraFinanceira.Avaliar(mens, [], hoje.AddMonths(2), estornados);
+            Check(reaberto.Recebido == 0 && reaberto.Saldo == 69.90m &&
+                reaberto.Situacao == StatusPagamento.Vencido,
+                "Estorno Asaas reabre saldo e inadimplencia oficial");
         }
         finally { await db.Database.EnsureDeletedAsync(); }
     }

@@ -11,7 +11,7 @@ public sealed record BeneficiarioInadimplenciaVm(Guid BeneficiarioId, string Ben
 
 public sealed class ConsultaInadimplenciaService(
     IEntityRepository<Mensalidade> mensalidades,
-    IEntityRepository<Pagamento> pagamentos)
+    IEntityRepository<Pagamento> pagamentos, IEntityRepository<AsaasBaixaFinanceira>? asaasBaixas = null)
 {
     // Consulta um unico retrato financeiro; nao altera carteirinhas ou beneficiarios.
     public async Task<IReadOnlyList<BeneficiarioInadimplenciaVm>> ConsultarAsync(
@@ -34,9 +34,12 @@ public sealed class ConsultaInadimplenciaService(
             var ids = lote.Select(x => x.Id).ToArray();
             var baixas = (await pagamentos.ListarAsync(x => ids.Contains(x.MensalidadeId), ct))
                 .ToLookup(x => x.MensalidadeId);
+            var externas = (asaasBaixas is null ? new List<AsaasBaixaFinanceira>() :
+                await asaasBaixas.ListarAsync(x => x.MensalidadeId.HasValue && ids.Contains(x.MensalidadeId.Value), ct))
+                .ToLookup(x => x.MensalidadeId);
             foreach (var mensalidade in lote)
             {
-                var resumo = RegraFinanceira.Avaliar(mensalidade, baixas[mensalidade.Id], data);
+                var resumo = RegraFinanceira.Avaliar(mensalidade, baixas[mensalidade.Id], data, externas[mensalidade.Id]);
                 if (resumo.Situacao != StatusPagamento.Vencido || resumo.Saldo <= 0) continue;
                 pendencias.Add((mensalidade.Contrato.BeneficiarioId,
                     mensalidade.Contrato.Beneficiario.Nome, mensalidade.DataVencimento.Date, resumo.Saldo));
@@ -67,7 +70,10 @@ public sealed class ConsultaInadimplenciaService(
             var ids = lote.Select(x => x.Id).ToArray();
             var baixas = (await pagamentos.ListarAsync(x => ids.Contains(x.MensalidadeId), ct))
                 .ToLookup(x => x.MensalidadeId);
-            if (lote.Any(x => RegraFinanceira.Avaliar(x, baixas[x.Id], data).Saldo > 0))
+            var externas = (asaasBaixas is null ? new List<AsaasBaixaFinanceira>() :
+                await asaasBaixas.ListarAsync(x => x.MensalidadeId.HasValue && ids.Contains(x.MensalidadeId.Value), ct))
+                .ToLookup(x => x.MensalidadeId);
+            if (lote.Any(x => RegraFinanceira.Avaliar(x, baixas[x.Id], data, externas[x.Id]).Saldo > 0))
                 return true;
         }
         return false;

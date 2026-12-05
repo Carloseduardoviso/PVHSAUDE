@@ -42,7 +42,10 @@ public sealed class AsaasCobrancaReservaStore(Context db)
             var totalPago = await db.Pagamentos.AsNoTracking()
                 .Where(x => x.MensalidadeId == mensalidadeId.Value && x.EstornadoEmUtc == null)
                 .SumAsync(x => (decimal?)x.Valor, ct) ?? 0m;
-            if (parcela.Valor - totalPago != valor)
+            var totalAsaas = await db.AsaasBaixas.AsNoTracking()
+                .Where(x => x.MensalidadeId == mensalidadeId.Value && x.EstornadoEmUtc == null)
+                .SumAsync(x => (decimal?)x.Valor, ct) ?? 0m;
+            if (parcela.Valor - totalPago - totalAsaas != valor)
                 throw new InvalidOperationException("Cobranca Asaas deve corresponder ao saldo da mensalidade.");
         }
         else
