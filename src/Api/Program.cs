@@ -68,6 +68,10 @@ builder.Services.AddHostedService<EmailReminderWorker>();
 builder.Services.AddConfigRatesLimiter();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient();
+// Cliente de leitura Sandbox: sem chave/opt-in, nenhuma requisicao externa e permitida.
+// IProvedorCobrancaExterna continua desabilitado ate existir controle de duplicidade persistente.
+builder.Services.AddHttpClient<AsaasSandboxConsultaClient>(client => client.Timeout = TimeSpan.FromSeconds(20))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddMemoryCache();
 
 builder.Services.AddDataProtection();
