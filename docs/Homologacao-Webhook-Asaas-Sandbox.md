@@ -14,3 +14,12 @@
 - POST sem token retornou HTTP 401. JSON invalido e tipo nao suportado retornaram HTTP 400. Payload de mais de 32 KiB retornou HTTP 413.
 - Foram eventos **sinteticos locais**, nao entrega real do Asaas. Receptor encerrado apos os testes. Nenhuma baixa financeira, processamento de worker, ativacao de carteirinha ou chamada a API principal. Nenhuma migracao aplicada ao banco principal.
 - Proxima fase: URL HTTPS de homologacao segura, tunel temporario somente apos confirmar configuracao e autorizacao, cadastrar webhook no Asaas Sandbox e verificar entrega real com token distinto da chave API. Nao habilitar producao.
+## Etapa 01.25 — Túnel HTTPS temporário para webhook Sandbox (05/12/2026)
+
+- Instalado cloudflared 2026.12.0 via winget no DESKTOP-MI73RHO; nenhum serviço persistente configurado.
+- Inicializado apenas o receptor isolado em 127.0.0.1:5089 com a base LocalDB exclusiva de homologação e criado um Cloudflare Quick Tunnel temporário. URL de teste gerada: `https://airline-curriculum-inspired-nottingham.trycloudflare.com`, endpoint `/api/integracoes/asaas/webhook`.
+- Verificações pela URL pública HTTPS: GET `/health` HTTP 200 (sandbox-only e financeiro disabled); POST sem token HTTP 401; POST com token local e reentrega HTTP 200/200. Consulta SQL confirmou um único evento sintético não conciliado, sem baixa financeira.
+- O receptor e o túnel foram ENCERRADOS após os testes. O endereço HTTPS temporário pode não funcionar novamente e não deve ser usado como URL persistente no cadastro do Asaas.
+- Adicionado `scripts/Testar-Webhook-Asaas-Https.ps1` para revalidar HTTPS, token, duplicidade e inbox SQL quando um novo túnel estiver ativo, sem publicar credenciais.
+- Não foi criado webhook na conta Asaas, e não foi recebido webhook emitido pelo Asaas. Nenhuma API financeira, worker ou banco principal foi ativado. Próxima etapa: configurar novo túnel e autenticação no painel Sandbox, verificar entrega real.
+- Fontes: https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/ ; https://docs.asaas.com/docs/receba-eventos-do-asaas-no-seu-endpoint-de-webhook .
