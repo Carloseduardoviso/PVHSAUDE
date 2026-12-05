@@ -56,8 +56,15 @@ public sealed class AsaasSandboxConciliacaoWorker(
         // Duas fases: primeiro eventos ja conciliados, depois pendentes da inbox.
         // Confirmacoes e estornos sao aplicados conforme status remoto autenticado.
         var eventos = await db.AsaasEventos.AsNoTracking()
-            .Where(x => x.Tipo == "PAYMENT_RECEIVED" || x.Tipo == "PAYMENT_CONFIRMED" ||
-                x.Tipo == "PAYMENT_REFUNDED" || x.Tipo == "PAYMENT_REFUND_IN_PROGRESS")
+            .Where(x =>
+                (x.Tipo == "PAYMENT_RECEIVED" || x.Tipo == "PAYMENT_CONFIRMED" ||
+                 x.Tipo == "PAYMENT_REFUNDED" || x.Tipo == "PAYMENT_REFUND_IN_PROGRESS") &&
+                (x.ProcessadoEmUtc == null ||
+                 ((x.Tipo == "PAYMENT_RECEIVED" || x.Tipo == "PAYMENT_CONFIRMED") &&
+                   !db.AsaasBaixas.Any(b => b.CobrancaAsaasId == x.CobrancaAsaasId)) ||
+                 ((x.Tipo == "PAYMENT_REFUNDED" || x.Tipo == "PAYMENT_REFUND_IN_PROGRESS") &&
+                   db.AsaasBaixas.Any(b => b.CobrancaAsaasId == x.CobrancaAsaasId &&
+                       b.EstornadoEmUtc == null))))
             .OrderBy(x => x.RecebidoEmUtc)
             .ThenBy(x => x.EventoId)
             .Select(x => new { x.EventoId, x.ProcessadoEmUtc })

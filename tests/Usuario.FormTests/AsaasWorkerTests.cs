@@ -102,6 +102,14 @@ internal static class AsaasWorkerTests
                 await db.AsaasBaixas.CountAsync() == 1,
                 "Segundo evento de confirmacao nao gera outra baixa");
 
+            // Muitos eventos antigos ja conciliados nao podem bloquear o estorno novo.
+            for (var i = 0; i < 65; i++)
+            {
+                var antigo = new AsaasEventoWebhook($"evt_worker_antigo_{i:D3}",
+                    "PAYMENT_CONFIRMED", "pay_worker");
+                antigo.ConfirmarProcessamento();
+                db.AsaasEventos.Add(antigo);
+            }
             db.AsaasEventos.Add(estorno);
             await db.SaveChangesAsync();
             handler.Status = "REFUNDED";
