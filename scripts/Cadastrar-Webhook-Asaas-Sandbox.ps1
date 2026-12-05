@@ -55,6 +55,12 @@ $body = @{
 } | ConvertTo-Json -Depth 6 -Compress
 $headers['Content-Type'] = 'application/json'
 $created = Invoke-RestMethod -Uri 'https://api-sandbox.asaas.com/v3/webhooks' -Method Post -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 25
-if (!$created.id) { throw 'Asaas nao retornou identificador do webhook.' }
+if (!$created.id) { throw 'Asaas nao retornou identificador do webhook. Verificar cadastro remotamente antes de repetir o POST.' }
+# Nunca repetir POST automaticamente se resposta ou rede ficarem inconclusivas.
+$recordDir = Join-Path $env:LOCALAPPDATA 'PVHSAUDE\AsaasSandbox'
+$record = Join-Path $recordDir 'webhook-homologacao-id.txt'
+if (!(Test-Path $recordDir)) { New-Item -ItemType Directory -Force -Path $recordDir | Out-Null }
+[IO.File]::WriteAllText($record, [string]$created.id, [Text.UTF8Encoding]::new($false))
 Write-Host ('Webhook Sandbox criado em estado inativo: ' + $created.id)
-Write-Host 'IMPORTANTE: O webhook NAO foi ativado. Requer janela de testes com tunnel ativo e gerenciamento de fila.'
+Write-Host 'ID de homologacao salvo apenas no perfil local. Conferir antes de ativar ou excluir.'
+Write-Host 'IMPORTANTE: webhook DESATIVADO nao enfileira eventos. O recebimento real depende da ativacao controlada com tunel ativo.'

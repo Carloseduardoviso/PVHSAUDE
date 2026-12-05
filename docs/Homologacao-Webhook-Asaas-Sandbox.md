@@ -39,3 +39,11 @@
 - Receptor isolado e Quick Tunnel HTTPS iniciados temporariamente, com URL efemera para o preflight. Executado scripts/Cadastrar-Webhook-Asaas-Sandbox.ps1 em PREVIEW com email de exemplo somente para exercitar validacoes (nao autorizado como destinatario real). API Sandbox autenticada, GET /v3/webhooks consultado, endpoint HTTPS isolado e sem token rejeitado. Preflight aprovado; sem ConfirmarCadastro, nenhuma configuracao criada na conta.
 - Tunel e receptor encerrados apos teste. Nenhum webhook real configurado, nenhum evento originado no Asaas recebido e nenhuma alteracao no banco principal.
 - Para continuar a criacao real ainda falta um email de alertas informado ou aprovado pelo responsavel, alem de tunel HTTPS ativo no momento do registro. Nao usar email de exemplo em producao nem cadastro real.
+
+## Etapa 01.28 — Registro seguro e revisao de fila (05/12/2026)
+
+- Confirmado por GET autenticado na API Asaas Sandbox que a conta continua com **zero webhooks cadastrados**. Nenhum POST de cadastro foi executado por ausencia de e-mail de alerta escolhido pelo responsavel.
+- Script `scripts/Cadastrar-Webhook-Asaas-Sandbox.ps1` reforcado para persistir o ID retornado de eventual cadastro apenas em arquivo local no perfil do usuario, fora do Git. Caso a API nao retorne ID, exige verificacao remota antes de repetir qualquer POST; evita duplicacao apos falha de rede.
+- Corrigida a orientacao operacional: com `enabled=false`, o Asaas nao cria nem enfileira novos eventos; essa configuracao so reserva o cadastro inativo, nao homologa entrega. Recebimento real requer ativacao consciente durante janela de teste com endpoint HTTPS ativo. Nao habilitar worker, escrita, baixas financeiras nem banco de producao.
+- Teste de analise sintatica PowerShell e verificacao git diff --check aprovados. O e-mail de alertas real continua pendente; nao usar e-mail ficticio para cadastro.
+- Fonte: https://central.ajuda.asaas.com/hc/pt-br/articles/55669339031835-Quais-s%C3%A3o-as-op%C3%A7%C3%B5es-de-configura%C3%A7%C3%A3o-de-um-Webhook-no-Asaas .
