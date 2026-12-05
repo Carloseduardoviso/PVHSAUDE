@@ -72,3 +72,9 @@ A preparação do roteiro não equivale a aceite do cliente nem autorização de
 - HTTP real em Production simulado com LocalDB de homologacao: PID 22732, exit 0; POST /api/acesso-beneficiario/cadastro retornou 403 conforme esperado.
 - O bloqueio depende do ambiente ASPNETCORE_ENVIRONMENT/DOTNET_ENVIRONMENT. Desenvolvimento continua disponivel apenas para testes.
 - Cadastro autonomo seguro e recuperacao autonoma sem e-mail ainda nao concluidos. Nao liberar producao como fluxo de cadastro final.
+
+### Orientacao de credencial no portal — 05/12/2026
+- Cliente web trata HTTP 403 do cadastro e informa a exigencia de credencial individual emitida apos verificacao administrativa de identidade.
+- Tela de cadastro oferece link direto para definir senha pessoal com credencial temporaria, sem confirmacao de e-mail.
+- Testes da area do beneficiario + regressao geral em Release: PID 21980, exit 0, 29,21 segundos.
+- Recuperacao sem email continua assistida pela administracao; o autosservico independente de canal confiavel de identidade permanece pendente.

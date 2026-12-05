@@ -15,6 +15,14 @@
             <div class="login-field"><label asp-for="ConfirmarSenha"></label><div class="login-password-wrap"><input asp-for="ConfirmarSenha" autocomplete="new-password" /><button type="button" class="login-password-toggle" data-password-toggle aria-controls="ConfirmarSenha" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button></div><span asp-validation-for="ConfirmarSenha"></span></div>
             <button class="login-submit" type="submit">@(ViewData["Ativar"] is true ? "Definir nova senha" : "Criar conta")</button>
         </form>
+        @if (ViewData["Ativar"] is not true)
+        {
+            <div class="border rounded p-3 mt-3">
+                <h2 class="acesso-passo">Recebeu uma senha temporária?</h2>
+                <p>Se a administração já conferiu sua identidade e forneceu uma senha, defina sua senha pessoal sem precisar confirmar por e-mail.</p>
+                <a class="acesso-secundario" asp-action="Cadastro" asp-route-ativar="true">Recebi uma senha temporária — definir minha senha</a>
+            </div>
+        }
         <p class="login-footer-note">Ainda não possui carteirinha? <a asp-area="" asp-controller="Carteirinha" asp-action="Index">Peça sua carteirinha</a> antes de criar a conta.</p>
         <p class="login-footer-note">Já tem acesso? <a asp-action="Login">Entrar</a>.</p>
     </div>

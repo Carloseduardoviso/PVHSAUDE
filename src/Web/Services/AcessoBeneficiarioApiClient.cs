@@ -10,7 +10,7 @@ public class AcessoBeneficiarioApiClient(HttpClient client)
     public async Task<HttpStatusCode> RegistrarAsync(CadastroAcessoBeneficiarioVm model, CancellationToken ct)
     {
         using var response = await client.PostAsJsonAsync("api/acesso-beneficiario/cadastro", model, ct);
-        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict) return response.StatusCode;
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict or HttpStatusCode.Forbidden) return response.StatusCode;
         response.EnsureSuccessStatusCode();
         return response.StatusCode;
     }

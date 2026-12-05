@@ -173,6 +173,11 @@ public class BeneficiarioContaController(AcessoBeneficiarioApiClient acessos) : 
             }
             var resultadoCadastro = await acessos.RegistrarAsync(new CadastroAcessoBeneficiarioVm
                 { Cpf = model.Cpf, Senha = model.Senha }, ct);
+            if (resultadoCadastro == HttpStatusCode.Forbidden)
+            {
+                ModelState.AddModelError("", "Para proteger seus dados, o primeiro acesso exige uma senha temporária emitida pela administração após conferir sua identidade. Use 'Recebi uma senha temporária' abaixo.");
+                return View(model);
+            }
             if (resultadoCadastro != HttpStatusCode.Created)
             {
                 ModelState.AddModelError("", "Não foi possível criar a conta. Confira se o CPF possui carteirinha e ainda não possui acesso.");
