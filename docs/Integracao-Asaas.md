@@ -1,6 +1,6 @@
 ﻿# Integracao futura de pagamentos - Asaas
 
-Estado atual: desabilitada. Nenhum cliente HTTP, webhook publico ou credencial configurado.
+Estado atual: integração de pagamentos desabilitada. Existe cliente HTTP de consulta somente leitura em Sandbox, sem chave configurada, sem criacao de cobrancas, sem webhook publico e sem movimentacao real.
 O registro manual de pagamentos permanece independente.
 
 ## Requisitos antes de habilitar
@@ -33,3 +33,14 @@ A interface IProvedorCobrancaExterna e o adaptador desabilitado nao realizam cha
 3. Implementar webhook com segredo próprio (`asaas-access-token`, diferente da API key), tabela de eventos com `id` único, confirmação de estado no Asaas e processamento transacional/idempotente.
 4. Definir responsável financeiro por contrato e dependentes, regras de mensal/trimestral/anual e vínculo com mensalidade antes de ativar Pix/boleto/cartão.
 5. Homologar todo o fluxo no Sandbox; para produção é necessária liberação expressa, credencial separada, backup e aprovação.
+
+## Etapa 01.02 - Estrutura persistente para integracao (05/12/2026)
+
+- Criadas entidades `AsaasClienteVinculo` (responsavel financeiro), `AsaasCobrancaVinculo` (intencao persistente de cobranca) e `AsaasEventoWebhook` (deduplicacao futura de eventos).
+- Criados mapeamentos SQL Server com chaves estrangeiras RESTRICT, indices unicos por cliente, solicitacao, mensalidade, intencao e cobranca externa. Eventos usam `EventoId` como chave primaria.
+- `ReferenciaExterna` e deterministica por `SolicitacaoId` (`pvh-` + GUID sem separadores), permitindo buscar/reconciliar uma operacao antes de tentar repeti-la.
+- Estado `ReconciliacaoPendente` representa resultado incerto, como timeout apos possivel criacao no Asaas. Nenhuma chamada de criacao de cobrancas foi habilitada.
+- Migration criada: `20261205154924_IntegracaoAsaasEstrutura`, contendo somente as 3 novas tabelas e seus indices/constraints. **Migration NAO aplicada a nenhum banco**, especialmente nao aplicada em producao.
+- Validacoes locais: `dotnet run --project tests/Usuario.FormTests/Usuario.FormTests.csproj -c Release -- --asaas` aprovou 25 verificacoes; `dotnet build PVHSAUDE.slnx -c Release --no-restore -v quiet` concluiu sem erros e avisos. Testes de modelo EF nao conectam ao banco.
+- A conta Asaas apresentada pelo responsavel e de producao. A plataforma exige **conta e chave separadas no Sandbox** para teste (https://sandbox.asaas.com/). Nenhuma credencial foi coletada.
+- **Pendente antes de liberar cobrancas**: servico de criacao de clientes e cobrancas, outbox transacional, reconciliacao automatica, webhook autenticado com confirmacao de status e baixa financeira idempotente, testes SQL integrados com migrations em banco isolado, e aprovacao operacional.

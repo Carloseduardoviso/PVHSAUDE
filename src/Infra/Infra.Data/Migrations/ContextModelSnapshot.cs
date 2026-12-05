@@ -22,6 +22,158 @@ namespace PVHSAUDE.Infra.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasClienteVinculo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("BeneficiarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ClienteAsaasId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("IntencaoVendaId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("SincronizadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BeneficiarioId")
+                        .IsUnique()
+                        .HasFilter("[BeneficiarioId] IS NOT NULL");
+
+                    b.HasIndex("ClienteAsaasId")
+                        .IsUnique()
+                        .HasFilter("[ClienteAsaasId] IS NOT NULL");
+
+                    b.HasIndex("IntencaoVendaId")
+                        .IsUnique()
+                        .HasFilter("[IntencaoVendaId] IS NOT NULL");
+
+                    b.ToTable("AsaasClienteVinculo", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AsaasCliente_Responsavel", "([BeneficiarioId] IS NOT NULL AND [IntencaoVendaId] IS NULL) OR ([BeneficiarioId] IS NULL AND [IntencaoVendaId] IS NOT NULL)");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasCobrancaVinculo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("AtualizadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CobrancaAsaasId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid?>("IntencaoVendaId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Meio")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid?>("MensalidadeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReferenciaExterna")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("SolicitacaoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("Vencimento")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CobrancaAsaasId")
+                        .IsUnique()
+                        .HasFilter("[CobrancaAsaasId] IS NOT NULL");
+
+                    b.HasIndex("IntencaoVendaId")
+                        .IsUnique()
+                        .HasFilter("[IntencaoVendaId] IS NOT NULL");
+
+                    b.HasIndex("MensalidadeId")
+                        .IsUnique()
+                        .HasFilter("[MensalidadeId] IS NOT NULL");
+
+                    b.HasIndex("ReferenciaExterna")
+                        .IsUnique();
+
+                    b.HasIndex("SolicitacaoId")
+                        .IsUnique();
+
+                    b.ToTable("AsaasCobrancaVinculo", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AsaasCobranca_Origem", "([MensalidadeId] IS NOT NULL AND [IntencaoVendaId] IS NULL) OR ([MensalidadeId] IS NULL AND [IntencaoVendaId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_AsaasCobranca_Valor", "[Valor] > 0");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasEventoWebhook", b =>
+                {
+                    b.Property<string>("EventoId")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("CobrancaAsaasId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("ProcessadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("RecebidoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("EventoId");
+
+                    b.HasIndex("CobrancaAsaasId");
+
+                    b.HasIndex("ProcessadoEmUtc");
+
+                    b.ToTable("AsaasEventoWebhook", (string)null);
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.Banner", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1067,6 +1219,32 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.ToTable("VerificacaoAcessoBeneficiario", (string)null);
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasClienteVinculo", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.Beneficiario", null)
+                        .WithMany()
+                        .HasForeignKey("BeneficiarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PVHSAUDE.Domain.Entities.IntencaoVenda", null)
+                        .WithMany()
+                        .HasForeignKey("IntencaoVendaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasCobrancaVinculo", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.IntencaoVenda", null)
+                        .WithMany()
+                        .HasForeignKey("IntencaoVendaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PVHSAUDE.Domain.Entities.Mensalidade", null)
+                        .WithMany()
+                        .HasForeignKey("MensalidadeId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.Beneficiario", b =>
