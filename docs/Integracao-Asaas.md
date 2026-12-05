@@ -1,4 +1,4 @@
-﻿# Integracao futura de pagamentos - Asaas
+# Integracao futura de pagamentos - Asaas
 
 Estado atual: integração de pagamentos desabilitada. Existe cliente HTTP de consulta somente leitura em Sandbox, sem chave configurada, sem criacao de cobrancas, sem webhook publico e sem movimentacao real.
 O registro manual de pagamentos permanece independente.
@@ -182,3 +182,10 @@ A interface IProvedorCobrancaExterna e o adaptador desabilitado nao realizam cha
 - Adicionado teste real de concorrência no SQL Server LocalDB (`--asaas-checkout-sql`): a primeira chamada HTTP simulada fica pausada durante o `POST` e a segunda execução, usando outro `DbContext`, deve retornar sem criar outro cliente; o primeiro envio, ao concluir, vincula o cliente único. Também preservados testes de timeout, reconciliação e idempotência de cobrança.
 - Regressão aprovada: `--asaas-checkout-sql`, `--asaas-probe`, `--asaas-checkout-publico`, `--asaas-adesao` e `--asaas-baixa`; compilação Release da solução com zero avisos e erros. Nenhuma migration foi adicionada ou aplicada ao banco principal.
 - Para realizar a primeira homologação autenticada, é necessário criar/configurar uma chave da conta independente `https://sandbox.asaas.com/` no armazenamento seguro local e validar primeiro a conexão somente leitura. A chave nunca deve ser enviada por chat, registrada em logs ou incluída no Git.
+
+## Etapa 01.18 - Primeira autenticacao real aprovada no Asaas Sandbox (05/12/2026)
+
+- A chave de homologacao foi instalada localmente pelo usuario no User Secrets, sem envio da nova credencial ao chat nem adicao ao codigo ou Git.
+- O preflight remoto confirmou Asaas:Enabled habilitado e Environment=Sandbox; flags de escrita, checkout, baixas financeiras e worker permaneceram desabilitadas.
+- Executado scripts/Testar-Homologacao-Asaas.ps1 -TestarConexaoLeitura no DESKTOP-MI73RHO. Resultado: PASS: autenticacao Sandbox validada por consulta GET somente leitura, exit code 0.
+- Nenhuma cobranca, cliente ou alteracao no banco principal foi criada nesta validacao. As proximas fases sao homologacao controlada de escrita, webhook, baixa financeira e estorno em banco isolado.
