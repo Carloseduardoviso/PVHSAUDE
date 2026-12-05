@@ -47,3 +47,10 @@
 - Corrigida a orientacao operacional: com `enabled=false`, o Asaas nao cria nem enfileira novos eventos; essa configuracao so reserva o cadastro inativo, nao homologa entrega. Recebimento real requer ativacao consciente durante janela de teste com endpoint HTTPS ativo. Nao habilitar worker, escrita, baixas financeiras nem banco de producao.
 - Teste de analise sintatica PowerShell e verificacao git diff --check aprovados. O e-mail de alertas real continua pendente; nao usar e-mail ficticio para cadastro.
 - Fonte: https://central.ajuda.asaas.com/hc/pt-br/articles/55669339031835-Quais-s%C3%A3o-as-op%C3%A7%C3%B5es-de-configura%C3%A7%C3%A3o-de-um-Webhook-no-Asaas .
+
+## Etapa 01.29 — Diagnostico seguro dos webhooks na conta Sandbox (05/12/2026)
+
+- Criado `scripts/Diagnosticar-Webhooks-Asaas-Sandbox.ps1` em modo estritamente leitura, restrito a chave `$aact_hmlg_` do Asaas Sandbox em User Secrets. Consulta paginada `GET /v3/webhooks` e exibe somente ID, estado, host e alerta de uso de Quick Tunnel temporario; nunca imprime API Key, token de webhook, e-mail ou dados financeiros.
+- Havendo ID registrado localmente em `%LOCALAPPDATA%/PVHSAUDE/AsaasSandbox/webhook-homologacao-id.txt`, compara com cadastro remoto e alerta se nao encontrado; nao realiza POST, PUT ou DELETE.
+- Validacao: parser PowerShell aprovado; script executado com sucesso e confirmou **0 webhooks na conta Sandbox**. Receptor local inativo. Nenhum evento originado no Asaas recebido.
+- Cadastro real continua aguardando email autorizado de alertas e URL HTTPS ativa durante ensaio; nenhuma operacao financeira ou alteracao ao banco principal.
