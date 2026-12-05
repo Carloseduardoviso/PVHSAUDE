@@ -178,12 +178,19 @@ public class BeneficiarioContaController(AcessoBeneficiarioApiClient acessos) : 
                 ModelState.AddModelError("", "Para proteger seus dados, o primeiro acesso exige uma senha temporária emitida pela administração após conferir sua identidade. Use 'Recebi uma senha temporária' abaixo.");
                 return View(model);
             }
+            if (resultadoCadastro == HttpStatusCode.Conflict)
+            {
+                // Uma tentativa repetida pode ocorrer após o cadastro ter sido concluído.
+                // Não recriar a conta; orientar o titular ou dependente a entrar.
+                TempData["CadastroConcluido"] = "Este CPF já possui uma conta. Entre com seu CPF e a senha cadastrada.";
+                return RedirectToAction(nameof(Login));
+            }
             if (resultadoCadastro != HttpStatusCode.Created)
             {
                 ModelState.AddModelError("", "Não foi possível criar a conta. Confira se o CPF possui carteirinha e ainda não possui acesso.");
                 return View(model);
             }
-            TempData["CadastroConcluido"] = "Conta criada com sucesso. Entre com seu CPF e sua senha.";
+            TempData["CadastroConcluido"] = "Conta criada com sucesso! Entre com seu CPF e a senha cadastrada.";
             return RedirectToAction(nameof(Login));
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.TooManyRequests)
