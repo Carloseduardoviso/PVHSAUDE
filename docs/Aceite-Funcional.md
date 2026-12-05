@@ -66,3 +66,9 @@ A preparação do roteiro não equivale a aceite do cliente nem autorização de
 - Rotas administrativas sem login redirecionaram para /Conta/Login conforme esperado.
 - Nao equivale a verificacao visual das telas administrativas autenticadas.
 - Bloqueador de producao: cadastro publico por CPF+senha cria conta ativa sem prova de posse; pode expor dados de terceiros. Recuperacao autonoma sem e-mail permanece pendente.
+
+### Bloqueio de cadastro por CPF sem verificacao — 05/12/2026
+- Build Release: PID 15196, exit 0, 0 erros e 0 avisos.
+- HTTP real em Production simulado com LocalDB de homologacao: PID 22732, exit 0; POST /api/acesso-beneficiario/cadastro retornou 403 conforme esperado.
+- O bloqueio depende do ambiente ASPNETCORE_ENVIRONMENT/DOTNET_ENVIRONMENT. Desenvolvimento continua disponivel apenas para testes.
+- Cadastro autonomo seguro e recuperacao autonoma sem e-mail ainda nao concluidos. Nao liberar producao como fluxo de cadastro final.
