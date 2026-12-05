@@ -310,9 +310,28 @@ internal static class FinanceiroLoginHttpTests
    using var cw=new HttpClient(ch){BaseAddress=webClient.BaseAddress};
    // Preserve the production rate limit; wait for a new window before portal login.
    await Task.Delay(TimeSpan.FromSeconds(61));
+   var cadastro="Beneficiario/BeneficiarioConta/Cadastro";
+   var novaSenha=Guid.NewGuid().ToString("N");
+   async Task<HttpResponseMessage> Ativar(string credencial,string nova) =>
+    await bw.PostAsync(cadastro,new FormUrlEncodedContent(new Dictionary<string,string>{{"Cpf",cpf},{"CredencialTemporaria",credencial},{"Senha",nova},{"ConfirmarSenha",nova},{"__RequestVerificationToken",await FormToken(bw,cadastro)}}));
+   using(var paginaCadastro=await bw.GetAsync(cadastro))
+   {
+    var htmlCadastro=await paginaCadastro.Content.ReadAsStringAsync();
+    if(paginaCadastro.StatusCode!=HttpStatusCode.OK || !htmlCadastro.Contains("CredencialTemporaria") || !htmlCadastro.Contains("ConfirmarSenha"))
+     throw new Exception("Formulario de primeiro acesso invalido");
+   }
+   using(var invalida=await Ativar(Guid.NewGuid().ToString("N"),novaSenha))
+    if(invalida.StatusCode!=HttpStatusCode.OK)throw new Exception("Credencial invalida nao rejeitada");
+   using(var ativada=await Ativar(senha,novaSenha))
+    if(ativada.StatusCode!=HttpStatusCode.Redirect || !(ativada.Headers.Location?.ToString().Contains("Login")==true))
+     throw new Exception("Ativacao nao redirecionou ao login");
+   using(var credencialReutilizada=await Ativar(senha,Guid.NewGuid().ToString("N")))
+    if(credencialReutilizada.StatusCode!=HttpStatusCode.OK)throw new Exception("Credencial anterior reutilizada");
+   Console.WriteLine("PASS cadastro web com credencial invalida, ativacao sem email e bloqueio de reutilizacao");
+   await Task.Delay(TimeSpan.FromSeconds(61));
    var bl="Beneficiario/BeneficiarioConta/Login";
    var cl="Credenciado/Portal/Login";
-   using var br=await bw.PostAsync(bl,new FormUrlEncodedContent(new Dictionary<string,string>{{"Cpf",cpf},{"Senha",senha},{"__RequestVerificationToken",await FormToken(bw,bl)}}));
+   using var br=await bw.PostAsync(bl,new FormUrlEncodedContent(new Dictionary<string,string>{{"Cpf",cpf},{"Senha",novaSenha},{"__RequestVerificationToken",await FormToken(bw,bl)}}));
    if(br.StatusCode!=HttpStatusCode.Redirect)throw new Exception("Login beneficiario web "+br.StatusCode);
    using var area=await bw.GetAsync("Beneficiario/MinhaArea");
    if(area.StatusCode!=HttpStatusCode.OK || !(await area.Content.ReadAsStringAsync()).Contains(numero))throw new Exception("Area beneficiario web invalida");
@@ -378,14 +397,14 @@ internal static class FinanceiroLoginHttpTests
    using var webRevogado=await bw.GetAsync("Beneficiario/MinhaArea");
    if(webRevogado.StatusCode!=HttpStatusCode.Redirect)throw new Exception("Cookie nao revogado");
    Console.WriteLine("PASS bloqueio revoga JWT e cookie");
-   using var loginBloqueado=await hb.PostAsJsonAsync("Auth/beneficiario",new{Cpf=cpf,Senha=senha});
+   using var loginBloqueado=await hb.PostAsJsonAsync("Auth/beneficiario",new{Cpf=cpf,Senha=novaSenha});
    if(loginBloqueado.StatusCode!=HttpStatusCode.Unauthorized)throw new Exception("Login bloqueado aceito");
    Console.WriteLine("PASS login bloqueado rejeitado");
    using var reativado=await h.PostAsync(contaRota+"/reativar",null);
    if(reativado.StatusCode!=HttpStatusCode.NoContent)throw new Exception("Reativacao "+reativado.StatusCode);
    using var antigo=await hb.GetAsync("api/acesso-beneficiario/sessao");
    if(antigo.StatusCode!=HttpStatusCode.Unauthorized)throw new Exception("JWT antigo aceito");
-   await Autenticar(hb,"Auth/beneficiario",new{Cpf=cpf,Senha=senha});
+   await Autenticar(hb,"Auth/beneficiario",new{Cpf=cpf,Senha=novaSenha});
    using var novo=await hb.GetAsync("api/acesso-beneficiario/sessao");
    if(novo.StatusCode!=HttpStatusCode.OK)throw new Exception("Nova sessao rejeitada");
    Console.WriteLine("PASS reativacao exige novo JWT");
