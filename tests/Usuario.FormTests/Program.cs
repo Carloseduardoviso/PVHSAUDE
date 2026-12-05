@@ -10,6 +10,7 @@ using PVHSAUDE.Domain.Enuns;
 using PVHSAUDE.Web.Controllers;
 using Web.Services;
 
+if (args.Contains("--asaas-confirmacao-live")) { await AsaasSandboxConfirmacaoLiveTests.Run(); return; }
 if (args.Contains("--asaas-pix-live")) { await AsaasSandboxPixLiveTests.Run(); return; }
 if (args.Contains("--asaas-probe-live")) { await AsaasReadProbeTests.RunLive(); return; }
 if (args.Contains("--asaas-probe")) { await AsaasReadProbeTests.Run(); return; }

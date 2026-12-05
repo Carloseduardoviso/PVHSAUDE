@@ -207,3 +207,12 @@ A interface IProvedorCobrancaExterna e o adaptador desabilitado nao realizam cha
 - O executor --asaas-pix-live foi direcionado exclusivamente ao banco de homologacao independente (localdb)\\MSSQLLocalDB, base PVHSAUDE_AsaasSandbox_PixHomologacao_Conta02, com referencia externa nova e reserva persistida antes do envio.
 - Resultado real: cobranca PIX Sandbox de R$ 5,00 criada, vinculada ao pedido e confirmada por consulta GET; ID pay_0_6i83fq14h3fg6i, status PENDING, fatura https://sandbox.asaas.com/i/0_6i83fq14h3fg6i.
 - Nao houve pagamento efetivo, baixa financeira, ativacao de carteirinha, webhook ou operacao no banco principal. Flags de escrita, baixa e worker da API/Web continuam desabilitadas. Proximo passo: homologar confirmacao simulada e processamento seguro do webhook somente em ambiente isolado.
+
+## Etapa 01.21 — Confirmacao de pagamento Sandbox e baixa isolada (05/12/2026)
+
+- Introduzido teste explicito --asaas-confirmacao-live, com banco persistente LocalDB exclusivo da segunda conta Sandbox. Antes do POST, valida identificador, valor de R$ 5,00, referencia externa, cliente e status remoto.
+- Executado o endpoint exclusivo de homologacao POST /v3/sandbox/payment/pay_0_6i83fq14h3fg6i/confirm. Resultado 200: simulacao confirmada; GET autenticado retornou RECEIVED.
+- Sem expor a API principal, foi inserido um EVENTO SINTETICO local de confirmacao na inbox para exercitar AsaasWebhookConciliador e AsaasBaixaFinanceiraService contra o status real RECEIVED. Resultado: uma baixa unica de R$ 5,00 no LocalDB, adesao ficticia com status de pagamento efetuado apenas no banco de teste e reprocessamento idempotente.
+- Webhook REAL entregue pelo Asaas NAO foi testado; seu token e sua URL publica nao estao configurados. O worker da API, a baixa financeira da API principal e a emissao de carteirinha permanecem desativados. Nao houve movimentacao de recursos reais.
+- Regressao: testes --asaas-webhook, --asaas-baixa e --asaas-worker aprovados; build Release sem erros nem avisos.
+- Referencia oficial: https://docs.asaas.com/reference/confirmar-pagamento
