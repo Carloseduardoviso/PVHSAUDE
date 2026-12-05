@@ -72,6 +72,10 @@ builder.Services.AddHttpClient();
 // IProvedorCobrancaExterna continua desabilitado ate existir controle de duplicidade persistente.
 builder.Services.AddHttpClient<AsaasSandboxConsultaClient>(client => client.Timeout = TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+// Escritas permanecem desativadas por padrao e nao possuem rotas publicas.
+// O dispatcher transacional sera a unica via para uso deste cliente futuramente.
+builder.Services.AddHttpClient<AsaasSandboxOperacoesClient>(client => client.Timeout = TimeSpan.FromSeconds(20))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddMemoryCache();
 
 builder.Services.AddDataProtection();
