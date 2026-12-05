@@ -147,5 +147,5 @@
   .beneficiario-menu-links.show { display: flex; margin-top: .5rem; }
   .carteirinha-print-actions { flex-direction: column; align-items: stretch; }
   .carteirinha-print-actions button { width: 100%; }
-  body:has(.beneficiario-area) .whatsapp-float { position: static; display: flex; margin: 1rem 1rem 1rem auto; }
+  body:has(.beneficiario-area) .whatsapp-float { position: fixed; display: grid; place-items: center; margin: 0; }
 }

@@ -113,3 +113,10 @@
 .catalogo-opcao input { width: 1.1rem; height: 1.1rem; flex-shrink: 0; accent-color: #198754; }
 .catalogo-opcao, .catalogo-opcao span { min-width: 0; }
 .catalogo-opcao:has(input:checked) { background: #dff3e7; color: #146c43; font-weight: 600; }
+
+@media screen and (max-width:575.98px) {
+ .admin-content .catalogo-item, .admin-content .catalogo-editar { flex-wrap: wrap; }
+ .admin-content .catalogo-editar input { flex-basis: 100%; }
+ .admin-content .input-group > .form-select { width: 100%; min-width: 0; }
+ .admin-header > * { min-width: 0; max-width: 100%; }
+}
