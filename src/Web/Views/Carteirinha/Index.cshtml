@@ -81,23 +81,38 @@
             <noscript><p class="carteirinha-notice">Ative o JavaScript do navegador para preencher as etapas.</p></noscript>
         </div>
         <aside class="carteirinha-summary" aria-labelledby="summary-title">
-            <div class="carteirinha-card-preview" aria-label="Prévia da carteirinha PVH Saúde">
-                <img class="carteirinha-card-logo" src="~/images/pvh-saude-horizontal.jpeg" alt="PVH Saúde+ — Descontos e benefícios. Saúde e economia para sua família." />
-                <svg class="carteirinha-card-waves" viewBox="0 0 820 600" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                    <path fill="#0063a9" d="M0 345 C190 325 325 440 560 320 C660 268 745 248 820 237 V600 H0Z" />
-                    <path fill="#05285f" d="M0 359 C205 340 338 455 565 338 C680 285 753 270 820 260 V600 H0Z" />
-                    <path fill="#438a36" d="M340 600 C510 548 520 288 820 237 V600Z" />
-                    <path fill="#005c3e" d="M366 600 C532 532 546 306 820 265 V600Z" />
-                </svg>
-                <div class="carteirinha-card-holder">
-                    <span>Titular:</span><strong id="preview-name">Seu nome completo</strong>
-                    <span>Data de nascimento:</span><strong id="preview-birthdate" class="carteirinha-card-date">— / — / —</strong>
-                    <span>Validade:</span><strong class="carteirinha-card-date">A definir</strong>
-                </div>
-                <div class="carteirinha-card-benefits"><span>+ Saúde</span><span>+ Economia</span><span>+ Qualidade de vida</span></div>
-                <span class="carteirinha-card-footer">Consulta, exames e terapia</span>
+            <div class="beneficiario-digital-card carteirinha-fisica" aria-label="Prévia ilustrativa da carteirinha"><svg class="carteirinha-ondas" viewBox="0 0 660 480" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path d="M0 280 C135 265 248 332 382 290 C485 258 562 216 660 190 L660 480 H0 Z" fill="#0d67a7" />
+            <path d="M0 291 C136 280 252 345 389 304 C495 271 565 232 660 211 L660 480 H0 Z" fill="#0c2c60" />
+            <path d="M275 480 C383 443 424 350 492 290 C553 238 601 219 660 211 L660 480 Z" fill="#4c8f30" />
+            <path d="M303 480 C400 452 447 365 511 307 C568 258 607 242 660 234 L660 480 Z" fill="#07573e" />
+        </svg>
+        <img class="carteirinha-logo" src="~/images/pvh-saude-horizontal.jpeg" asp-append-version="true" alt="PVH Saúde" /><div class="carteirinha-identificacao"><div class="carteirinha-pessoa"><span class="carteirinha-rotulo">TITULAR:</span><strong class="carteirinha-nome" id="preview-name">Seu nome completo</strong></div><div class="carteirinha-dado"><span>DATA DE NASCIMENTO:</span><strong id="preview-birthdate">— / — / —</strong></div><div class="carteirinha-dado"><span>VALIDADE:</span><strong>A definir</strong></div></div><div class="carteirinha-beneficios"><strong>+ SAÚDE<br />+ ECONOMIA<br />+ QUALIDADE DE VIDA</strong><span>CONSULTAS, EXAMES E TERAPIAS</span></div></div><article class="carteirinha-verso" aria-label="Verso da carteirinha PVH Saúde">
+        <svg class="carteirinha-ondas" viewBox="0 0 660 440" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path d="M0 310 C150 290 250 370 395 322 C525 284 580 230 660 192 L660 440 H0 Z" fill="#0d67a7" />
+            <path d="M0 324 C150 305 265 383 405 338 C525 300 594 248 660 215 L660 440 H0 Z" fill="#0c2c60" />
+            <path d="M365 440 C475 392 525 298 660 192 L660 440 Z" fill="#4c8f30" />
+            <path d="M390 440 C500 397 557 300 660 219 L660 440 Z" fill="#07573e" />
+        </svg>
+        <div class="carteirinha-verso-conteudo">
+            <img class="carteirinha-verso-logo" src="~/images/pvh-saude-horizontal.jpeg" asp-append-version="true" alt="PVH Saúde" />
+            <div class="carteirinha-verso-coluna">
+                <strong>ATENDIMENTO</strong>
+                <span>Telefone / WhatsApp:<br /><a href="https://wa.me/5569981071446">(69) 98107-1446</a></span>
+                <span>Site:<br /><a href="https://pvhsaude.com.br">pvhsaude.com.br</a></span>
+                <span>Instagram:<br />@@pvhsaudemais</span>
             </div>
-            <h2 id="summary-title">Sua solicitação</h2>
+            <div class="carteirinha-verso-coluna">
+                <strong>Nº DO CARTÃO / INSCRIÇÃO</strong>
+                <span class="carteirinha-inscricao">A definir</span>
+                <strong>VALIDAÇÃO DIGITAL</strong>
+                <p>A situação APTO/INAPTO é confirmada no sistema pelo estabelecimento credenciado.</p>
+                <p>QR Code temporário disponível na área autenticada quando a carteirinha estiver apta.</p>
+            </div>
+        </div>
+        <div class="carteirinha-verso-rodape">Este cartão é pessoal e intransferível. Consulte a rede credenciada para verificar os descontos.</div>
+    </article>
+    <p class="carteirinha-summary-note">Modelo ilustrativo. Não comprova inscrição nem elegibilidade para atendimento. Para adesão empresarial, entre em contato com a PVH Saúde.</p><h2 id="summary-title">Sua solicitação</h2>
             <dl><div><dt>Carteirinha</dt><dd>PVH Saúde</dd></div><div><dt>Plano</dt><dd id="summary-plano">A escolher</dd></div><div><dt>Valor do plano</dt><dd id="summary-plano-valor">R$ 0,00</dd></div><div><dt>Dependentes</dt><dd id="summary-dependentes">Nenhum</dd></div><div><dt>Valor por dependente</dt><dd>@PVHSAUDE.Domain.Entities.Dependente.Valor.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</dd></div><div><dt>Total dos dependentes</dt><dd id="summary-dependentes-total">R$ 0,00</dd></div><div><dt>Total da carteirinha</dt><dd id="summary-total-carteirinha">R$ 0,00</dd></div><div><dt>Pagamento</dt><dd id="summary-payment">A escolher</dd></div></dl>
             <p class="carteirinha-summary-note">Os valores do plano e dos adicionais serão informados antes da contratação.</p>
             <div class="carteirinha-help"><strong>Precisa de ajuda?</strong><p>Nossa equipe pode orientar você.</p><a asp-area="" asp-controller="WhatsApp" asp-action="Index" target="_blank" rel="noopener noreferrer">Fale com a PVH Saúde ↗</a></div>
