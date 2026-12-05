@@ -119,3 +119,17 @@ Nao efetuar deploy, alterar a conexao de producao ou ativar cobrancas reais nest
 - Aviso IOException da auditoria observado durante testes de falha de armazenamento e protecao de links; suite aprovada.
 - Contagem de linhas PASS nao comprova ausencia de testes opcionais ignorados.
 - Testes fisicos de camera, aceite operacional e configuracoes finais continuam pendentes. Producao preservada.
+
+### Etapa 11 - Homologacao visual e melhoria mobile (04/12/2026)
+
+- Ambiente: computador 080001325ADPLAN; SQL Server LocalDB isolado PVHSAUDE_Homologacao_0404_20261203; API 15041 e Web HTTPS 15042.
+- Portal publico: 15/15 verificacoes CDP aprovadas em 390x844, 768x1024 e 1366x768. Correcao da largura da pagina inicial registrada no commit d44bbc8.
+- Modulo financeiro administrativo: 9/9 verificacoes autenticadas aprovadas (Painel, Contratos e Mensalidades), nas mesmas resolucoes.
+- Area do beneficiario: 21/21 verificacoes autenticadas aprovadas, 7 paginas por 3 resolucoes; no reteste final (processo 11504, exit code 0, 166,11 s) foram verificadas abertura e fechamento do menu mobile, menu visivel em telas maiores, acoes da carteirinha sem sobreposicao e 21 imagens PNG nao vazias.
+- Portal do credenciado: 3/3 verificacoes autenticadas aprovadas nas mesmas resolucoes.
+- Total: 48/48 verificacoes visuais das paginas selecionadas. Estas verificacoes cobrem titulo, rota, largura da tela e ausencia de overflow horizontal; nao equivalem a uma inspecao manual integral de cada pixel.
+- Foram inspecionadas manualmente amostras de tela, inclusive Carteirinha do beneficiario em 390px: menu recolhido e botoes separados. Script e capturas mantidos temporariamente no computador da homologacao.
+- Teste HTTP integrado voltou a aprovar login, antiforgery, cobrancas, estornos, idempotencia, permissao financeira, elegibilidade e revogacao de sessao.
+- Limitacoes: areas administrativas alem do financeiro nao tiveram cobertura visual integral nesta rodada; camera fisica/QR Code, leitura em dispositivos reais, aceite formal e requisitos de infraestrutura permanecem pendentes.
+- O aviso generico de situacao cadastral indisponivel na carteirinha quando a elegibilidade nao e confirmada requer revisao de clareza; nao alterar regras de bloqueio financeiro sem testes especificos.
+- Nenhum deploy de producao, migration de producao ou cobranca real Asaas foi executado. Preservados os arquivos graphify-out gerados pelo projeto.

@@ -131,3 +131,21 @@
   .carteirinha-print-page .beneficiario-digital-card { width: 150mm !important; max-width: 100% !important; height: auto !important; aspect-ratio: 660 / 480; margin-inline: auto !important; }
   .carteirinha-print-page .carteirinha-print-note { page-break-inside: avoid; }
 }
+
+/* Compact mobile navigation; keep the desktop sidebar visible. */
+.beneficiario-menu-toggle { display: none; }
+.beneficiario-menu-links { display: flex; flex-direction: column; gap: .5rem; }
+@media screen and (min-width: 768px) {
+  .beneficiario-menu-links.collapse { display: flex !important; }
+}
+@media screen and (max-width: 767.98px) {
+  .beneficiario-tabs { display: block; }
+  .beneficiario-menu-title { display: none; }
+  .beneficiario-menu-toggle { display: block; width: 100%; min-height: 44px; text-align: left; padding: .65rem .8rem; border: 1px solid #80bc22; border-radius: .5rem; color: white; background: transparent; font-weight: 700; }
+  .beneficiario-menu-toggle:focus-visible { outline: 3px solid #80bc22; outline-offset: 2px; }
+  .beneficiario-menu-links.collapse:not(.show) { display: none; }
+  .beneficiario-menu-links.show { display: flex; margin-top: .5rem; }
+  .carteirinha-print-actions { flex-direction: column; align-items: stretch; }
+  .carteirinha-print-actions button { width: 100%; }
+  body:has(.beneficiario-area) .whatsapp-float { position: static; display: flex; margin: 1rem 1rem 1rem auto; }
+}

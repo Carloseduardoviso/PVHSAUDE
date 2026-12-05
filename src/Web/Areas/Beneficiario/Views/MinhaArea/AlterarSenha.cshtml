@@ -4,11 +4,14 @@
     <h1>Alterar minha senha</h1>
     <p>Para proteger sua conta, confirme a senha atual antes de definir uma nova.</p>
     <nav class="beneficiario-tabs" aria-label="Navegação da área do beneficiário">
+        <button type="button" class="beneficiario-menu-toggle" data-bs-toggle="collapse" data-bs-target="#beneficiario-menu-links" aria-expanded="false" aria-controls="beneficiario-menu-links">Menu da minha &aacute;rea</button>
         <strong class="beneficiario-menu-title">Minha área</strong>
+        <div id="beneficiario-menu-links" class="collapse beneficiario-menu-links">
         <a asp-action="Index">Visão geral</a>
         <a asp-action="Dados">Meus dados</a>
         <a asp-action="Carteirinha">Carteirinha digital</a>
         <a asp-action="AlterarSenha" class="is-active" aria-current="page">Alterar senha</a>
+        </div>
     </nav>
     <div class="beneficiario-card beneficiario-senha-card">
         <h2>Segurança da conta</h2>

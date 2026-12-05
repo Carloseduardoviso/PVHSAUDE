@@ -1,6 +1,6 @@
 @model PVHSAUDE.Web.Areas.Beneficiario.Models.RecuperacaoSenhaBeneficiarioContaVm
 @{ ViewData["Title"] = "Recuperar senha"; }
-<section class="login-page" aria-labelledby="recuperar-title">
+<section class="login-page beneficiario-acesso" aria-labelledby="recuperar-title">
     <div class="login-card">
         <div class="login-heading">
             <span class="login-eyebrow">ÁREA DO BENEFICIÁRIO</span>
@@ -8,11 +8,11 @@
             <p>Solicite um código para o e-mail já cadastrado no seu CPF. O código expira em 10 minutos e só pode ser utilizado uma vez.</p>
         </div>
         @if (TempData["RecuperacaoAviso"] is string aviso) { <div class="alert alert-info" role="status">@aviso</div> }
-        <form asp-action="SolicitarRecuperacao" method="post" class="login-form">
+        <h2 class="acesso-passo">1. Receber código por e-mail</h2><form asp-action="SolicitarRecuperacao" method="post" class="login-form">
             <div class="login-field"><label for="cpfSolicitacao">CPF para receber o código</label><input id="cpfSolicitacao" name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14" data-cpf-mask required /></div>
             <button class="login-submit" type="submit">Enviar código de recuperação</button>
         </form>
-        <form asp-action="RecuperarSenha" method="post" class="login-form">
+        <h2 class="acesso-passo">2. Informar código e nova senha</h2><form asp-action="RecuperarSenha" method="post" class="login-form">
             <div asp-validation-summary="ModelOnly" class="login-validation" role="alert"></div>
             <div class="login-field"><label asp-for="Cpf"></label><input asp-for="Cpf" inputmode="numeric" autocomplete="username" placeholder="000.000.000-00" maxlength="14" data-cpf-mask /><span asp-validation-for="Cpf"></span></div>
             <div class="login-field"><label asp-for="Codigo"></label><input asp-for="Codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" /><span asp-validation-for="Codigo"></span></div>
@@ -21,7 +21,7 @@
             <button class="login-submit" type="submit">Definir nova senha</button>
         </form>
         <p class="login-footer-note">Sem acesso ao e-mail cadastrado? Contate a equipe PVH Saúde para atualizar os dados mediante conferência de identidade.</p>
-        <p class="login-footer-note"><a asp-action="Login">Voltar para o login</a></p>
+        <p class="login-footer-note"><a asp-action="Login">Voltar para entrar na minha conta</a></p>
     </div>
 </section>
 @section Scripts { <partial name="_ValidationScriptsPartial" /><script src="~/js/beneficiario-conta.js" asp-append-version="true"></script> }

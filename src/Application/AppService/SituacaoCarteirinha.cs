@@ -12,11 +12,25 @@ public enum SituacaoCarteirinha
     EmRenovacao,
     Inativa,
     VigenciaFutura,
-    Vencida
+    Vencida,
+    AtendimentoBloqueado,
+    ElegibilidadeIndisponivel
 }
 
 public static class RegraSituacaoCarteirinha
 {
+    public static SituacaoCarteirinha AvaliarAtendimento(StatusBeneficiario status, DateTime inicio, DateTime validade, DateTime hoje, bool? apta)
+    {
+        var situacao = Avaliar(status, inicio, validade, hoje);
+        if (situacao != SituacaoCarteirinha.Ativa) return situacao;
+        return apta switch
+        {
+            true => SituacaoCarteirinha.Ativa,
+            false => SituacaoCarteirinha.AtendimentoBloqueado,
+            null => SituacaoCarteirinha.ElegibilidadeIndisponivel
+        };
+    }
+
     public static SituacaoCarteirinha Avaliar(StatusBeneficiario status, DateTime inicio, DateTime validade, DateTime hoje)
     {
         if (status != StatusBeneficiario.Ativo)

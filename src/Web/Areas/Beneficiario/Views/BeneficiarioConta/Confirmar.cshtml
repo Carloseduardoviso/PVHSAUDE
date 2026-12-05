@@ -1,6 +1,6 @@
 @model PVHSAUDE.Web.Areas.Beneficiario.Models.ConfirmacaoBeneficiarioContaVm
 @{ ViewData["Title"] = "Confirmar acesso"; }
-<section class="login-page" aria-labelledby="beneficiario-confirmar-title">
+<section class="login-page beneficiario-acesso" aria-labelledby="beneficiario-confirmar-title">
     <div class="login-card">
         <div class="login-heading">
             <span class="login-eyebrow">ÁREA DO BENEFICIÁRIO</span>
@@ -8,6 +8,12 @@
             <p>O código de seis dígitos é enviado somente ao e-mail previamente cadastrado para o seu CPF. O código expira em 10 minutos.</p>
         </div>
         @if (TempData["ConfirmacaoEnviada"] is string aviso) { <div class="alert alert-info" role="status">@aviso</div> }
+        <h2 class="acesso-passo">1. Receber código por e-mail</h2>
+    <form asp-action="SolicitarCodigo" method="post" class="login-form">
+            <div class="login-field"><label for="CpfReenvio">CPF para receber o código</label><input id="CpfReenvio" name="cpf" value="@Model.Cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14" data-cpf-mask required /></div>
+            <button class="login-submit" type="submit">Enviar ou reenviar código</button>
+        </form>
+        <h2 class="acesso-passo">2. Confirmar código e definir senha</h2>
         <form asp-action="Confirmar" method="post" class="login-form">
             <div asp-validation-summary="ModelOnly" class="login-validation" role="alert"></div>
             <div class="login-field"><label asp-for="Cpf"></label><input asp-for="Cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14" data-cpf-mask /><span asp-validation-for="Cpf"></span></div>
@@ -16,12 +22,9 @@
             <div class="login-field"><label asp-for="ConfirmarNovaSenha"></label><input asp-for="ConfirmarNovaSenha" autocomplete="new-password" /><span asp-validation-for="ConfirmarNovaSenha"></span></div>
             <button class="login-submit" type="submit">Confirmar acesso</button>
         </form>
-        <form asp-action="SolicitarCodigo" method="post" class="login-form">
-            <div class="login-field"><label for="CpfReenvio">CPF para receber o código</label><input id="CpfReenvio" name="cpf" value="@Model.Cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14" data-cpf-mask required /></div>
-            <button class="login-submit" type="submit">Enviar ou reenviar código</button>
-        </form>
+
         <p class="login-footer-note">Não possui e-mail cadastrado ou precisa corrigir seus dados? Entre em contato com a equipe da PVH Saúde.</p>
-        <p class="login-footer-note"><a asp-action="Login">Voltar para o login</a></p>
+        <p class="login-footer-note"><a asp-action="Login">Voltar para entrar na minha conta</a></p>
     </div>
 </section>
 @section Scripts { <partial name="_ValidationScriptsPartial" /><script src="~/js/beneficiario-conta.js" asp-append-version="true"></script> }

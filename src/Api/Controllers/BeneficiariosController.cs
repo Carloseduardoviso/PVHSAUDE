@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using PVHSAUDE.Application.Interface;
 using PVHSAUDE.Application.ViewModels;
@@ -6,7 +6,7 @@ using PVHSAUDE.Domain.Enuns;
 
 namespace PVHSAUDE.Api.Controllers;
 
-[ApiController, Route("api/beneficiarios"), Authorize]
+[ApiController, Route("api/beneficiarios"), Authorize, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class BeneficiariosController(IBeneficiarioService service) : ServiceController
 {
     private bool PodeConsultar() => User.Identity?.IsAuthenticated == true &&

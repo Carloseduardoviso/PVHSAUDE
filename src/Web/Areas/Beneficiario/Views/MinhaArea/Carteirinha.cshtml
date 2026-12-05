@@ -2,10 +2,11 @@
 @using PVHSAUDE.Application.AppService
 @{
     ViewData["Title"] = "Carteirinha";
-    var situacao = RegraSituacaoCarteirinha.Avaliar(Model.Status, Model.DataInicio, Model.DataValidade, DateTime.UtcNow.AddHours(-4).Date);
-    if (situacao == SituacaoCarteirinha.Ativa && Model.AptaAtendimento != true) situacao = (SituacaoCarteirinha)(-1);
+    var situacao = RegraSituacaoCarteirinha.AvaliarAtendimento(Model.Status, Model.DataInicio, Model.DataValidade, DateTime.UtcNow.AddHours(-4).Date, Model.AptaAtendimento);
     var (rotulo, cor, fundo, motivo) = situacao switch
     {
+        SituacaoCarteirinha.AtendimentoBloqueado => ("CARTEIRINHA BLOQUEADA", "#991b1b", "#fee2e2", "Atendimento bloqueado. Consulte a situacao cadastral e financeira."),
+        SituacaoCarteirinha.ElegibilidadeIndisponivel => ("CARTEIRINHA BLOQUEADA", "#991b1b", "#fee2e2", "Nao foi possivel confirmar a elegibilidade para atendimento."),
         SituacaoCarteirinha.Ativa => ("CARTEIRINHA ATIVA", "#166534", "#dcfce7", "Carteirinha regular e dentro do prazo de validade."),
         SituacaoCarteirinha.Inadimplente => ("CARTEIRINHA BLOQUEADA", "#991b1b", "#fee2e2", "Motivo: falta de pagamento. Regularize sua mensalidade."),
         SituacaoCarteirinha.Pendente => ("CARTEIRINHA BLOQUEADA", "#991b1b", "#fee2e2", "Motivo: cadastro pendente."),

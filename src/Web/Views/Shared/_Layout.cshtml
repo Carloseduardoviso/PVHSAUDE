@@ -76,7 +76,7 @@
                     <div class="portal-nav-actions d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2">
                         <a asp-area="" asp-controller="Carteirinha" asp-action="Index" class="btn portal-carteirinha-button">Peça sua carteirinha</a>
                         <a asp-area="Beneficiario" asp-controller="@(User.IsInRole("Beneficiario") ? "MinhaArea" : "BeneficiarioConta")" asp-action="@(User.IsInRole("Beneficiario") ? "Index" : "Login")" class="btn portal-beneficiario-button">@(User.IsInRole("Beneficiario") ? "Minha área" : "Área do Beneficiário")</a>
-                        @if (!isBeneficiarioArea && !User.IsInRole("Beneficiario")) { <a asp-area="Administracao" asp-controller="Dashboard" asp-action="Index" class="btn portal-admin-button">Área administrativa</a> }
+                        @if (!isBeneficiarioArea && !User.IsInRole("Beneficiario")) { <a asp-area="Administracao" asp-controller="Dashboard" asp-action="Index" class="btn portal-admin-button">Administração</a> }
                         @if (User.Identity?.IsAuthenticated == true && (!isBeneficiarioArea || User.IsInRole("Beneficiario")))
                         {
                             if (isBeneficiarioArea)

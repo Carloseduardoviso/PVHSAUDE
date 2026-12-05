@@ -49,10 +49,10 @@ services:
       dockerfile: src/Api/Dockerfile
     restart: unless-stopped
     environment:
-      ConnectionStrings__DefaultConnection: Server=sqlserver,1433;Database=PVHSAUDE;User Id=pvhsaude_app;Password=${PVHSAUDE_APP_PASSWORD};TrustServerCertificate=True;Encrypt=False
-      Jwt__SecretKey: ${Jwt__SecretKey}
-      Jwt__Issuer: ${Jwt__Issuer}
-      Jwt__Audience: ${Jwt__Audience}
+      ConnectionStrings__DefaultConnection: Server=sqlserver,1433;Database=PVHSAUDE;User Id=pvhsaude_app;Password=${PVHSAUDE_APP_PASSWORD:?Configure PVHSAUDE_APP_PASSWORD};TrustServerCertificate=True;Encrypt=False
+      Jwt__SecretKey: ${Jwt__SecretKey:?Configure Jwt__SecretKey}
+      Jwt__Issuer: ${Jwt__Issuer:?Configure Jwt__Issuer}
+      Jwt__Audience: ${Jwt__Audience:?Configure Jwt__Audience}
     volumes:
       - api_uploads:/app/wwwroot/uploads
     depends_on:
@@ -74,7 +74,7 @@ services:
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Express
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Configure MSSQL_SA_PASSWORD}
     volumes:
       - sqlserver_data:/var/opt/mssql
       - sqlserver_backups:/var/opt/mssql/backups
@@ -92,9 +92,9 @@ services:
     image: mcr.microsoft.com/mssql/server:2022-latest
     restart: "no"
     environment:
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
-      PVHSAUDE_APP_PASSWORD: ${PVHSAUDE_APP_PASSWORD}
-      PVHSAUDE_MIGRATOR_PASSWORD: ${PVHSAUDE_MIGRATOR_PASSWORD}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Configure MSSQL_SA_PASSWORD}
+      PVHSAUDE_APP_PASSWORD: ${PVHSAUDE_APP_PASSWORD:?Configure PVHSAUDE_APP_PASSWORD}
+      PVHSAUDE_MIGRATOR_PASSWORD: ${PVHSAUDE_MIGRATOR_PASSWORD:?Configure PVHSAUDE_MIGRATOR_PASSWORD}
     volumes:
       - ./scripts/bootstrap-db.sql:/scripts/bootstrap-db.sql:ro
     depends_on:
@@ -117,10 +117,10 @@ services:
       target: migrator
     restart: "no"
     environment:
-      ConnectionStrings__DefaultConnection: Server=sqlserver,1433;Database=PVHSAUDE;User Id=pvhsaude_migrator;Password=${PVHSAUDE_MIGRATOR_PASSWORD};TrustServerCertificate=True;Encrypt=False
-      Jwt__SecretKey: ${Jwt__SecretKey}
-      Jwt__Issuer: ${Jwt__Issuer}
-      Jwt__Audience: ${Jwt__Audience}
+      ConnectionStrings__DefaultConnection: Server=sqlserver,1433;Database=PVHSAUDE;User Id=pvhsaude_migrator;Password=${PVHSAUDE_MIGRATOR_PASSWORD:?Configure PVHSAUDE_MIGRATOR_PASSWORD};TrustServerCertificate=True;Encrypt=False
+      Jwt__SecretKey: ${Jwt__SecretKey:?Configure Jwt__SecretKey}
+      Jwt__Issuer: ${Jwt__Issuer:?Configure Jwt__Issuer}
+      Jwt__Audience: ${Jwt__Audience:?Configure Jwt__Audience}
     depends_on:
       db-bootstrap:
         condition: service_completed_successfully

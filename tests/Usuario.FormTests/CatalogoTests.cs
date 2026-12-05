@@ -25,6 +25,21 @@ internal static class CatalogoTests
         var work = new FakeUnitOfWork();
         var service = new CatalogoService(especialidades, procedimentos, work, mapper);
 
+        var desconto = new Desconto("Original");
+        var descontoService = new DescontoService(new FakeRepository<Desconto>(desconto), work, mapper);
+        var especialidadeApi = new PVHSAUDE.Api.Controllers.EspecialidadesController(service);
+        var procedimentoApi = new PVHSAUDE.Api.Controllers.ProcedimentosController(service);
+        var descontoApi = new PVHSAUDE.Api.Controllers.DescontosController(descontoService);
+        foreach (var controller in new Microsoft.AspNetCore.Mvc.ControllerBase[] { especialidadeApi, procedimentoApi, descontoApi })
+            controller.ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext { User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity([new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, "Gestor")], "Teste")) } };
+        var inativo = new CatalogoEntradaVm("Alterado", false);
+        Check(await especialidadeApi.Put(especialidade.Id, inativo, default) is Microsoft.AspNetCore.Mvc.ForbidResult && especialidade.Ativo, "gestor nao inativa especialidade por PUT");
+        Check(await procedimentoApi.Put(procedimento.Id, inativo, default) is Microsoft.AspNetCore.Mvc.ForbidResult && procedimento.Ativo, "gestor nao inativa procedimento por PUT");
+        Check(await descontoApi.Atualizar(desconto.Id, inativo, default) is Microsoft.AspNetCore.Mvc.ForbidResult && desconto.Ativo, "gestor nao inativa desconto por PUT");
+        Check(await descontoApi.Atualizar(desconto.Id, new CatalogoEntradaVm("Editado"), default) is Microsoft.AspNetCore.Mvc.OkObjectResult && desconto.Ativo, "gestor edita desconto ativo");
+        descontoApi.HttpContext.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity([new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, "Administrador")], "Teste"));
+        Check(await descontoApi.Atualizar(desconto.Id, inativo, default) is Microsoft.AspNetCore.Mvc.OkObjectResult && !desconto.Ativo, "administrador pode inativar desconto");
+
         await service.AtualizarEspecialidadeAsync(especialidade.Id, new CatalogoEntradaVm(" Editada "), default);
         Check(especialidade.Nome == "Editada" && especialidade.Ativo, "edição de especialidade atualiza o nome");
         await service.ExcluirEspecialidadeAsync(especialidade.Id, default);

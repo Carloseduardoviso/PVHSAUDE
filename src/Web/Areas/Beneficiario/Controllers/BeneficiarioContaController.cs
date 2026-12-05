@@ -158,18 +158,30 @@ public class BeneficiarioContaController(AcessoBeneficiarioApiClient acessos) : 
         if (!ModelState.IsValid) return View(model);
         try
         {
-            var status = await acessos.RegistrarAsync(new CadastroAcessoBeneficiarioVm
+            if (!string.IsNullOrWhiteSpace(model.CredencialTemporaria))
+            {
+                var sucesso = await acessos.AtivarCredencialAsync(new AtivacaoCredencialBeneficiarioVm(
+                    model.Cpf, model.CredencialTemporaria, model.Senha), ct);
+                if (!sucesso)
+                {
+                    ModelState.AddModelError("", "Não foi possível ativar a conta. Confira os dados ou solicite nova credencial à administração.");
+                    return View(model);
+                }
+                TempData["CadastroConcluido"] = "Senha definida com sucesso. Entre com seu CPF e a senha escolhida.";
+                return RedirectToAction(nameof(Login));
+            }            await acessos.RegistrarAsync(new CadastroAcessoBeneficiarioVm
                 { Cpf = model.Cpf, Senha = model.Senha }, ct);
-            TempData["ConfirmacaoEnviada"] = "Solicitação recebida. Se houver cadastro elegível, solicite o código de confirmação. Caso precise de ajuda, contate a equipe PVH Saúde.";
-            return RedirectToAction(nameof(Confirmar), new { cpf = model.Cpf });
+            TempData["CadastroSolicitado"] = "Solicitação recebida. Se o CPF pertencer a um titular ou dependente cadastrado e ainda não houver conta, a equipe PVH Saúde poderá validar sua identidade e liberar o acesso. Não é necessário confirmar e-mail.";
+            return RedirectToAction(nameof(Cadastro));
         }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.TooManyRequests)
+        { ModelState.AddModelError("", "Muitas solicitações. Aguarde antes de tentar novamente."); }
         catch (HttpRequestException)
-        { ModelState.AddModelError("", "Não foi possível criar sua conta. Tente novamente."); }
+        { ModelState.AddModelError("", "Não foi possível solicitar seu acesso. Tente novamente."); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         { ModelState.AddModelError("", "A API demorou para responder. Tente novamente."); }
         return View(model);
     }
-
     [Authorize(AuthenticationSchemes = BeneficiarioAuthentication.Scheme, Roles = "Beneficiario"), HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Sair()
     {
