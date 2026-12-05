@@ -128,7 +128,7 @@ internal static class AsaasCheckoutPublicoTests
             Check(handler.Calls.Select(x => x.Method).SequenceEqual(["GET","POST","GET","POST"]),
                 "Consulta precede criacao de cliente e cobranca");
             var repeated = await service.EmitirAsync(token, "PIX", default);
-            Check(repeated?.UrlPagamento == emitted.UrlPagamento &&
+            Check(repeated?.UrlPagamento == emitted?.UrlPagamento &&
                 handler.Calls.Select(x => x.Method).SequenceEqual(["GET","POST","GET","POST","GET"]),
                 "Consulta recupera URL sem repetir POST");
             Check(await db.AsaasBaixas.CountAsync() == 0 &&
