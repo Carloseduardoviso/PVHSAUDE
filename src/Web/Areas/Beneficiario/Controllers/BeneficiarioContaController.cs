@@ -35,7 +35,7 @@ public class BeneficiarioContaController(AcessoBeneficiarioApiClient acessos) : 
             var login = resultado.Login;
             if (login is null || login.Usuario.Role != Role.Beneficiario || login.Usuario.BeneficiarioId is null)
             {
-                ModelState.AddModelError("", "CPF ou senha inválidos.");
+                ModelState.AddModelError("", "Não foi possível entrar com este CPF e senha. Confira seus dados. Se ainda não possui carteirinha ou acesso, solicite sua carteirinha ou entre em contato com a PVH Saúde.");
                 return View(model);
             }
             var identity = new ClaimsIdentity(new[]
