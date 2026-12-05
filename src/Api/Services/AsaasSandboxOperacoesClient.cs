@@ -89,6 +89,23 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
         return itens[0];
     }
 
+    /// <summary>
+    /// Diagnostico autenticado e exclusivamente GET. Nunca cria cobrancas,
+    /// nao retorna dados de clientes e exige opt-in de leitura independente.
+    /// </summary>
+    public async Task<bool> VerificarConexaoSomenteLeituraAsync(CancellationToken ct)
+    {
+        if (!config.GetValue<bool>("Asaas:SandboxReadProbeEnabled"))
+            throw new InvalidOperationException("Diagnostico de leitura nao autorizado.");
+        var chave = ExigirCredencial(escrita: false);
+        using var dados = await EnviarAsync(
+            Preparar(HttpMethod.Get, "customers?limit=1&offset=0", chave), ct);
+        var raiz = dados.RootElement;
+        return raiz.ValueKind == JsonValueKind.Object &&
+            raiz.TryGetProperty("data", out var clientes) &&
+            clientes.ValueKind == JsonValueKind.Array;
+    }
+
     public async Task<AsaasClienteResumo?> BuscarClienteAsync(Guid vinculoId, CancellationToken ct)
     {
         var referencia = ReferenciaCliente(vinculoId);

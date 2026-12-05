@@ -10,6 +10,8 @@ using PVHSAUDE.Domain.Enuns;
 using PVHSAUDE.Web.Controllers;
 using Web.Services;
 
+if (args.Contains("--asaas-probe-live")) { await AsaasReadProbeTests.RunLive(); return; }
+if (args.Contains("--asaas-probe")) { await AsaasReadProbeTests.Run(); return; }
 if (args.Contains("--asaas-worker")) { await AsaasWorkerTests.Run(); return; }
 if (args.Contains("--asaas-checkout-publico")) { await AsaasCheckoutPublicoTests.Run(); return; }
 if (args.Contains("--asaas-checkout-sql")) { await AsaasCheckoutSqlTests.Run(); return; }

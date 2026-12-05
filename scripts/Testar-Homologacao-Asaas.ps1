@@ -2,6 +2,7 @@
 param(
     [switch]$ValidarMigrations,
     [switch]$ExecutarTestes,
+    [switch]$TestarConexaoLeitura,
     [switch]$ExigirCredenciais
 )
 
@@ -88,8 +89,14 @@ try {
             [Environment]::SetEnvironmentVariable('ConnectionStrings__DefaultConnection', $antigo)
         }
     }
+    if ($TestarConexaoLeitura) {
+        if (-not $temChave) { throw 'Chave Sandbox ausente: nenhuma consulta externa foi realizada.' }
+        Write-Host 'Executando consulta GET autenticada no Sandbox (nenhuma escrita)...'
+        & dotnet run --project $testes -c Release -- --asaas-probe-live
+        if ($LASTEXITCODE -ne 0) { throw 'Conexao de leitura Sandbox nao validada.' }
+    }
     if ($ExecutarTestes) {
-        foreach ($suite in @('--asaas-worker','--asaas-checkout-publico','--asaas-checkout-sql')) {
+        foreach ($suite in @('--asaas-probe','--asaas-worker','--asaas-checkout-publico','--asaas-checkout-sql')) {
             Write-Host ('Executando teste isolado: ' + $suite)
             & dotnet run --project $testes -c Release -- $suite
             if ($LASTEXITCODE -ne 0) { throw ('Falha no teste ' + $suite) }
