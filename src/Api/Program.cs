@@ -82,6 +82,8 @@ builder.Services.AddHttpClient<AsaasSandboxOperacoesClient>(client => client.Tim
 // Sem endpoint, job ou agendamento: apenas infraestrutura interna para homologacao.
 builder.Services.AddScoped<AsaasCobrancaReservaStore>();
 builder.Services.AddScoped<AsaasCobrancaOrquestrador>();
+// Checkout interno sem rota publica, com opcoes Sandbox desabilitadas por padrao.
+builder.Services.AddScoped<AsaasAdesaoCheckoutService>();
 builder.Services.AddScoped<AsaasWebhookInbox>();
 // Conciliador interno apenas para homologacao; sem worker ou rota publica.
 builder.Services.AddScoped<AsaasWebhookConciliador>();

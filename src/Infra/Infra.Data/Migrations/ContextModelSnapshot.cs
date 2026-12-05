@@ -121,6 +121,9 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.Property<DateTime?>("SincronizadoEmUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("TentativaCriacaoEmUtc")
+                        .HasColumnType("datetime2");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BeneficiarioId")

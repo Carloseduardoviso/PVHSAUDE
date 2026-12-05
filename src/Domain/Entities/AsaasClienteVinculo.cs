@@ -9,6 +9,15 @@ public sealed class AsaasClienteVinculo
     public string? ClienteAsaasId { get; private set; }
     public DateTime CriadoEmUtc { get; private set; } = DateTime.UtcNow;
     public DateTime? SincronizadoEmUtc { get; private set; }
+    // Reservar a tentativa antes de qualquer POST evita repeticao apos timeout.
+    public DateTime? TentativaCriacaoEmUtc { get; private set; }
+
+    public void PrepararCriacao()
+    {
+        if (ClienteAsaasId is not null || TentativaCriacaoEmUtc.HasValue)
+            throw new InvalidOperationException("Cliente exige reconciliacao antes de nova tentativa.");
+        TentativaCriacaoEmUtc = DateTime.UtcNow;
+    }
 
     private AsaasClienteVinculo() { }
 
