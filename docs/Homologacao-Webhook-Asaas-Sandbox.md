@@ -7,3 +7,10 @@
 - O processo foi encerrado apos o teste de saude. Build Release aprovado com zero erros e avisos. O teste HTTP automatizado de entrega/reentrega com token nao foi executado: chamada de terminal bloqueada pelo cliente e enviada para revisao do usuario; nao declarar esse teste como aprovado.
 - Nao foram configurados URL publica, tunnel, webhook no painel Asaas, nem token operacional na conta. Nenhuma entrega REAL do Asaas ocorreu. Sem liberacao de pagamentos, baixa financeira ou carteirinha na API principal.
 - Proxima acao: homologar entrega local autenticada/reentrega, depois disponibilizar URL HTTPS de teste de forma temporaria e controlada; configurar webhook na conta Sandbox com o token local e verificar logs. Consultar https://docs.asaas.com/docs/receba-eventos-do-asaas-no-seu-endpoint-de-webhook e https://docs.asaas.com/docs/criar-novo-webhook-pela-aplicacao-web.
+## Etapa 01.24 — Teste HTTP autenticado no receptor local (05/12/2026)
+
+- Receptor temporariamente inicializado apenas em `http://127.0.0.1:5089`, banco exclusivo `PVHSAUDE_AsaasWebhook_RecepcaoIsolada_Conta02`. GET `/health` retornou 200.
+- POST HTTP com token do perfil local, sem revelar a credencial, retornou 200. Reentrega da mesma mensagem retornou 200; consulta SQL confirmou **um unico evento** com mesmo `EventoId` e `ProcessadoEmUtc IS NULL` (evento ainda nao conciliado).
+- POST sem token retornou HTTP 401. JSON invalido e tipo nao suportado retornaram HTTP 400. Payload de mais de 32 KiB retornou HTTP 413.
+- Foram eventos **sinteticos locais**, nao entrega real do Asaas. Receptor encerrado apos os testes. Nenhuma baixa financeira, processamento de worker, ativacao de carteirinha ou chamada a API principal. Nenhuma migracao aplicada ao banco principal.
+- Proxima fase: URL HTTPS de homologacao segura, tunel temporario somente apos confirmar configuracao e autorizacao, cadastrar webhook no Asaas Sandbox e verificar entrega real com token distinto da chave API. Nao habilitar producao.
