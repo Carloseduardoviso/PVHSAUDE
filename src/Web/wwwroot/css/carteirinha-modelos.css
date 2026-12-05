@@ -1,0 +1,19 @@
+.carteirinha-print-page .carteirinha-empresarial .carteirinha-logo { width: 53%; left: 4%; top: 9%; }
+.carteirinha-empresa { position: absolute; top: 8%; right: 3%; width: 34%; height: 42%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1.4cqw; text-align: center; color: #142d5c; text-transform: uppercase; overflow: hidden; }
+.carteirinha-empresa strong { font-weight: 850; font-size: clamp(.65rem, 2.5cqw, 1.1rem); letter-spacing: .08em; }
+.carteirinha-empresa img { width: 92%; height: 55%; object-fit: contain; }
+.carteirinha-empresa span { font-weight: 750; font-size: clamp(.55rem, 1.9cqw, .8rem); overflow-wrap: anywhere; line-height: 1.2; }
+.carteirinha-empresa:not(:has(img)) { justify-content: center; }
+.carteirinha-verso { container-type: inline-size; position: relative; width: min(100%, 660px); aspect-ratio: 660 / 440; margin: 1rem auto 0; border: 2px solid #d5dcd8; border-radius: 1.7rem; overflow: hidden; background: #fff; color: #162c58; box-shadow: 0 .8rem 2rem rgba(21,53,122,.1); font-family: Arial,sans-serif; }
+.carteirinha-verso .carteirinha-ondas { z-index: 0; }
+.carteirinha-verso-conteudo { position: relative; z-index: 1; height: 74%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; column-gap: 5%; padding: 5% 6% 0; }
+.carteirinha-verso-logo { grid-column: 1 / -1; display: block; width: 39%; max-height: 110px; height: auto; margin: 0 auto 3%; object-fit: contain; }
+.carteirinha-verso-coluna { display: flex; flex-direction: column; gap: 1.7cqw; font-size: clamp(.58rem, 2.1cqw, .87rem); line-height: 1.25; min-width: 0; }
+.carteirinha-verso-coluna:first-of-type { border-right: 2px solid #607394; padding-right: 5%; }
+.carteirinha-verso-coluna strong { align-self: flex-start; background: #08573a; color: #fff; padding: 1% 4%; border-radius: .25rem; font-size: clamp(.6rem, 2.2cqw, .91rem); }
+.carteirinha-verso-coluna a { color: #17396c; overflow-wrap: anywhere; font-weight: 650; }
+.carteirinha-verso-coluna .carteirinha-inscricao { font-size: clamp(.83rem, 3.4cqw, 1.4rem); font-weight: 850; }
+.carteirinha-verso-coluna p { margin: 0; font-size: clamp(.55rem, 1.8cqw, .78rem); }
+.carteirinha-verso-rodape { position: absolute; z-index: 1; bottom: 3.5%; left: 4%; width: 91%; font-size: clamp(.55rem, 1.9cqw, .8rem); font-style: italic; font-weight: 750; color: #fff; line-height: 1.2; }
+@media print { .carteirinha-print-page .carteirinha-verso { width: 150mm !important; max-width: 100% !important; box-shadow: none; break-inside: avoid; break-before: page; print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+@media(max-width:400px){.carteirinha-verso { border-radius: 1rem; }.carteirinha-verso-conteudo { padding-inline: 4%; column-gap: 3%; }}

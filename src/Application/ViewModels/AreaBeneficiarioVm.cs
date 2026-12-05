@@ -32,4 +32,5 @@ public record AreaBeneficiarioVm(
     Guid Id, string Codigo, string Nome, string Cpf, DateTime DataNascimento, string? Telefone,
     string? Email, string? Endereco, string PlanoNome, decimal? PlanoValor, Periodicidade PlanoPeriodicidade,
     DateTime DataInicio, DateTime DataValidade, StatusBeneficiario Status,
-    IReadOnlyList<AreaDependenteVm> Dependentes, bool EhDependente, GrauParentesco? GrauParentesco, decimal? ValorDependente, bool? AptaAtendimento = null);
+    IReadOnlyList<AreaDependenteVm> Dependentes, bool EhDependente, GrauParentesco? GrauParentesco, decimal? ValorDependente, bool? AptaAtendimento = null,
+    TipoPessoa TipoPessoa = TipoPessoa.Fisica, string? EmpresaNome = null, string? EmpresaImagemUrl = null);
