@@ -199,3 +199,11 @@ A interface IProvedorCobrancaExterna e o adaptador desabilitado nao realizam cha
 - Diagnóstico adicional somente de leitura via `scripts/Diagnosticar-Asaas-Sandbox.ps1`: `GET /v3/myAccount/status/` retornou `general=PENDING`, `commercialInfo=PENDING`, `bankAccountInfo=PENDING`, `documentation=PENDING`; `GET /v3/pix/addressKeys` retornou **zero chaves Pix**. São pendências possivelmente relacionadas à rejeição da cobrança.
 - **Ação pendente no painel Sandbox:** concluir os dados comerciais, bancários e documentais conforme requisitos do Asaas e verificar ativação de recebimentos Pix. Após regularização, conferir novamente o status por GET. Não reenviar a mesma cobrança automaticamente, nem aplicar a migration em produção. A primeira cobrança não foi criada com sucesso; não houve pagamento, webhook confirmado, baixa financeira ou emissão de carteirinha.
 - Referências oficiais: https://docs.asaas.com/reference/consultar-situacao-cadastral-da-conta e https://docs.asaas.com/docs/faq-sandbox.
+
+## Etapa 01.20 — Nova conta Sandbox, cobranca Pix validada (05/12/2026)
+
+- O usuario confirmou criacao de nova conta Asaas Sandbox e instalou sua nova chave localmente. A conta antiga e seus registros de homologacao nao foram reutilizados.
+- O diagnostico autenticado retornou HTTP 200 com general, commercialInfo, bankAccountInfo e documentation = APPROVED; ainda havia zero chaves Pix em /v3/pix/addressKeys.
+- O executor --asaas-pix-live foi direcionado exclusivamente ao banco de homologacao independente (localdb)\\MSSQLLocalDB, base PVHSAUDE_AsaasSandbox_PixHomologacao_Conta02, com referencia externa nova e reserva persistida antes do envio.
+- Resultado real: cobranca PIX Sandbox de R$ 5,00 criada, vinculada ao pedido e confirmada por consulta GET; ID pay_0_6i83fq14h3fg6i, status PENDING, fatura https://sandbox.asaas.com/i/0_6i83fq14h3fg6i.
+- Nao houve pagamento efetivo, baixa financeira, ativacao de carteirinha, webhook ou operacao no banco principal. Flags de escrita, baixa e worker da API/Web continuam desabilitadas. Proximo passo: homologar confirmacao simulada e processamento seguro do webhook somente em ambiente isolado.

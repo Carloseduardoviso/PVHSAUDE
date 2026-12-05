@@ -13,7 +13,8 @@ using PVHSAUDE.Domain.Enuns;
 /// </summary>
 internal static class AsaasSandboxPixLiveTests
 {
-    private const string BancoTeste = "PVHSAUDE_AsaasSandbox_PixHomologacao";
+    // Conta Sandbox nova: nunca reutilizar a base, cliente e referencia externa da conta anterior.
+    private const string BancoTeste = "PVHSAUDE_AsaasSandbox_PixHomologacao_Conta02";
     private const decimal ValorTeste = 5.00m;
     private const string Marcador = "PVHSAUDE_ASAAS_PIX_SMOKE_V1";
     private const string CpfFicticio = "52998224725";
