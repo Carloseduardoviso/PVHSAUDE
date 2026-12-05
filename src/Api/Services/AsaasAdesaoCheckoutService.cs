@@ -60,11 +60,12 @@ public sealed class AsaasAdesaoCheckoutService(
         if (primeiraTentativa)
         {
             cliente.PrepararCriacao();
-            await db.SaveChangesAsync(ct); // Duravel antes de qualquer operacao externa.
+            await db.SaveChangesAsync(ct); // Reserva exclusiva duravel antes de qualquer POST.
         }
         await tx.CommitAsync(ct);
 
-        // Consultar primeiro; se existir resultado anterior, vincular. Nao repetir POST apos timeout.
+        // Outra execucao em andamento (ou timeout anterior) jamais repete POST.
+        // A consulta externa pode encontrar o cliente ja criado e permitir conciliacao.
         var encontrado = await asaas.BuscarClienteAsync(cliente.Id, ct);
         if (encontrado is null && !primeiraTentativa) return null;
 

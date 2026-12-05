@@ -128,6 +128,38 @@ internal static class AsaasCheckoutSqlTests
             Check(await db.AsaasCobrancas.AsNoTracking().CountAsync() == 1,
                 "Falha de criacao nao emite cobranca para segundo pedido");
 
+            // Concorrencia real: a primeira chamada fica pausada durante o POST
+            // e a segunda nao pode repetir a criacao do mesmo cliente.
+            var concorrente = new IntencaoVenda("Cliente Concorrente", "concorrencia@example.invalid",
+                "69999999999", "52998224725", plano.Id, plano.Nome, plano.Valor, 0, "Endereco", "");
+            db.IntencoesVenda.Add(concorrente);
+            await db.SaveChangesAsync();
+            var handlerConcorrente = new HandlerConcorrente();
+            using var httpConcorrente = new HttpClient(handlerConcorrente);
+            await using var db1 = new Context(options, null!);
+            await using var db2 = new Context(options, null!);
+            AsaasAdesaoCheckoutService NovoServicoConcorrente(Context banco)
+            {
+                var cfg = Config(true);
+                var api = new AsaasSandboxOperacoesClient(httpConcorrente, cfg);
+                var reserva = new AsaasCobrancaReservaStore(banco);
+                return new AsaasAdesaoCheckoutService(banco, api, reserva,
+                    new AsaasCobrancaOrquestrador(reserva, api, cfg), cfg);
+            }
+            var criacao1 = NovoServicoConcorrente(db1).GarantirClienteAsync(concorrente.Id, default);
+            await handlerConcorrente.PrimeiroPostIniciado.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            var tentativa2 = await NovoServicoConcorrente(db2)
+                .GarantirClienteAsync(concorrente.Id, default);
+            Check(tentativa2 is null && handlerConcorrente.Posts == 1,
+                "Segunda execucao simultanea nao cria outro cliente");
+            handlerConcorrente.LiberarPrimeiroPost.TrySetResult();
+            var finalizado = await criacao1.WaitAsync(TimeSpan.FromSeconds(15));
+            Check(finalizado?.Id == "cus_concorrente" && handlerConcorrente.Posts == 1 &&
+                (await db.AsaasClientes.AsNoTracking()
+                    .SingleAsync(x => x.IntencaoVendaId == concorrente.Id)).ClienteAsaasId ==
+                    "cus_concorrente",
+                "Primeira execucao vincula cliente unico apos POST concorrente");
+
             var postedCustomer = fake.Requests.First(x => x.Path.EndsWith("/customers") && x.Method == "POST");
             using var posted = JsonDocument.Parse(postedCustomer.Body!);
             Check(posted.RootElement.GetProperty("cpfCnpj").GetString() == "52998224725",
@@ -138,6 +170,35 @@ internal static class AsaasCheckoutSqlTests
                 "Checkout nao reconhece pagamento sem webhook");
         }
         finally { await db.Database.EnsureDeletedAsync(); }
+    }
+
+    private sealed class HandlerConcorrente : HttpMessageHandler
+    {
+        public TaskCompletionSource PrimeiroPostIniciado { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource LiberarPrimeiroPost { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Posts { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.Method == HttpMethod.Get)
+                return Responder("""{"data":[],"hasMore":false}""");
+            if (request.Method != HttpMethod.Post)
+                throw new InvalidOperationException("Metodo inesperado.");
+            Posts++;
+            PrimeiroPostIniciado.TrySetResult();
+            await LiberarPrimeiroPost.Task.WaitAsync(ct);
+            using var corpo = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            var referencia = corpo.RootElement.GetProperty("externalReference").GetString();
+            return Responder(JsonSerializer.Serialize(new {
+                id = "cus_concorrente", externalReference = referencia
+            }));
+        }
+
+        private static HttpResponseMessage Responder(string json) =>
+            new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
     }
 
     private sealed record Request(string Method, string Path, string? Body);
