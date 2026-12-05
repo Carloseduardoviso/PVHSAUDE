@@ -23,5 +23,15 @@ internal static class AsaasCheckoutInterfaceTests
               js.Contains("summary-payment"), "Revisao usa selecao real do meio de pagamento");
         Check(!view.Contains("type=\"password\"") && !view.Contains("name=\"numeroCartao\""),
             "Checkout nao coleta dados sensiveis de cartao");
+        var jsPublico = File.ReadAllText(Path.Combine(root, "wwwroot", "js", "carteirinha-checkout.js"));
+        Check(view.Contains("ViewBag.CheckoutSandboxHabilitado == true") &&
+              view.Contains("id=\"checkout-submit\""), "Checkout publico so aparece com opt-in Sandbox");
+        Check(jsPublico.Contains("sessionStorage") && jsPublico.Contains("crypto.getRandomValues") &&
+              !jsPublico.Contains("localStorage"), "Token forte restrito a sessao do navegador");
+        Check(jsPublico.Contains("RequestVerificationToken") &&
+              jsPublico.Contains("X-Checkout-Token"), "Checkout usa antiforgery e token de recuperacao");
+        Check(jsPublico.Contains("sandbox.asaas.com") &&
+              jsPublico.Contains("url.hostname") && !jsPublico.Contains("numeroCartao"),
+              "Link validado e dados de cartao fora do frontend");
     }
 }

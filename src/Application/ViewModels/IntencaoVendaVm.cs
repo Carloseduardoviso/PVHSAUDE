@@ -9,6 +9,7 @@ public class IntencaoVendaEntradaVm
     [Required, EmailAddress, MaxLength(254)] public string Email { get; set; } = "";
     [Required, MaxLength(30)] public string Telefone { get; set; } = "";
     [Required, MaxLength(20)] public string Cpf { get; set; } = "";
+    public DateTime? DataNascimento { get; set; }
     [Required] public Guid PlanoId { get; set; }
     [Range(0, 5)] public int QuantidadeDependentes { get; set; }
     [MaxLength(500)] public string Endereco { get; set; } = "";

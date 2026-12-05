@@ -84,6 +84,8 @@ builder.Services.AddScoped<AsaasCobrancaReservaStore>();
 builder.Services.AddScoped<AsaasCobrancaOrquestrador>();
 // Checkout interno sem rota publica, com opcoes Sandbox desabilitadas por padrao.
 builder.Services.AddScoped<AsaasAdesaoCheckoutService>();
+// Endpoints publicos habilitados somente com opt-in exclusivo do Sandbox.
+builder.Services.AddScoped<AsaasCheckoutPublicoService>();
 builder.Services.AddScoped<AsaasWebhookInbox>();
 // Conciliador interno apenas para homologacao; sem worker ou rota publica.
 builder.Services.AddScoped<AsaasWebhookConciliador>();

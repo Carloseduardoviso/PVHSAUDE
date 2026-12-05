@@ -1,16 +1,22 @@
+using System.Net;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Web.Models;
+using Web.Services;
+using PVHSAUDE.Domain.Enuns;
 
 namespace PVHSAUDE.Web.Controllers;
 
-using global::Web.Services;
-using global::Web.Models;
-using PVHSAUDE.Domain.Enuns;
-
-public class CarteirinhaController(PlanoApiClient planos, IntencaoVendaApiClient intencoes) : Controller
+public class CarteirinhaController(PlanoApiClient planos, IntencaoVendaApiClient intencoes, IConfiguration config) : Controller
 {
+    private bool CheckoutSandboxHabilitado =>
+        config.GetValue<bool>("Asaas:SandboxPublicCheckoutEnabled") &&
+        string.Equals(config["Asaas:Environment"], "Sandbox", StringComparison.Ordinal);
+
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
+        ViewBag.CheckoutSandboxHabilitado = CheckoutSandboxHabilitado;
         try
         {
             ViewBag.Planos = (await planos.ListarAsync(cancellationToken))
@@ -18,16 +24,60 @@ public class CarteirinhaController(PlanoApiClient planos, IntencaoVendaApiClient
         }
         catch (HttpRequestException)
         {
-            ViewBag.Planos = Array.Empty<global::Web.Models.PlanoVm>();
+            ViewBag.Planos = Array.Empty<PlanoVm>();
             ViewData["PlanosErro"] = "Não foi possível carregar os planos. Tente novamente em instantes.";
         }
         return View();
     }
 
+    // Fluxo administrativo legado: não usado pelo formulário público de checkout.
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> CriarIntencao([FromBody] IntencaoVendaEntradaVm vm, CancellationToken ct)
     {
         try { await intencoes.CriarAsync(vm, ct); return Ok(); }
         catch (HttpRequestException) { return StatusCode(503, new { message = "Não foi possível registrar a solicitação." }); }
     }
+
+    [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("checkout-publico")]
+    [RequestSizeLimit(16384), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> CriarCheckout(
+        [FromHeader(Name = "X-Checkout-Token")] string? token,
+        [FromBody] IntencaoVendaEntradaVm pedido, CancellationToken ct)
+    {
+        if (!CheckoutSandboxHabilitado) return NotFound();
+        try { return Ok(await intencoes.CriarCheckoutAsync(token ?? "", pedido, ct)); }
+        catch (HttpRequestException ex) { return ErroApi(ex); }
+    }
+
+    [HttpGet, EnableRateLimiting("checkout-publico")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ConsultarCheckout(
+        [FromHeader(Name = "X-Checkout-Token")] string? token, CancellationToken ct)
+    {
+        if (!CheckoutSandboxHabilitado) return NotFound();
+        try { return Ok(await intencoes.ConsultarCheckoutAsync(token ?? "", ct)); }
+        catch (HttpRequestException ex) { return ErroApi(ex); }
+    }
+
+    public sealed record MeioCheckout(string Meio);
+
+    [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("checkout-publico")]
+    [RequestSizeLimit(2048), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> EmitirCheckout(
+        [FromHeader(Name = "X-Checkout-Token")] string? token,
+        [FromBody] MeioCheckout pedido, CancellationToken ct)
+    {
+        if (!CheckoutSandboxHabilitado) return NotFound();
+        try { return Ok(await intencoes.EmitirCheckoutAsync(token ?? "", pedido.Meio, ct)); }
+        catch (HttpRequestException ex) { return ErroApi(ex); }
+    }
+
+    private IActionResult ErroApi(HttpRequestException ex) => ex.StatusCode switch
+    {
+        HttpStatusCode.BadRequest => BadRequest(),
+        HttpStatusCode.NotFound => NotFound(),
+        HttpStatusCode.Conflict => Conflict(new { message = "Pedido já existente ou aguardando conciliação." }),
+        HttpStatusCode.TooManyRequests => StatusCode(429),
+        _ => StatusCode(503, new { message = "Checkout indisponível no momento." })
+    };
 }

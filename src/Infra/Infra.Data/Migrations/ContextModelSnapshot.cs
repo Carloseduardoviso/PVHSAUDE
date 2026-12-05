@@ -22,6 +22,40 @@ namespace PVHSAUDE.Infra.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AcessoPublicoIntencao", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiraEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("IntencaoVendaId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiraEmUtc");
+
+                    b.HasIndex("IntencaoVendaId")
+                        .IsUnique();
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("AcessoPublicoIntencao", (string)null);
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasBaixaFinanceira", b =>
                 {
                     b.Property<Guid>("Id")
@@ -897,6 +931,9 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("DataNascimento")
+                        .HasColumnType("date");
+
                     b.Property<string>("Dependentes")
                         .IsRequired()
                         .HasMaxLength(4000)
@@ -1300,6 +1337,15 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.ToTable("VerificacaoAcessoBeneficiario", (string)null);
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AcessoPublicoIntencao", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.IntencaoVenda", null)
+                        .WithMany()
+                        .HasForeignKey("IntencaoVendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasBaixaFinanceira", b =>

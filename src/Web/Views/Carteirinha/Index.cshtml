@@ -71,11 +71,28 @@
                         <label><input type="radio" name="pagamento" value="Cartão de crédito" /><span><strong>Cartão de crédito</strong><small>Dados informados no checkout seguro do Asaas, quando disponível.</small></span></label>
                     </div>
                     <p class="carteirinha-payment-note" id="payment-note" role="status" aria-live="polite">Pix selecionado. A emissão da cobrança está em homologação.</p>
-                    <div class="carteirinha-notice" id="carteirinha-pagamento-indisponivel" role="status">Pagamento online em implantação. Não há QR Code, boleto ou link de cartão disponível neste momento. Não efetue transferências fora de uma cobrança oficial gerada pelo Asaas.</div>
+                    @if (ViewBag.CheckoutSandboxHabilitado == true)
+                    {
+                        <div class="carteirinha-notice" id="carteirinha-pagamento-indisponivel" role="status">Modo de homologação: na próxima etapa você poderá emitir uma cobrança de teste e abrir a fatura oficial do Asaas Sandbox. Nenhum pagamento real será realizado.</div>
+                    }
+                    else
+                    {
+                        <div class="carteirinha-notice" id="carteirinha-pagamento-indisponivel" role="status">Pagamento online em implantação. Não há QR Code, boleto ou link de cartão disponível neste momento. Não efetue transferências fora de uma cobrança oficial gerada pelo Asaas.</div>
+                    }
                 </section>
                 <div class="carteirinha-actions"><button type="button" class="carteirinha-link" id="step-back" hidden>← Voltar e editar</button><button type="button" class="carteirinha-primary" id="step-next">Próximo passo <span aria-hidden="true">→</span></button></div>
             </form>
-            <section id="carteirinha-review" hidden aria-labelledby="review-title"><h2 id="review-title" tabindex="-1">Revise sua solicitação</h2><p>Confira os dados que você preencheu.</p><dl id="review-values" class="carteirinha-review-values"></dl><div class="carteirinha-notice">Seus dados ainda não foram enviados. A contratação online será liberada após a homologação do Asaas. Nenhum pagamento é solicitado nesta página enquanto isso.</div><button type="button" class="carteirinha-link" id="review-back">← Voltar e editar</button></section>
+            <section id="carteirinha-review" hidden aria-labelledby="review-title"><h2 id="review-title" tabindex="-1">Revise sua solicitação</h2><p>Confira os dados que você preencheu.</p><dl id="review-values" class="carteirinha-review-values"></dl>
+                @if (ViewBag.CheckoutSandboxHabilitado == true)
+                {
+                    <div class="carteirinha-checkout-sandbox">
+                        <p><strong>Ambiente de testes Asaas.</strong> Nenhum pagamento real será realizado.</p>
+                        <button type="button" class="carteirinha-primary" id="checkout-submit">Registrar solicitação e gerar pagamento de teste</button>
+                        <button type="button" class="carteirinha-link" id="checkout-resume" hidden>Consultar solicitação de teste</button>
+                        <p id="checkout-status" role="status" aria-live="polite"></p>
+                        <a id="checkout-link" class="carteirinha-primary" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir pagamento no Asaas Sandbox</a>
+                    </div>
+                }<div class="carteirinha-notice" id="checkout-review-notice">Seus dados ainda não foram enviados. A contratação online será liberada após a homologação do Asaas. Nenhum pagamento é solicitado nesta página enquanto isso.</div><button type="button" class="carteirinha-link" id="review-back">← Voltar e editar</button></section>
             <noscript><p class="carteirinha-notice">Ative o JavaScript do navegador para preencher as etapas.</p></noscript>
         </div>
         <aside class="carteirinha-summary" aria-labelledby="summary-title">
@@ -119,4 +136,5 @@
 </section>
 @section Scripts {
     <script src="~/js/carteirinha.js" asp-append-version="true"></script>
+    @if (ViewBag.CheckoutSandboxHabilitado == true) { <script src="~/js/carteirinha-checkout.js" asp-append-version="true"></script> }
 }

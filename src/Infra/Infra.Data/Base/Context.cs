@@ -41,6 +41,7 @@ namespace Infra.Data.Base
         public DbSet<Dependente> Dependentes { get; set; } = null!;
         public DbSet<Contato> Contatos { get; set; } = null!;
         public DbSet<IntencaoVenda> IntencoesVenda { get; set; } = null!;
+        public DbSet<AcessoPublicoIntencao> AcessosPublicosIntencao { get; set; } = null!;
         public DbSet<EmailLembrete> EmailLembretes { get; set; } = null!;
         public DbSet<VerificacaoAcessoBeneficiario> VerificacoesAcessoBeneficiario { get; set; } = null!;
         public DbSet<RecuperacaoSenhaBeneficiario> RecuperacoesSenhaBeneficiario { get; set; } = null!;

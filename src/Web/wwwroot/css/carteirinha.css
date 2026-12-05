@@ -108,3 +108,8 @@
  .carteirinha-sports-art { flex-wrap: wrap; }
  .carteirinha-modal .modal-body { padding: 1rem; }
 }
+
+/* Checkout de homologacao: acoes legiveis em telas pequenas e links longos. */
+.carteirinha-checkout-sandbox { display: grid; gap: .75rem; margin-block: 1.25rem; min-width: 0; }
+.carteirinha-checkout-sandbox .carteirinha-primary { max-width: 100%; white-space: normal; text-align: center; overflow-wrap: anywhere; }
+.carteirinha-checkout-sandbox #checkout-status { margin: 0; overflow-wrap: anywhere; }

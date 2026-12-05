@@ -15,7 +15,7 @@ public class IntencaoVendaService(IEntityRepository<IntencaoVenda> repository, I
         var plano = await planos.ObterAsync(x => x.Id == vm.PlanoId && x.TipoPessoa == Domain.Enuns.TipoPessoa.Fisica, ct)
             ?? throw new ServiceException(ServiceError.NotFound);
         var entity = new IntencaoVenda(vm.Nome, vm.Email, vm.Telefone, vm.Cpf, plano.Id, plano.Nome, plano.Valor,
-            vm.QuantidadeDependentes, vm.Endereco, vm.Dependentes);
+            vm.QuantidadeDependentes, vm.Endereco, vm.Dependentes, vm.DataNascimento);
         repository.Adicionar(entity);
         await work.SalvarAsync(ct);
     }
