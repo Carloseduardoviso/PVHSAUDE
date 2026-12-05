@@ -1,0 +1,119 @@
+using System.Data;
+using Infra.Data.Base;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using PVHSAUDE.Domain.Entities;
+using PVHSAUDE.Domain.Enuns;
+using PVHSAUDE.Domain.Services;
+
+namespace PVHSAUDE.Api.Services;
+
+/// <summary>
+/// Projeta uma confirmacao reconciliada do Asaas para o livro financeiro proprio.
+/// Sem ligacao ao Pagamento manual ou ativacao de carteirinhas nesta etapa.
+/// Cada cobranca Asaas produz no maximo uma baixa; estornos nunca apagam o historico.
+/// </summary>
+public sealed class AsaasBaixaFinanceiraService(
+    Context db, AsaasSandboxOperacoesClient asaas, IConfiguration config)
+{
+    public async Task<bool> AplicarAsync(string eventoId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(eventoId) || eventoId.Length > 150)
+            throw new ArgumentException("Evento financeiro invalido.", nameof(eventoId));
+        if (!config.GetValue<bool>("Asaas:Enabled") ||
+            !config.GetValue<bool>("Asaas:SandboxWebhooksEnabled") ||
+            !config.GetValue<bool>("Asaas:SandboxFinancialPostingEnabled") ||
+            !string.Equals(config["Asaas:Environment"], "Sandbox", StringComparison.Ordinal) ||
+            string.IsNullOrWhiteSpace(config["Asaas:ApiKey"]))
+            throw new InvalidOperationException("Baixa automatica Asaas Sandbox desabilitada.");
+
+        var eventoPendente = await db.AsaasEventos.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.EventoId == eventoId, ct)
+            ?? throw new InvalidOperationException("Evento nao encontrado.");
+        if (!eventoPendente.ProcessadoEmUtc.HasValue) return false;
+        var permiteConfirmacao = eventoPendente.Tipo is "PAYMENT_RECEIVED" or "PAYMENT_CONFIRMED";
+        var permiteEstorno = eventoPendente.Tipo is "PAYMENT_REFUNDED" or "PAYMENT_REFUND_IN_PROGRESS";
+        if (!permiteConfirmacao && !permiteEstorno) return false;
+
+        var cobrancaPendente = await db.AsaasCobrancas.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.CobrancaAsaasId == eventoPendente.CobrancaAsaasId, ct);
+        if (cobrancaPendente is null) return false;
+
+        // Consulta novamente a API autenticada: webhook sozinho nao demonstra pagamento.
+        var remoto = await asaas.BuscarCobrancaAsync(cobrancaPendente.ReferenciaExterna, ct);
+        if (remoto is null || remoto.Id != cobrancaPendente.CobrancaAsaasId ||
+            remoto.Valor != cobrancaPendente.Valor || string.IsNullOrWhiteSpace(remoto.ClienteId))
+            return false;
+
+        bool confirmado = remoto.Status is "RECEIVED" or "CONFIRMED";
+        bool estornado = remoto.Status is "REFUNDED" or "REFUND_REQUESTED";
+        if (permiteConfirmacao && !confirmado || permiteEstorno && !estornado)
+            return false;
+
+        // Lock pelo ID externo, nao pelo evento: eventos distintos podem referir-se a mesma baixa.
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        var recurso = "Asaas:Baixa:" + eventoPendente.CobrancaAsaasId;
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"DECLARE @resultado int; EXEC @resultado=sp_getapplock @Resource={recurso}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @resultado < 0 THROW 50016, 'Bloqueio de baixa Asaas indisponivel.', 1;", ct);
+
+        var cobranca = await db.AsaasCobrancas
+            .SingleOrDefaultAsync(x => x.Id == cobrancaPendente.Id, ct);
+        var evento = await db.AsaasEventos.SingleAsync(x => x.EventoId == eventoId, ct);
+        if (cobranca is null || !evento.ProcessadoEmUtc.HasValue ||
+            cobranca.CobrancaAsaasId != remoto.Id || cobranca.Estado != "Criada")
+            return false;
+
+        Guid? beneficiarioId = null;
+        Mensalidade? mensalidade = null;
+        if (cobranca.MensalidadeId is Guid mensalidadeId)
+        {
+            mensalidade = await db.Mensalidades.Include(x => x.Contrato)
+                .SingleOrDefaultAsync(x => x.Id == mensalidadeId, ct);
+            beneficiarioId = mensalidade?.Contrato.BeneficiarioId;
+        }
+        var vinculoCliente = await db.AsaasClientes.AsNoTracking().AnyAsync(x =>
+            x.ClienteAsaasId == remoto.ClienteId &&
+            (beneficiarioId.HasValue
+                ? x.BeneficiarioId == beneficiarioId && x.IntencaoVendaId == null
+                : x.IntencaoVendaId == cobranca.IntencaoVendaId && x.BeneficiarioId == null), ct);
+        if (!vinculoCliente) return false;
+
+        var baixa = await db.AsaasBaixas.SingleOrDefaultAsync(x =>
+            x.AsaasCobrancaVinculoId == cobranca.Id, ct);
+
+        if (permiteConfirmacao)
+        {
+            if (baixa is not null) return false;
+            if (mensalidade is not null)
+            {
+                var historico = await db.Pagamentos.AsNoTracking()
+                    .Where(x => x.MensalidadeId == mensalidade.Id).ToListAsync(ct);
+                if (mensalidade.DataCancelamento is not null || mensalidade.Contrato.DataCancelamento is not null ||
+                    db.AsaasBaixas.Local.Any(x => x.MensalidadeId == mensalidade.Id) ||
+                    await db.AsaasBaixas.AnyAsync(x => x.MensalidadeId == mensalidade.Id, ct))
+                    return false;
+                try { RegraFinanceira.ValidarNovoPagamento(mensalidade, historico, cobranca.Valor, DateTime.UtcNow.Date); }
+                catch (InvalidOperationException) { return false; }
+            }
+            else if (cobranca.IntencaoVendaId is Guid intencaoId)
+            {
+                var intencao = await db.IntencoesVenda.SingleOrDefaultAsync(x => x.Id == intencaoId, ct);
+                if (intencao is null || intencao.Status != StatusIntencaoVenda.AguardandoPagamento ||
+                    intencao.ValorTotal != cobranca.Valor)
+                    return false;
+            }
+            else return false;
+
+            db.AsaasBaixas.Add(new AsaasBaixaFinanceira(cobranca, eventoId));
+        }
+        else
+        {
+            // Estorno somente de uma baixa anteriormente confirmada e conciliada.
+            if (baixa is null || baixa.EstornadoEmUtc is not null) return false;
+            baixa.Estornar(eventoId);
+        }
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return true;
+    }
+}

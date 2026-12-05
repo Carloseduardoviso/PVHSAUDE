@@ -85,6 +85,8 @@ builder.Services.AddScoped<AsaasCobrancaOrquestrador>();
 builder.Services.AddScoped<AsaasWebhookInbox>();
 // Conciliador interno apenas para homologacao; sem worker ou rota publica.
 builder.Services.AddScoped<AsaasWebhookConciliador>();
+// Livro de baixas Sandbox, sem endpoint publico, worker ou alteracao do financeiro manual.
+builder.Services.AddScoped<AsaasBaixaFinanceiraService>();
 builder.Services.AddMemoryCache();
 
 builder.Services.AddDataProtection();

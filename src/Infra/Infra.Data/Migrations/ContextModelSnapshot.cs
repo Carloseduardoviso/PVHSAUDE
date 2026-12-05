@@ -22,6 +22,84 @@ namespace PVHSAUDE.Infra.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasBaixaFinanceira", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AsaasCobrancaVinculoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CobrancaAsaasId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("ConfirmadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("EstornadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EventoConfirmacaoId")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("EventoEstornoId")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<Guid?>("IntencaoVendaId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Meio")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid?>("MensalidadeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AsaasCobrancaVinculoId")
+                        .IsUnique();
+
+                    b.HasIndex("CobrancaAsaasId")
+                        .IsUnique();
+
+                    b.HasIndex("EventoConfirmacaoId")
+                        .IsUnique();
+
+                    b.HasIndex("EventoEstornoId")
+                        .IsUnique()
+                        .HasFilter("[EventoEstornoId] IS NOT NULL");
+
+                    b.HasIndex("IntencaoVendaId")
+                        .IsUnique()
+                        .HasFilter("[IntencaoVendaId] IS NOT NULL");
+
+                    b.HasIndex("MensalidadeId")
+                        .IsUnique()
+                        .HasFilter("[MensalidadeId] IS NOT NULL");
+
+                    b.ToTable("AsaasBaixaFinanceira", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AsaasBaixa_Estorno", "([EstornadoEmUtc] IS NULL AND [EventoEstornoId] IS NULL) OR ([EstornadoEmUtc] IS NOT NULL AND [EventoEstornoId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_AsaasBaixa_Origem", "([MensalidadeId] IS NOT NULL AND [IntencaoVendaId] IS NULL) OR ([MensalidadeId] IS NULL AND [IntencaoVendaId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_AsaasBaixa_Valor", "[Valor] > 0");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasClienteVinculo", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1219,6 +1297,25 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.ToTable("VerificacaoAcessoBeneficiario", (string)null);
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasBaixaFinanceira", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.AsaasCobrancaVinculo", null)
+                        .WithMany()
+                        .HasForeignKey("AsaasCobrancaVinculoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PVHSAUDE.Domain.Entities.IntencaoVenda", null)
+                        .WithMany()
+                        .HasForeignKey("IntencaoVendaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PVHSAUDE.Domain.Entities.Mensalidade", null)
+                        .WithMany()
+                        .HasForeignKey("MensalidadeId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasClienteVinculo", b =>
