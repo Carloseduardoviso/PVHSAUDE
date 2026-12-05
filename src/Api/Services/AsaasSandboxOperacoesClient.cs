@@ -8,7 +8,8 @@ using PVHSAUDE.Domain.Entities;
 namespace PVHSAUDE.Api.Services;
 
 public sealed record AsaasClienteResumo(string Id, string ReferenciaExterna);
-public sealed record AsaasCobrancaResumo(string Id, string ReferenciaExterna, string Status, string? UrlFatura);
+public sealed record AsaasCobrancaResumo(string Id, string ReferenciaExterna, string Status, string? UrlFatura,
+    decimal? Valor = null, string? ClienteId = null);
 
 /// <summary>
 /// Operacoes primitivas de homologacao. Nao executar POST sem reserva persistente,
@@ -112,8 +113,12 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
     {
         string? fatura = item.TryGetProperty("invoiceUrl", out var url) && url.ValueKind == JsonValueKind.String
             ? url.GetString() : null;
+        decimal? valor = item.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Number
+            ? v.GetDecimal() : null;
+        string? cliente = item.TryGetProperty("customer", out var c) && c.ValueKind == JsonValueKind.String
+            ? c.GetString() : null;
         return new AsaasCobrancaResumo(CampoObrigatorio(item, "id"), referencia,
-            CampoObrigatorio(item, "status"), fatura);
+            CampoObrigatorio(item, "status"), fatura, valor, cliente);
     }
 
     public async Task<AsaasClienteResumo> CriarClienteAsync(Guid vinculoId, string nome, string cpfCnpj,

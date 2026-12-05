@@ -76,6 +76,9 @@ builder.Services.AddHttpClient<AsaasSandboxConsultaClient>(client => client.Time
 // O dispatcher transacional sera a unica via para uso deste cliente futuramente.
 builder.Services.AddHttpClient<AsaasSandboxOperacoesClient>(client => client.Timeout = TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+// Sem endpoint, job ou agendamento: apenas infraestrutura interna para homologacao.
+builder.Services.AddScoped<AsaasCobrancaReservaStore>();
+builder.Services.AddScoped<AsaasCobrancaOrquestrador>();
 builder.Services.AddMemoryCache();
 
 builder.Services.AddDataProtection();
