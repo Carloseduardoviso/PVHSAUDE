@@ -5,6 +5,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if ($EmailAlerta -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') { throw 'Email de alerta invalido.' }
+# O endereço deve ser revalidado no momento da criação. Quick Tunnels são efêmeros.
+if (-not $ConfirmarCadastro) { Write-Host 'PREVIEW: sem autorizacao de escrita; nenhum webhook sera criado.' }
 $apiSecrets = Join-Path $env:APPDATA 'Microsoft\UserSecrets\PVHSAUDE.Api-8f425b31-2df4-4cc9-b41e-94a90b95f418\secrets.json'
 $tokenFile = Join-Path $env:LOCALAPPDATA 'PVHSAUDE\AsaasSandbox\webhook-receiver.token'
 if (!(Test-Path $apiSecrets) -or !(Test-Path $tokenFile)) { throw 'Credenciais locais de Sandbox incompletas.' }
@@ -24,10 +26,18 @@ if (@($existing.data).Count -gt 0) {
     throw 'Cadastro automatico interrompido: revisar webhooks existentes antes de adicionar.'
 }
 $health = Invoke-WebRequest -Uri ($BaseUrl.TrimEnd('/') + '/health') -UseBasicParsing -TimeoutSec 20
-if ($health.StatusCode -ne 200 -or $health.Content -notmatch 'sandbox-only') {
-    throw 'Endpoint temporario nao confirmou ambiente isolado.'
+if ($health.StatusCode -ne 200 -or $health.Content -notmatch 'sandbox-only' -or $health.Content -notmatch '"financeiro":"disabled"') {
+    throw 'Endpoint temporario nao confirmou ambiente isolado e financeiro desabilitado.'
 }
-Write-Host 'PASS: Endpoint HTTPS acessivel e isolado. API Sandbox autenticada.'
+# Garante que a rota de webhook responde 401 sem o segredo, sem criar eventos.
+try {
+    Invoke-WebRequest -Uri $target -Method Post -UseBasicParsing -ContentType 'application/json' -Body '{}' -TimeoutSec 20 -ErrorAction Stop | Out-Null
+    throw 'Endpoint publico aceitou POST nao autenticado.'
+} catch {
+    $status = [int]$_.Exception.Response.StatusCode
+    if ($status -ne 401) { throw "Endpoint nao confirmou autenticacao obrigatoria; HTTP $status" }
+}
+Write-Host 'PASS: Endpoint HTTPS isolado; financeiro desabilitado; POST sem token rejeitado. API Sandbox autenticada.'
 if (!$ConfirmarCadastro) {
     Write-Host 'MODO PREVIEW: nenhum webhook criado. Use -ConfirmarCadastro somente durante a janela de homologacao.'
     return

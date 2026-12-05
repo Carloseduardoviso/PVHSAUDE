@@ -32,3 +32,10 @@
 - Em janela temporaria, novo Cloudflare Quick Tunnel forneceu https://lit-assists-lodging-colony.trycloudflare.com, validado por scripts/Testar-Webhook-Asaas-Https.ps1: health HTTP 200, sem token 401, evento sintetico e reenvio 200/200, um unico registro nao conciliado no SQL exclusivo. O receptor e o tunel foram encerrados; essa URL nao permanece valida para cadastro futuro.
 - A proxima fase requer email de alerta valido do responsavel e HTTPS estavel ou tunel ativo durante todo o ensaio, cadastro inicialmente inativo, ativacao controlada e teste real de evento originado no Asaas. Desativar/remover o webhook temporario assim que o tunel for encerrado para evitar fila interrompida. Banco principal, pagamentos e worker de producao permanecem desabilitados.
 - Referencias: https://docs.asaas.com/reference/criar-novo-webhook e https://docs.asaas.com/docs/criar-novo-webhook-pela-api .
+
+## Etapa 01.27 — Preflight seguro do cadastro no Asaas Sandbox (05/12/2026)
+
+- O script de cadastro recebeu verificacao adicional: antes de qualquer POST exige que GET /health confirme sandbox-only e financeiro disabled e que POST sem asaas-access-token devolva exatamente HTTP 401.
+- Receptor isolado e Quick Tunnel HTTPS iniciados temporariamente, com URL efemera para o preflight. Executado scripts/Cadastrar-Webhook-Asaas-Sandbox.ps1 em PREVIEW com email de exemplo somente para exercitar validacoes (nao autorizado como destinatario real). API Sandbox autenticada, GET /v3/webhooks consultado, endpoint HTTPS isolado e sem token rejeitado. Preflight aprovado; sem ConfirmarCadastro, nenhuma configuracao criada na conta.
+- Tunel e receptor encerrados apos teste. Nenhum webhook real configurado, nenhum evento originado no Asaas recebido e nenhuma alteracao no banco principal.
+- Para continuar a criacao real ainda falta um email de alertas informado ou aprovado pelo responsavel, alem de tunel HTTPS ativo no momento do registro. Nao usar email de exemplo em producao nem cadastro real.
