@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Web.Models;
 using Web.Services;
 namespace PVHSAUDE.Web.Areas.Administracao.Controllers;
-[Area("Administracao"), Authorize]
+[Area("Administracao"), Authorize(Roles = "Administrador,Gestor,Comum")]
 public class BannerController(BannerApiClient banners) : Controller
 {
     public async Task<IActionResult> Index(CancellationToken ct)
@@ -12,15 +12,15 @@ public class BannerController(BannerApiClient banners) : Controller
         catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !ct.IsCancellationRequested)
         { ViewData["Erro"] = "Não foi possível carregar os banners. Tente novamente."; return View(new List<BannerVm>()); }
     }
-    [HttpGet] public IActionResult Create() => View("Form", new BannerVm());
-    [HttpGet] public async Task<IActionResult> Edit(Guid id, CancellationToken ct)
+    [Authorize(Roles = "Administrador,Gestor"), HttpGet] public IActionResult Create() => View("Form", new BannerVm());
+    [Authorize(Roles = "Administrador,Gestor"), HttpGet] public async Task<IActionResult> Edit(Guid id, CancellationToken ct)
     {
         try { var b = await banners.ObterAsync(id, ct); return b is null ? NotFound() : View("Form", b); }
         catch (HttpRequestException) { TempData["Error"] = "Não foi possível carregar o banner."; return RedirectToAction(nameof(Index)); }
     }
-    [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(6_291_456)]
+    [Authorize(Roles = "Administrador,Gestor"), HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(6_291_456)]
     public Task<IActionResult> Create(BannerVm model, CancellationToken ct) { model.Id = Guid.Empty; return Salvar(model, ct); }
-    [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(6_291_456)]
+    [Authorize(Roles = "Administrador,Gestor"), HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(6_291_456)]
     public Task<IActionResult> Edit(Guid id, BannerVm model, CancellationToken ct)
     { if (id != model.Id) return Task.FromResult<IActionResult>(BadRequest()); return Salvar(model, ct); }
     private async Task<IActionResult> Salvar(BannerVm model, CancellationToken ct)
