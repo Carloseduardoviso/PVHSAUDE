@@ -445,10 +445,15 @@ body {
 
 /* Keep assistance outside the access forms and request summary. */
 body:has(.beneficiario-acesso, .carteirinha-page) .whatsapp-float {
-    position: static;
-    margin: 1rem 1rem 1rem auto;
-    display: flex;
+    position: fixed;
+    margin: 0;
+    display: grid;
+    place-items: center;
 }
+.portal-body .portal-footer { margin-top: auto; }
+.whatsapp-float { align-items: center; justify-content: center; padding: 0; }
+.whatsapp-float svg { display: block; flex-shrink: 0; }
+body:has(.carteirinha-page) .portal-footer-inner { padding-right: 6rem; }
 @media (max-width: 575.98px) {
     .beneficiario-acesso { padding-block: .75rem 1.5rem; }
     .beneficiario-acesso .login-brand img { width: min(140px, 65%); }
