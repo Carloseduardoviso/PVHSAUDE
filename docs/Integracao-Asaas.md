@@ -115,3 +115,12 @@ A interface IProvedorCobrancaExterna e o adaptador desabilitado nao realizam cha
 - **O pagamento nao cria beneficiario/dependentes, nao emite e nao ativa carteirinha automaticamente.** A validacao cadastral e a emissao continuam processos administrativos independentes. Nenhum endpoint ou worker executa a baixa automaticamente neste momento.
 - Testes `--asaas-adesao` passaram 14 verificacoes em SQL Server LocalDB temporario e respostas HTTP simuladas, incluindo atomicidade do status e baixa, pagamentos pendentes, divergencias, repeticoes, estornos e ausencia de emissao automatica. Suite `--asaas-baixa`, `--asaas-conciliacao` e `--asaas-webhook` e compilacao completa tambem passaram (0 erros e avisos).
 - Nao houve uso de credenciais reais, cobrancas reais ou migrations no banco principal. Escrita permanece desativada por padrao e restrita ao Sandbox.
+
+## Etapa 01.10 — Interface de seleção de pagamentos na página pública (05/12/2026)
+
+- A etapa Pagamento da página **Peça sua carteirinha** agora oferece seleção de Pix, boleto bancário e cartão de crédito, com revisão dinâmica do meio escolhido e layout responsivo existente. Os dados de cartão serão informados apenas em futuro checkout seguro Asaas, nunca coletados diretamente neste formulário.
+- A antiga chave Pix estática (CNPJ) e o botão de copiar foram retirados desta tela, eliminando o fluxo legado que registrava uma intenção de venda apenas ao copiar a chave. Isso evita misturar transferência manual sem rastreamento com o futuro fluxo Asaas.
+- Exibe aviso claro de que **pagamentos online estão em homologação**. Nenhum botão emite cobrança nem promete QR Code, boleto ou checkout enquanto os serviços de cliente, cobrança e consulta pública não estiverem ligados e homologados no Sandbox.
+- O passo de revisão continua sem envio público de dados; preserva dados digitados somente no navegador e mostra a forma de pagamento selecionada. O endpoint administrativo pré-existente de intenção de venda permanece inalterado.
+- Testes `--asaas-checkout` (8 verificações), `--asaas-adesao` (14 verificações), validação `node --check` e compilação da solução aprovados, com 0 erros e 0 avisos.
+- **Pendente antes de habilitar checkout:** criar fluxo transacional para vincular cliente e reserva no backend, autorização e proteção antiabuso, envio seguro do usuário ao checkout, geração de Pix/boleto pelo Asaas, acompanhamento e confirmação, homologação com credenciais Sandbox; nenhuma cobrança real efetuada nesta etapa.

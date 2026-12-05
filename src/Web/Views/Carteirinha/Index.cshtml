@@ -64,20 +64,18 @@
                 </section>
                 <section data-step="3" aria-labelledby="pagamento-title" hidden>
                     <h2 id="pagamento-title" tabindex="-1">Como você prefere pagar?</h2>
-                    <p class="carteirinha-muted">Faça o pagamento da sua carteirinha via Pix.</p>
-                    <div class="carteirinha-pix-box">
-                        <span class="carteirinha-pix-label">Chave Pix (CNPJ)</span>
-                        <strong id="carteirinha-pix-chave">68.895.181/0001-03</strong>
-                        <button type="button" class="carteirinha-link" id="copiar-pix">Copiar chave Pix</button>
-                        <span class="carteirinha-pix-status" id="pix-status" role="status" aria-live="polite"></span>
+                    <p class="carteirinha-muted">Escolha como deseja pagar. A emissão de cobranças pelo Asaas está em homologação.</p>
+                    <div class="carteirinha-payments" role="radiogroup" aria-label="Meio de pagamento">
+                        <label><input type="radio" name="pagamento" value="Pix" checked /><span><strong>Pix</strong><small>QR Code ou código copia e cola gerado pelo Asaas.</small></span></label>
+                        <label><input type="radio" name="pagamento" value="Boleto" /><span><strong>Boleto bancário</strong><small>Boleto oficial com vencimento gerado pelo Asaas.</small></span></label>
+                        <label><input type="radio" name="pagamento" value="Cartão de crédito" /><span><strong>Cartão de crédito</strong><small>Dados informados no checkout seguro do Asaas, quando disponível.</small></span></label>
                     </div>
-                    <input type="hidden" name="pagamento" value="Pix" />
-                    <p class="carteirinha-payment-note" id="payment-note" aria-live="polite">Após realizar o Pix, confira os dados e finalize a solicitação.</p>
-                    <div class="carteirinha-notice">As opções de cartão de crédito e débito estão temporariamente indisponíveis. O pagamento será confirmado após a identificação do Pix.</div>
+                    <p class="carteirinha-payment-note" id="payment-note" role="status" aria-live="polite">Pix selecionado. A emissão da cobrança está em homologação.</p>
+                    <div class="carteirinha-notice" id="carteirinha-pagamento-indisponivel" role="status">Pagamento online em implantação. Não há QR Code, boleto ou link de cartão disponível neste momento. Não efetue transferências fora de uma cobrança oficial gerada pelo Asaas.</div>
                 </section>
                 <div class="carteirinha-actions"><button type="button" class="carteirinha-link" id="step-back" hidden>← Voltar e editar</button><button type="button" class="carteirinha-primary" id="step-next">Próximo passo <span aria-hidden="true">→</span></button></div>
             </form>
-            <section id="carteirinha-review" hidden aria-labelledby="review-title"><h2 id="review-title" tabindex="-1">Revise sua solicitação</h2><p>Confira os dados que você preencheu.</p><dl id="review-values" class="carteirinha-review-values"></dl><div class="carteirinha-notice">Seus dados ainda não foram enviados. A finalização da solicitação estará disponível após a configuração do atendimento e do pagamento.</div><button type="button" class="carteirinha-link" id="review-back">← Voltar e editar</button></section>
+            <section id="carteirinha-review" hidden aria-labelledby="review-title"><h2 id="review-title" tabindex="-1">Revise sua solicitação</h2><p>Confira os dados que você preencheu.</p><dl id="review-values" class="carteirinha-review-values"></dl><div class="carteirinha-notice">Seus dados ainda não foram enviados. A contratação online será liberada após a homologação do Asaas. Nenhum pagamento é solicitado nesta página enquanto isso.</div><button type="button" class="carteirinha-link" id="review-back">← Voltar e editar</button></section>
             <noscript><p class="carteirinha-notice">Ative o JavaScript do navegador para preencher as etapas.</p></noscript>
         </div>
         <aside class="carteirinha-summary" aria-labelledby="summary-title">
