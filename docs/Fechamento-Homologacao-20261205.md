@@ -32,3 +32,14 @@
 ## Observação técnica
 
 O arquivo `graphify-out/cache/last_query_stamp` permanece modificado localmente como cache de ferramenta; não faz parte da entrega.
+
+## Validação integrada final na main — 05/12/2026
+
+- Branch ativa: `main`; execução de `scripts/Testar-AmbienteFinanceiro.ps1` no DESKTOP-MI73RHO, PID 29140, **exit 0**, 157,09 segundos.
+- Ambiente isolado: `PVHSAUDE_Homologacao_0404_20261203`; nenhum banco de produção foi migrado ou publicado.
+- Aprovados: autenticação administrativa e antiforgery, painel financeiro, mensalidades, CSV, contratos, cancelamentos, estornos, indicadores, pagamentos concorrentes, inadimplência, estados APTO/INAPTO, login credenciado e isolamento administrativo.
+- Aprovados: ativação do beneficiário com credencial temporária sem e-mail, bloqueio de reutilização, login e páginas autenticadas Dados, Plano, Pagamentos, Dependentes, Carteirinha e AlterarSenha.
+- Aprovados: bloqueio e reativação de contas, revogação de JWT e cookie, proibição de bloqueio por beneficiário.
+- Logs locais da execução: `C:\Users\CARLOS~1\AppData\Local\Temp\PVHSAUDE-homologacao-6512d6f172bc45efa890fa361afd073e`.
+- **Conclusão: homologação técnica integrada aprovada.** Não equivale a inspeção visual completa ou aceite do cliente.
+- **Produção ainda condicionada** à validação do destino do banco/backup e à definição formal do fluxo de cadastro/recuperação. Cadastro somente com CPF continua desativado fora de Development; recuperação autônoma sem e-mail não existe, com alternativa assistida pela administração.
