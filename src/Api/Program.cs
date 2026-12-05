@@ -83,6 +83,8 @@ builder.Services.AddHttpClient<AsaasSandboxOperacoesClient>(client => client.Tim
 builder.Services.AddScoped<AsaasCobrancaReservaStore>();
 builder.Services.AddScoped<AsaasCobrancaOrquestrador>();
 builder.Services.AddScoped<AsaasWebhookInbox>();
+// Conciliador interno apenas para homologacao; sem worker ou rota publica.
+builder.Services.AddScoped<AsaasWebhookConciliador>();
 builder.Services.AddMemoryCache();
 
 builder.Services.AddDataProtection();

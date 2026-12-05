@@ -1,0 +1,119 @@
+using System.Net;
+using System.Text;
+using Infra.Data.Base;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using PVHSAUDE.Api.Services;
+using PVHSAUDE.Domain.Entities;
+using PVHSAUDE.Domain.Enuns;
+
+internal static class AsaasConciliacaoTests
+{
+    public static async Task Run()
+    {
+        static void Check(bool ok, string descricao)
+        {
+            if (!ok) throw new Exception("FAIL: " + descricao);
+            Console.WriteLine("PASS: " + descricao);
+        }
+        var nomeBanco = "PVHSAUDE_AsaasConciliacao_" + Guid.NewGuid().ToString("N")[..9];
+        var opcoes = new DbContextOptionsBuilder<Context>().UseSqlServer(
+            "Server=(localdb)\\MSSQLLocalDB;Database=" + nomeBanco +
+            ";Integrated Security=True;TrustServerCertificate=True;Connect Timeout=20").Options;
+        await using var db = new Context(opcoes, null!);
+        try
+        {
+            await db.Database.MigrateAsync();
+            Check(db.Database.GetDbConnection().Database == nomeBanco, "Conciliacao usa banco isolado");
+
+            var data = new DateTime(2026, 12, 5);
+            var plano = new Plano("Plano conciliacao", null, 49.90m, Periodicidade.Mensal, null);
+            var beneficiario = new Beneficiario("Beneficiario teste", "00000000000",
+                new DateTime(1990, 1, 1), plano.Id, data, data.AddYears(1));
+            var contrato = new Contrato("CONCILIACAO-" + Guid.NewGuid().ToString("N")[..8],
+                beneficiario.Id, plano.Id, 49.90m, Periodicidade.Mensal, data, data.AddMonths(1));
+            var parcela = new Mensalidade(contrato, 1);
+            var vinculoCliente = new AsaasClienteVinculo(beneficiario.Id, null);
+            vinculoCliente.VincularCliente("cus_conciliacao");
+            var vinculoCobranca = new AsaasCobrancaVinculo(Guid.NewGuid(), parcela.Id, null,
+                49.90m, parcela.DataVencimento, "PIX");
+            vinculoCobranca.MarcarResultadoIncerto();
+            vinculoCobranca.VincularCobranca("pay_conciliacao");
+            var evento = new AsaasEventoWebhook("evt_conciliacao", "PAYMENT_RECEIVED", "pay_conciliacao");
+            db.AddRange(plano, beneficiario, contrato, parcela, vinculoCliente, vinculoCobranca, evento);
+            await db.SaveChangesAsync();
+
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
+            {
+                ["Asaas:Enabled"] = "true", ["Asaas:Environment"] = "Sandbox",
+                ["Asaas:SandboxWebhooksEnabled"] = "true", ["Asaas:ApiKey"] = "chave-teste"
+            }).Build();
+            var bloqueado = new ConfigurationBuilder().AddInMemoryCollection(
+                new Dictionary<string,string?>()).Build();
+            var fake = new FakeHandler();
+            using var http = new HttpClient(fake);
+            var cliente = new AsaasSandboxOperacoesClient(http, config);
+            await using var contexto = new Context(opcoes, null!);
+            var conciliador = new AsaasWebhookConciliador(contexto, cliente, config);
+            try
+            {
+                await new AsaasWebhookConciliador(contexto, cliente, bloqueado)
+                    .ConciliarAsync(evento.EventoId, default);
+                throw new Exception("FAIL: Conciliacao inativa");
+            }
+            catch (InvalidOperationException) { Console.WriteLine("PASS: Conciliacao inativa bloqueada"); }
+            Check(fake.Requests == 0, "Conciliacao desabilitada nao chama API");
+
+            void Responder(decimal valor, string pagador, string cobrancaId = "pay_conciliacao") =>
+                fake.Enqueue("{\"data\":[{\"id\":\"" + cobrancaId +
+                    "\",\"externalReference\":\"" + vinculoCobranca.ReferenciaExterna +
+                    "\",\"status\":\"RECEIVED\",\"value\":" +
+                    valor.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                    ",\"customer\":\"" + pagador + "\"}],\"hasMore\":false}");
+
+            Responder(1m, "cus_conciliacao");
+            Check(!await conciliador.ConciliarAsync(evento.EventoId, default),
+                "Valor divergente nao confirma evento");
+            Check((await db.AsaasEventos.AsNoTracking().SingleAsync()).ProcessadoEmUtc is null,
+                "Evento divergente permanece pendente");
+
+            Responder(49.90m, "cus_estranho");
+            Check(!await conciliador.ConciliarAsync(evento.EventoId, default),
+                "Cliente desconhecido nao confirma evento");
+
+            Responder(49.90m, "cus_conciliacao", "pay_diferente");
+            Check(!await conciliador.ConciliarAsync(evento.EventoId, default),
+                "Identificador remoto diferente nao confirma evento");
+
+            Responder(49.90m, "cus_conciliacao");
+            Check(await conciliador.ConciliarAsync(evento.EventoId, default),
+                "Evento valido conciliado com API e SQL");
+            Check((await db.AsaasEventos.AsNoTracking().SingleAsync()).ProcessadoEmUtc is not null,
+                "Conciliacao registra data de processamento");
+            Check(await db.Pagamentos.CountAsync() == 0,
+                "Conciliacao nao registra baixa financeira sem origem auditavel");
+            Check(!await conciliador.ConciliarAsync(evento.EventoId, default),
+                "Evento conciliado nao e processado novamente");
+            Check(fake.Requests == 4, "Evento repetido nao consulta novamente o Asaas");
+        }
+        finally { await db.Database.EnsureDeletedAsync(); }
+    }
+
+    private sealed class FakeHandler : HttpMessageHandler
+    {
+        private readonly Queue<string> _responses = new();
+        public int Requests { get; private set; }
+        public void Enqueue(string value) => _responses.Enqueue(value);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            Requests++;
+            if (!_responses.TryDequeue(out var result))
+                throw new InvalidOperationException("HTTP nao previsto no teste.");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(result, Encoding.UTF8, "application/json")
+            });
+        }
+    }
+}

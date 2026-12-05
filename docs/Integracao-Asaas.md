@@ -76,3 +76,12 @@ A interface IProvedorCobrancaExterna e o adaptador desabilitado nao realizam cha
 - Teste `--asaas-webhook` em banco SQL Server LocalDB temporario por GUID passou verificacoes de token, limites HTTP, JSON, duplicatas, concorrencia e isolamento dos registros. Banco temporario eliminado ao final.
 - Documentacao oficial: https://docs.asaas.com/docs/receba-eventos-do-asaas-no-seu-endpoint-de-webhook e https://docs.asaas.com/docs/eventos-de-webhooks .
 - **Pendente:** worker conciliador idempotente, consulta do status/valor/pagador no Asaas, tratamento de estorno e cancelamento, baixas financeiras e teste com Sandbox real antes de configurar o endpoint no painel Asaas.
+
+## Etapa 01.06 — Conciliação independente dos eventos recebidos (05/12/2026)
+
+- Implementado `AsaasWebhookConciliador` no backend para validar eventos já armazenados na inbox contra uma consulta autenticada ao **Asaas Sandbox**. Não há rota pública ou worker automático associado.
+- A conciliação exige configuração `Asaas:Enabled=true`, `Environment=Sandbox`, `SandboxWebhooksEnabled=true` e chave protegida. Verifica identificador da cobrança, referência externa persistida, valor total exato e vínculo do cliente Asaas ao titular ou à solicitação de carteirinha.
+- Utiliza `sp_getapplock` por identificador do evento no SQL Server e marca `ProcessadoEmUtc` uma única vez. Eventos desconhecidos ou divergentes permanecem pendentes, sem baixa financeira. A consulta remota não interpreta dados do webhook como pagamento confirmado.
+- **Importante:** o registro `ProcessadoEmUtc` nesta etapa significa **evento conciliado**, não mensalidade paga. O sistema não registra `Pagamento`, não marca `IntencaoVenda` como paga, não ativa carteirinha e não envia notificações. A baixa automática com um registro financeiro auditável e controle de estornos será implementada separadamente.
+- Testes `--asaas-conciliacao` executados com SQL Server LocalDB em banco temporário e respostas HTTP simuladas: configuração desligada, cobrança inexistente, valor, cliente e identificador divergentes, conciliação válida e reentrada idempotente. Todas as verificações passaram, sem modificar o banco principal ou chamar a API real.
+- Testes anteriores `--asaas` e `--asaas-webhook` e compilação completa da solução aprovados. Ambiente de produção permanece desativado para cobranças.
