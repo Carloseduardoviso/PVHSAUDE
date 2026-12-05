@@ -10,6 +10,7 @@ using PVHSAUDE.Domain.Enuns;
 using PVHSAUDE.Web.Controllers;
 using Web.Services;
 
+if (args.Contains("--asaas-adesao")) { await AsaasAdesaoTests.Run(); return; }
 if (args.Contains("--asaas-baixa")) { await AsaasBaixaTests.Run(); return; }
 if (args.Contains("--asaas-conciliacao")) { await AsaasConciliacaoTests.Run(); return; }
 if (args.Contains("--asaas-webhook")) { await AsaasWebhookTests.Run(); return; }

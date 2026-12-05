@@ -105,3 +105,13 @@ A interface IProvedorCobrancaExterna e o adaptador desabilitado nao realizam cha
 - Cobertura de `--asaas-baixa`: pagamento externo quita mensalidade, lancamento manual excedente rejeitado, estorno reabre saldo e situacao vencida. Regressao: `--financeiro` (110 verificacoes), `--financeiro-administrativo` (16), `--asaas-sql`, build completo aprovado com 0 erros e 0 avisos.
 - A fonte financeira externa so sera preenchida quando forem habilitadas as flags Sandbox em ambiente devidamente configurado; nao existe worker automatico de baixa ativo e o banco de producao permanece sem migrations aplicadas por esta etapa.
 - **Pendente:** testes de ponta a ponta com credenciais reais do Sandbox e eventual conciliacao com IntencaoVenda/ativacao da carteirinha. Nao ativar modo de producao sem homologacao, autorizacao e backup verificado.
+
+## Etapa 01.09 — Status de solicitacao vinculado ao pagamento Asaas (05/12/2026)
+
+- A baixa Asaas conciliada de uma `IntencaoVenda` agora atualiza `Status` de `AguardandoPagamento` para `PagamentoEfetuado` **na mesma transacao SQL** que registra o lancamento auditavel de `AsaasBaixaFinanceira`.
+- Confirmacoes repetidas nao geram novas baixas nem alteram novamente o status. Eventos pendentes, valores/pagadores divergentes e configuracao Sandbox desativada nao modificam a solicitacao.
+- Um estorno autenticado e conciliado da mesma cobranca Asaas reverte o status para `AguardandoPagamento` na mesma transacao do registro de estorno. A reversao so ocorre quando existe baixa ativa da cobranca e status atual compativel.
+- Novos metodos de dominio `IntencaoVenda.ConfirmarPagamentoAsaas` e `ReverterPagamentoAsaas` encapsulam transicoes idempotentes, separadas da alteracao administrativa de status existente.
+- **O pagamento nao cria beneficiario/dependentes, nao emite e nao ativa carteirinha automaticamente.** A validacao cadastral e a emissao continuam processos administrativos independentes. Nenhum endpoint ou worker executa a baixa automaticamente neste momento.
+- Testes `--asaas-adesao` passaram 14 verificacoes em SQL Server LocalDB temporario e respostas HTTP simuladas, incluindo atomicidade do status e baixa, pagamentos pendentes, divergencias, repeticoes, estornos e ausencia de emissao automatica. Suite `--asaas-baixa`, `--asaas-conciliacao` e `--asaas-webhook` e compilacao completa tambem passaram (0 erros e avisos).
+- Nao houve uso de credenciais reais, cobrancas reais ou migrations no banco principal. Escrita permanece desativada por padrao e restrita ao Sandbox.

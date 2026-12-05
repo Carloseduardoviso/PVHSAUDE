@@ -114,6 +114,9 @@ public sealed class AsaasBaixaFinanceiraService(
                 if (intencao is null || intencao.Status != StatusIntencaoVenda.AguardandoPagamento ||
                     intencao.ValorTotal != cobranca.Valor)
                     return false;
+                // A confirmacao e a baixa compartilham a mesma transacao SQL.
+                // Nao cria beneficiario nem libera carteirinha sem validacao cadastral.
+                intencao.ConfirmarPagamentoAsaas();
             }
             else return false;
 
@@ -123,6 +126,13 @@ public sealed class AsaasBaixaFinanceiraService(
         {
             // Estorno somente de uma baixa anteriormente confirmada e conciliada.
             if (baixa is null || baixa.EstornadoEmUtc is not null) return false;
+            if (cobranca.IntencaoVendaId is Guid intencaoId)
+            {
+                var intencao = await db.IntencoesVenda.SingleOrDefaultAsync(x => x.Id == intencaoId, ct);
+                if (intencao is null || intencao.Status != StatusIntencaoVenda.PagamentoEfetuado)
+                    return false;
+                intencao.ReverterPagamentoAsaas();
+            }
             baixa.Estornar(eventoId);
         }
         await db.SaveChangesAsync(ct);
