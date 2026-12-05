@@ -49,6 +49,9 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("asaas-webhook", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -79,6 +82,7 @@ builder.Services.AddHttpClient<AsaasSandboxOperacoesClient>(client => client.Tim
 // Sem endpoint, job ou agendamento: apenas infraestrutura interna para homologacao.
 builder.Services.AddScoped<AsaasCobrancaReservaStore>();
 builder.Services.AddScoped<AsaasCobrancaOrquestrador>();
+builder.Services.AddScoped<AsaasWebhookInbox>();
 builder.Services.AddMemoryCache();
 
 builder.Services.AddDataProtection();

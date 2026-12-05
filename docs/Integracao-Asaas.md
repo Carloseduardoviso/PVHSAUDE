@@ -66,3 +66,13 @@ A interface IProvedorCobrancaExterna e o adaptador desabilitado nao realizam cha
 - Criado teste `--asaas-sql` com SQL Server LocalDB **em banco temporário identificado por GUID**. Ele aplica migrations nesse banco isolado, valida dois workers concorrentes, correspondência de valor e vencimento, transição durável, retorno ao vínculo e repetição sem POST, e remove o banco após o teste. O banco principal `PVHSAUDE` não é acessado.
 - `--asaas` continua com testes HTTP simulados. Os testes de SQL verificam isolamento transacional real, sem chamadas externas.
 - **Pendente para uso pelas telas:** autorização por contrato/titular, vínculo de clientes pagadores, agendamento de processamento/reconciliador, testes de respostas inconclusivas após escrita e eventuais falhas de persistência, webhook autenticado, confirmação e baixa idempotente, e homologação Asaas Sandbox com chave própria. Não publicar pagamentos reais nesta etapa.
+
+## Etapa 01.05 — Recebimento autenticado de webhooks Sandbox (05/12/2026)
+
+- Criado `POST /api/integracoes/asaas/webhook` com protecao de taxa, limite de corpo de 32 KiB mesmo em requisições sem Content-Length, limite de profundidade JSON e token `asaas-access-token` verificado por comparacao de hash em tempo constante.
+- Exige `Asaas:Enabled=true`, `Asaas:Environment=Sandbox`, `Asaas:SandboxWebhooksEnabled=true` e `Asaas:WebhookAuthToken` com 32–255 caracteres sem espacos. O token de webhook deve ser **diferente** da chave de API. Todas as flags estao desligadas por padrao e credenciais nao devem ser gravadas no Git.
+- Implementado `AsaasWebhookInbox`: valida eventos `PAYMENT_*`, identifica `payment.id` e persiste `AsaasEventoWebhook` com chave primaria unica `EventoId`. Duplicatas SQL (inclusive concorrentes) retornam HTTP 200 sem criar outro registro; erros invalidos retornam 400; autenticação ausente/incorreta retorna 401.
+- O endpoint **nao registra pagamento, nao atualiza mensalidade, nao altera carteirinha e nao habilita pagamentos**; um worker separado devera reconciliar o evento contra a consulta autenticada do Asaas antes de qualquer baixa financeira.
+- Teste `--asaas-webhook` em banco SQL Server LocalDB temporario por GUID passou verificacoes de token, limites HTTP, JSON, duplicatas, concorrencia e isolamento dos registros. Banco temporario eliminado ao final.
+- Documentacao oficial: https://docs.asaas.com/docs/receba-eventos-do-asaas-no-seu-endpoint-de-webhook e https://docs.asaas.com/docs/eventos-de-webhooks .
+- **Pendente:** worker conciliador idempotente, consulta do status/valor/pagador no Asaas, tratamento de estorno e cancelamento, baixas financeiras e teste com Sandbox real antes de configurar o endpoint no painel Asaas.
