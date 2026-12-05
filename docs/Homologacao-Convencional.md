@@ -23,3 +23,10 @@ A primeira execução parou durante a espera de 61 segundos entre logins, com co
 
 ## Restrições para produção
 Não houve teste de hospedagem no IIS ou em servidor definitivo, fluxo real de e-mail, câmera física ou integração Asaas. O endpoint /health confirma a resposta HTTP e não verifica todos os serviços dependentes. Configurações de produção, credenciais externas protegidas, HTTPS público, backup/restauração e aceite do cliente permanecem pendentes. Não autoriza implantação em produção.
+## Reteste de 05/12/2026 — DESKTOP-MI73RHO
+- Script Testar-AmbienteFinanceiro.ps1, PID 15120: codigo de saida 0, 156,38 segundos, compilacao sem erros ou avisos.
+- API e Web locais, financeiro, ativacao por credencial temporaria sem email, rejeicao de credencial invalida e reutilizada, login com nova senha, areas autenticadas e revogacao de JWT/cookie aprovados.
+- Banco isolado PVHSAUDE_Homologacao_0404_20261203; logs temporarios PVHSAUDE-homologacao-ff65fdc78cdd4a0d8473639cc3153e1d.
+- Nao substitui aceite comercial, validacao SMTP, camera fisica ou autorizacao de producao.
+
+- Reteste integrado PID 34216: codigo 0, 150,24s, compilacao sem erros ou avisos; financeiro, beneficiario, credenciado e isolamento administrativo aprovados. Responsividade autenticada ainda pendente.

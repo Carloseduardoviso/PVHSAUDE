@@ -50,22 +50,22 @@ internal static class AreaBeneficiarioTests
             Cpf = "123.456.789-01", Senha = "senha-segura-123"
         }, CancellationToken.None);
         var conta = usuarios.Items.Single();
-        Check(conta.Role == Role.Beneficiario && !conta.Ativo && conta.BeneficiarioId is null && conta.CpfSolicitado == titular.Cpf,
-            "cadastro solicita acesso sem ativar conta ou vincular beneficiário");
-        Check((await service.ListarPendentesAsync(CancellationToken.None)).Any(x => x.UsuarioId == conta.Id),
-            "solicitação de titular fica pendente para verificação administrativa");
-        try
-        {
-            await service.MinhaAreaAsync(conta.Id, CancellationToken.None);
-            throw new Exception("Conta pendente acessou a área privada.");
-        }
-        catch (ServiceException ex) when (ex.Error == ServiceError.Unauthorized) { }
-        try
-        {
-            await service.AprovarAsync(conta.Id, titular.Id, CancellationToken.None);
-            throw new Exception("Aprovação antiga liberou conta sem emissão de credencial.");
-        }
-        catch (ServiceException ex) when (ex.Error == ServiceError.Validation) { }
+        Check(conta.Role == Role.Beneficiario && conta.Ativo && conta.BeneficiarioId == titular.Id && conta.CpfSolicitado == titular.Cpf,
+            "cadastro automático vincula e ativa titular sem confirmação por e-mail");
+        Check(!(await service.ListarPendentesAsync(CancellationToken.None)).Any(x => x.UsuarioId == conta.Id),
+            "titular criado automaticamente não permanece pendente");
+        Check((await service.MinhaAreaAsync(conta.Id, CancellationToken.None)).Nome == titular.Nome,
+            "titular cadastrado acessa sua própria área imediatamente");
+        var mapperCadastro = new MapperConfiguration(c => { c.AddExpressionMapping(); c.AddProfile<AutoMapperConfig>(); }, NullLoggerFactory.Instance).CreateMapper();
+        var jwtCadastro = new AppJwtService(Options.Create(new JwtSetting { SecretKey = new string('x', 64), Issuer = "tests", Audience = "tests" }));
+        var autenticacaoCadastro = new AuthService(usuarios, beneficiarios, new MemoryWork(), mapperCadastro, hasher, jwtCadastro);
+        var loginNovoCadastro = await autenticacaoCadastro.LoginCpfAsync(new LoginCpfBeneficiarioVm { Cpf = titular.Cpf, Senha = "senha-segura-123" }, CancellationToken.None);
+        Check(loginNovoCadastro.Usuario.UsuarioId == conta.Id, "senha escolhida no cadastro permite login imediato");
+        Check(conta.CriadoEmUtc.HasValue && conta.UltimoLoginUtc.HasValue && conta.UltimoLoginUtc >= conta.CriadoEmUtc,
+            "cadastro e login registram historico UTC");
+        var historico = (await service.ListarContasAsync(CancellationToken.None)).Single(x => x.UsuarioId == conta.Id);
+        Check(historico.CriadoEmUtc == conta.CriadoEmUtc && historico.UltimoLoginUtc == conta.UltimoLoginUtc,
+            "listagem administrativa retorna historico da conta");
         var credencialTitular = await service.EmitirAcessoAsync(titular.Cpf, CancellationToken.None);
         Check(conta.Ativo && conta.BeneficiarioId == titular.Id,
             "emissão administrativa vincula e ativa titular após conferência de identidade");
@@ -148,14 +148,10 @@ internal static class AreaBeneficiarioTests
             Cpf = "555.444.333-22", Senha = "senha-segura-456"
         }, CancellationToken.None);
         var contaDependente = usuarios.Items.Single(x => x.CpfSolicitado == "55544433322");
-        Check(!contaDependente.Ativo && contaDependente.BeneficiarioId is null,
-            "dependente também permanece pendente de verificação");
-        try
-        {
-            await service.MinhaAreaAsync(contaDependente.Id, CancellationToken.None);
-            throw new Exception("Dependente pendente acessou a área privada.");
-        }
-        catch (ServiceException ex) when (ex.Error == ServiceError.Unauthorized) { }
+        Check(contaDependente.Ativo && contaDependente.BeneficiarioId == titular.Id,
+            "dependente também recebe ativação automática");
+        Check((await service.MinhaAreaAsync(contaDependente.Id, CancellationToken.None)).EhDependente,
+            "dependente acessa sua área imediatamente após cadastro");
         var credencialDependente = await service.EmitirAcessoAsync(contaDependente.CpfSolicitado!, CancellationToken.None);
         var areaDependente = await service.MinhaAreaAsync(contaDependente.Id, CancellationToken.None);
         Check(contaDependente.BeneficiarioId == titular.Id && areaDependente.Nome == "Bruno Silva" && areaDependente.Cpf == "55544433322",
@@ -223,11 +219,13 @@ internal static class AreaBeneficiarioTests
 
         beneficiarios.Adicionar(new Beneficiario("Sem Conta", "98765432100", new DateTime(1994, 1, 1), plano.Id, DateTime.Today, DateTime.Today.AddYears(1)));
         var cadastroEndpoint = new AcessoBeneficiarioController(service);
-        foreach (var cpfTeste in new[] { "99988877766", titular.Cpf, "98765432100" })
-        {
-            Check(await cadastroEndpoint.Cadastro(new CadastroAcessoBeneficiarioVm { Cpf = cpfTeste, Senha = "senha-segura-123" }, CancellationToken.None) is AcceptedResult,
-                "cadastro público retorna 202 independentemente da existência de conta ou carteirinha");
-        }
+        Check(await cadastroEndpoint.Cadastro(new CadastroAcessoBeneficiarioVm { Cpf = "98765432100", Senha = "senha-segura-123" }, CancellationToken.None) is StatusCodeResult { StatusCode: 201 },
+            "cadastro público cria conta elegível sem aprovação");
+        Check(await cadastroEndpoint.Cadastro(new CadastroAcessoBeneficiarioVm { Cpf = titular.Cpf, Senha = "senha-segura-123" }, CancellationToken.None) is ConflictObjectResult,
+            "cadastro público impede CPF duplicado");
+        var semCarteirinha = await cadastroEndpoint.Cadastro(new CadastroAcessoBeneficiarioVm { Cpf = "99988877766", Senha = "senha-segura-123" }, CancellationToken.None);
+        Check(semCarteirinha is ObjectResult { Value: ValidationProblemDetails },
+            "cadastro público rejeita CPF sem carteirinha");
         var endpoint = new AuthController(auth);
         Check(await endpoint.LoginBeneficiario(new LoginCpfBeneficiarioVm { Cpf = "98765432100", Senha = "qualquer-senha" }, CancellationToken.None) is UnauthorizedResult,
             "CPF sem conta recebe a mesma resposta de senha incorreta");

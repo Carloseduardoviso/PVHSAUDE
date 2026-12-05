@@ -228,6 +228,8 @@ body {
 .portal-footer-copy { margin: 0; }
 .portal-footer-links { display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; }
 .portal-footer-links a { font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+/* Reserve space for the floating assistance button beside legal links. */
+.public-sidebar .portal-footer-inner { padding-right: 6rem; }
 .codigo-readonly {
     background-color: #d9dde2 !important;
     border-color: #9aa3ad !important;

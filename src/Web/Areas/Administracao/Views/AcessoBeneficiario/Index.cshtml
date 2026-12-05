@@ -1,55 +1,73 @@
 @model Web.Models.AcessosBeneficiarioVm
-@{ ViewData["Title"] = "Acessos dos beneficiários"; }
-<h1 class="h3 mb-3">Solicitações de acesso dos beneficiários</h1>
+@{
+    ViewData["Title"] = "Acessos dos beneficiários";
+    var busca = Context.Request.Query["busca"].ToString().Trim();
+    var situacao = Context.Request.Query["situacao"].ToString();
+    var linhas = Model.Contas.Select(c => (Id: c.UsuarioId, Nome: c.Nome, Cpf: c.Cpf, Situacao: c.Ativo ? "Ativo" : "Bloqueado", Criado: c.CriadoEmUtc, Ultimo: c.UltimoLoginUtc))
+        .Concat(Model.Pendentes.Select(c => (Id: c.UsuarioId, Nome: c.Nome, Cpf: c.CpfSolicitado, Situacao: "Pendente", Criado: (DateTime?)null, Ultimo: (DateTime?)null)))
+        .DistinctBy(c => c.Id).OrderBy(c => c.Nome).ToList();
+    string Digitos(string cpf) => new string(cpf.Where(char.IsDigit).ToArray());
+    string TipoConta(string cpf)
+    {
+        var numero = Digitos(cpf);
+        if (numero.Length != 11) return "Não identificado";
+        var titulares = Model.Beneficiarios.Count(b => Digitos(b.Cpf) == numero);
+        var dependentes = Model.Beneficiarios.Sum(b => b.Dependentes.Count(d => Digitos(d.Cpf) == numero));
+        return titulares + dependentes != 1 ? "Não identificado" : titulares == 1 ? "Titular" : "Dependente";
+    }
+    var cpfBusca = new string(busca.Where(char.IsDigit).ToArray());
+    var filtradas = linhas.Where(c => (string.IsNullOrEmpty(busca) || c.Nome.Contains(busca, StringComparison.OrdinalIgnoreCase) || (cpfBusca.Length > 0 && c.Cpf.Contains(cpfBusca))) && (string.IsNullOrEmpty(situacao) || c.Situacao == situacao)).ToList();
+}
+<h1 class="h3 mb-3">Acessos dos beneficiários</h1>
+@if (ViewData["Erro"] is string erro) { <div class="alert alert-danger">@erro</div> }
+@if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
+@if (TempData["Success"] is string success) { <div class="alert alert-success">@success</div> }
+@if (TempData["AcessoEmitido"] is string acessoEmitido) { <div class="alert alert-success" role="status"><strong>Acesso emitido:</strong> @acessoEmitido</div> }
 <div class="card mb-4"><div class="card-body">
-    <h2 class="h5">Emitir acesso para titular ou dependente</h2>
-    <p>Informe o CPF já cadastrado. A senha gerada aparece uma vez nesta tela; entregue-a ao titular ou dependente após confirmar a identidade. Emitir novamente substitui a senha anterior.</p>
+    <h2 class="h5">Gerar senha pelo CPF</h2>
+    <p>Confirme a identidade antes de entregar a senha. Gerar novamente substitui a senha anterior.</p>
     <form asp-action="Emitir" method="post" class="d-flex flex-wrap gap-2 align-items-end">
         <div><label for="cpf-acesso" class="form-label">CPF do titular ou dependente</label><input id="cpf-acesso" name="cpf" class="form-control" inputmode="numeric" required maxlength="14" /></div>
-        <button class="btn btn-primary" type="submit">Emitir senha de acesso</button>
+        <button class="btn btn-primary" type="submit">Gerar senha</button>
     </form>
 </div></div>
-@if (TempData["AcessoEmitido"] is string acessoEmitido) { <div class="alert alert-success" role="status"><strong>Acesso emitido:</strong> @acessoEmitido</div> }
 <section class="card mb-4"><div class="card-body">
     <h2 class="h5">Gerenciamento de acesso às contas</h2>
-    <p class="text-muted">O bloqueio impede novos acessos e invalida imediatamente os tokens anteriores. A reativação não restaura sessões antigas. Essa ação não modifica a validade da carteirinha ou o plano.</p>
-    @if (Model.Contas.Count == 0) { <p>Nenhuma conta vinculada encontrada.</p> }
+    <div class="row g-2 mb-3">
+    @foreach (var item in new[] { ("Total", linhas.Count), ("Ativos", linhas.Count(c => c.Situacao == "Ativo")), ("Pendentes", linhas.Count(c => c.Situacao == "Pendente")), ("Bloqueados", linhas.Count(c => c.Situacao == "Bloqueado")) })
+    {
+        <div class="col-6 col-lg-3"><div class="border rounded p-3"><div class="text-muted">@item.Item1</div><strong class="h4">@item.Item2</strong></div></div>
+    }
+    </div>
+    <form method="get" class="row g-2 mb-3 align-items-end">
+        <div class="col-sm-6"><label for="busca" class="form-label">Nome ou CPF</label><input id="busca" name="busca" value="@busca" class="form-control" /></div>
+        <div class="col-sm-3"><label for="situacao" class="form-label">Situação</label><select id="situacao" name="situacao" class="form-select"><option value="">Todas</option>@foreach(var s in new[]{"Ativo","Pendente","Bloqueado"}) { <option value="@s" selected="@(situacao == s)">@s</option> }</select></div>
+        <div class="col-sm-3"><button class="btn btn-primary">Pesquisar</button> <a asp-action="Index" class="btn btn-outline-secondary">Limpar</a></div>
+    </form>
+    @if (filtradas.Count == 0) { <p>Nenhuma conta encontrada.</p> }
     else
     {
-        <div class="table-responsive"><table class="table table-striped align-middle"><thead><tr><th>Nome</th><th>CPF</th><th>Situação do acesso</th><th>Ação</th></tr></thead><tbody>
-        @foreach (var conta in Model.Contas)
+        <div class="table-responsive"><table class="table table-striped align-middle"><thead><tr><th>Nome</th><th>CPF</th><th>Tipo de conta</th><th>Situação</th><th>Criação (UTC)</th><th>Último acesso (UTC)</th><th>Ações</th></tr></thead><tbody>
+        @foreach (var conta in filtradas)
         {
-            <tr><td>@conta.Nome</td><td>@conta.Cpf</td><td>@(conta.Ativo ? "Ativo" : "Bloqueado")</td><td>
-                <form asp-action="DefinirBloqueio" method="post" class="d-inline">
-                    <input type="hidden" name="usuarioId" value="@conta.UsuarioId" />
-                    <input type="hidden" name="bloquear" value="@(conta.Ativo ? "true" : "false")" />
-                    <button type="submit" class="btn btn-sm @(conta.Ativo ? "btn-outline-danger" : "btn-outline-success")" data-swal-confirm data-swal-title="@(conta.Ativo ? "Bloquear acesso?" : "Reativar acesso?")" data-swal-text="As sessões anteriores continuarão inválidas.">@(conta.Ativo ? "Bloquear acesso" : "Reativar acesso")</button>
+            <tr><td>@conta.Nome</td><td>@conta.Cpf</td><td>@TipoConta(conta.Cpf)</td><td>@conta.Situacao</td><td>@(conta.Criado?.ToString("dd/MM/yyyy HH:mm") ?? "Não informado")</td><td>@(conta.Ultimo?.ToString("dd/MM/yyyy HH:mm") ?? "Não informado")</td><td>
+            @if (conta.Situacao != "Bloqueado")
+            {
+                <form asp-action="Emitir" method="post" class="d-inline">
+                    <input type="hidden" name="cpf" value="@conta.Cpf" />
+                    <button type="submit" class="btn btn-sm btn-outline-primary" data-swal-confirm data-swal-title="Gerar senha?" data-swal-text="Confirme a identidade. A senha anterior será substituída.">@(conta.Situacao == "Pendente" ? "Liberar e gerar senha" : "Redefinir senha")</button>
                 </form>
+            }
+            @if (conta.Situacao != "Pendente")
+            {
+                <form asp-action="DefinirBloqueio" method="post" class="d-inline">
+                    <input type="hidden" name="usuarioId" value="@conta.Id" />
+                    <input type="hidden" name="bloquear" value="@(conta.Situacao == "Ativo" ? "true" : "false")" />
+                    <button type="submit" class="btn btn-sm @(conta.Situacao == "Ativo" ? "btn-outline-danger" : "btn-outline-success")" data-swal-confirm data-swal-title="Alterar acesso?" data-swal-text="As sessões anteriores continuarão inválidas.">@(conta.Situacao == "Ativo" ? "Bloquear acesso" : "Reativar acesso")</button>
+                </form>
+            }
             </td></tr>
         }
         </tbody></table></div>
     }
 </div></section>
-<p class="text-muted">Confirme a identidade da pessoa antes de vincular a conta ao cadastro. O sistema só permite vincular CPFs iguais.</p>
-@if (ViewData["Erro"] is string erro) { <div class="alert alert-danger">@erro</div> }
-@if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
-@if (TempData["Success"] is string success) { <div class="alert alert-success">@success</div> }
-@if (Model.Pendentes.Count == 0) { <div class="alert alert-info">Nenhuma solicitação pendente.</div> }
-else
-{
-    <div class="row g-3">
-    @foreach (var pedido in Model.Pendentes)
-    {
-        var correspondentes = Model.Beneficiarios.Where(x => new string(x.Cpf.Where(char.IsDigit).ToArray()) == pedido.CpfSolicitado).ToList();
-        <div class="col-12 col-lg-6"><article class="card h-100"><div class="card-body">
-            <h2 class="h5">@pedido.Nome</h2>
-            <p class="mb-1">E-mail: @pedido.Email</p><p>CPF solicitado: @pedido.CpfSolicitado</p>
-            @if (correspondentes.Count == 0) { <div class="alert alert-warning mb-0">Nenhum beneficiário com este CPF. Cadastre ou confira o beneficiário antes de liberar o acesso.</div> }
-            else
-            {
-                <form asp-action="Emitir" method="post"><input type="hidden" name="cpf" value="@pedido.CpfSolicitado" /><label class="form-label"><input type="checkbox" required /> Confirmei a identidade por canal confiavel.</label><button type="submit" class="btn btn-success">Emitir nova credencial</button></form>
-            }
-        </div></article></div>
-    }
-    </div>
-}

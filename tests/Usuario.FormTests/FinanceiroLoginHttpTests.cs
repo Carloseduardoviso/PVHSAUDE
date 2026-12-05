@@ -310,7 +310,7 @@ internal static class FinanceiroLoginHttpTests
    using var cw=new HttpClient(ch){BaseAddress=webClient.BaseAddress};
    // Preserve the production rate limit; wait for a new window before portal login.
    await Task.Delay(TimeSpan.FromSeconds(61));
-   var cadastro="Beneficiario/BeneficiarioConta/Cadastro";
+   var cadastro="Beneficiario/BeneficiarioConta/Cadastro?ativar=true";
    var novaSenha=Guid.NewGuid().ToString("N");
    async Task<HttpResponseMessage> Ativar(string credencial,string nova) =>
     await bw.PostAsync(cadastro,new FormUrlEncodedContent(new Dictionary<string,string>{{"Cpf",cpf},{"CredencialTemporaria",credencial},{"Senha",nova},{"ConfirmarSenha",nova},{"__RequestVerificationToken",await FormToken(bw,cadastro)}}));

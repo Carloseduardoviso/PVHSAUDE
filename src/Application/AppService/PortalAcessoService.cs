@@ -32,7 +32,7 @@ public class PortalAcessoService(
         var conta = new Usuario
         {
             Id = usuarioId, NomeCompleto = nomeCadastrado, Email = emailInterno, EmailNormalizado = emailInterno.ToUpperInvariant(),
-            CpfSolicitado = cpf, BeneficiarioId = null, Role = Role.Beneficiario, Ativo = false, MenusPermitidos = ""
+            CpfSolicitado = cpf, BeneficiarioId = titular.Id, Role = Role.Beneficiario, Ativo = true, MenusPermitidos = "", CriadoEmUtc = DateTime.UtcNow
         };
         conta.SenhaHash = hasher.HashPassword(conta, model.Senha);
         usuarios.Adicionar(conta);
@@ -96,7 +96,7 @@ public class PortalAcessoService(
     public async Task<List<ContaAcessoBeneficiarioVm>> ListarContasAsync(CancellationToken ct) =>
         (await usuarios.ListarAsync(x => x.Role == Role.Beneficiario && x.BeneficiarioId != null, ct))
         .OrderBy(x => x.NomeCompleto)
-        .Select(x => new ContaAcessoBeneficiarioVm(x.Id, x.NomeCompleto, x.CpfSolicitado ?? "", x.Ativo))
+        .Select(x => new ContaAcessoBeneficiarioVm(x.Id, x.NomeCompleto, x.CpfSolicitado ?? "", x.Ativo, x.CriadoEmUtc, x.UltimoLoginUtc))
         .ToList();
 
     public async Task DefinirBloqueioAsync(Guid usuarioId, bool bloquear, CancellationToken ct)
@@ -170,7 +170,7 @@ public class PortalAcessoService(
             conta = new Usuario
             {
                 Id = id, NomeCompleto = pessoa, Email = emailInterno, EmailNormalizado = emailInterno.ToUpperInvariant(),
-                CpfSolicitado = cpf, Role = Role.Beneficiario, MenusPermitidos = ""
+                CpfSolicitado = cpf, Role = Role.Beneficiario, MenusPermitidos = "", CriadoEmUtc = DateTime.UtcNow
             };
             usuarios.Adicionar(conta);
         }

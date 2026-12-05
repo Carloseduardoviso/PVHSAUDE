@@ -14,9 +14,8 @@ public class AcessoBeneficiarioController(IPortalAcessoService service, IConfirm
     public Task<IActionResult> Cadastro(CadastroAcessoBeneficiarioVm model, CancellationToken ct) =>
         Executar(async () =>
         {
-            try { await service.RegistrarAsync(model, ct); }
-            catch (PVHSAUDE.Application.AppService.ServiceException ex) when (ex.Error is PVHSAUDE.Application.AppService.ServiceError.Validation or PVHSAUDE.Application.AppService.ServiceError.Conflict) { }
-            return Accepted();
+            await service.RegistrarAsync(model, ct);
+            return StatusCode(201);
         });
 
     [HttpPost("ativar"), AllowAnonymous, EnableRateLimiting("login")]

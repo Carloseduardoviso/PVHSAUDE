@@ -32,8 +32,10 @@ internal static class WhatsAppTests
         using var db = new Context(options, null!);
         var entity = db.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(ConfiguracaoWhatsApp))!;
         Check(entity.FindPrimaryKey()!.Properties.Single().Name == "Id" && entity.FindProperty("Id")!.ValueGenerated == ValueGenerated.Never && entity.GetCheckConstraints().Single().Sql == "[Id] = 1", "Modelo do banco restringe todos os registros à mesma chave, sem identidade automática.");
-        Check(typeof(PVHSAUDE.Api.Controllers.ConfiguracaoWhatsAppController).GetMethod("Salvar")!.GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>().Single().Roles is null, "Gravação na API exige autenticação e permissão de menu.");
-        Check(typeof(PVHSAUDE.Web.Areas.Administracao.Controllers.WhatsAppController).GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>().Single().Roles is null, "Tela administrativa protegida.");
+        Check(typeof(PVHSAUDE.Api.Controllers.ConfiguracaoWhatsAppController).GetMethod("Salvar")!.GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>().Single().Roles == "Administrador,Gestor", "Gravação na API exige autenticação e permissão de menu.");
+        Check(typeof(PVHSAUDE.Web.Areas.Administracao.Controllers.WhatsAppController).GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>().Single().Roles == "Administrador,Gestor,Comum", "Tela administrativa protegida.");
+        var post = typeof(PVHSAUDE.Web.Areas.Administracao.Controllers.WhatsAppController).GetMethod("Index", new[] { typeof(ConfiguracaoWhatsAppVm), typeof(CancellationToken) })!;
+        Check(post.GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>().Single().Roles == "Administrador,Gestor" && post.IsDefined(typeof(ValidateAntiForgeryTokenAttribute), true), "POST WhatsApp exige perfil de escrita e antiforgery.");
         var transport = new Transport(model);
         var api = new WhatsAppApiClient(new Factory(transport));
         var controller = new PVHSAUDE.Web.Controllers.WhatsAppController(api) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };

@@ -970,6 +970,9 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.Property<Guid?>("CredenciadoId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(254)
@@ -997,6 +1000,9 @@ namespace PVHSAUDE.Infra.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(512)
                         .HasColumnType("nvarchar(512)");
+
+                    b.Property<DateTime?>("UltimoLoginUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<Guid>("VersaoCredencial")
                         .ValueGeneratedOnAdd()

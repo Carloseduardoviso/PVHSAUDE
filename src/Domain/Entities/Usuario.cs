@@ -12,6 +12,8 @@ public class Usuario
     public Guid VersaoCredencial { get; set; } = Guid.NewGuid();
     public Role Role { get; set; }
     public bool Ativo { get; set; } = true;
+    public DateTime? CriadoEmUtc { get; set; }
+    public DateTime? UltimoLoginUtc { get; set; }
     public string MenusPermitidos { get; set; } = "";
     public string? CpfSolicitado { get; set; }
     public Guid? BeneficiarioId { get; set; }

@@ -6,7 +6,7 @@
         <div class="login-heading">
             <span class="login-eyebrow">ÁREA DO BENEFICIÁRIO</span>
             <h1 id="beneficiario-login-title">Acesse sua conta</h1>
-            <p>Consulte sua carteirinha, dependentes e benefícios. Entre com seu CPF e senha.</p>
+            <p>Acesse sua carteirinha e seus benefícios.</p>
         </div>
         <form asp-action="Login" method="post" asp-route-returnUrl="@ViewData["ReturnUrl"]" class="login-form">
             @if (TempData["CadastroConcluido"] is string cadastroConcluido) { <div class="alert alert-success" role="status">@cadastroConcluido</div> }
@@ -18,9 +18,8 @@
             <a class="acesso-link acesso-recuperar" asp-action="RecuperarSenha">Esqueci minha senha</a><button class="login-submit" type="submit">Entrar na minha conta</button>
         </form>
         <div class="acesso-opcoes">
-            <h2>Primeiro acesso?</h2>
-            <p>Se você já tem carteirinha, solicite seu acesso com o CPF do titular ou dependente. A equipe validará sua identidade.</p>
-            <a class="acesso-secundario" asp-action="Cadastro">Solicitar minha conta</a>
+            <a class="acesso-secundario" asp-action="Cadastro">Criar minha conta</a>
+            <a class="acesso-link" asp-action="Cadastro" asp-route-ativar="true">Recebi uma senha da administração</a>
             <a class="acesso-link" asp-area="" asp-controller="Carteirinha" asp-action="Index">Ainda não tenho carteirinha</a>
             <a class="acesso-link" asp-area="" asp-controller="Home" asp-action="Index">Voltar ao início</a>
         </div>
