@@ -3,10 +3,10 @@
 ## Versão entregue
 
 - Branch: `entrega/homologacao-beneficiarios-20261205`
-- Commit validado: `fb0fd37` (local e remoto coincidem)
+- Commit de implementação previamente validado: `fb0fd37`; a branch foi atualizada posteriormente com evidências de homologação. Conferir o HEAD no GitHub para o commit mais recente.
 - Compilação Release: 0 erros e 0 avisos, PID 32812
 - Testes da área do beneficiário: aprovados, PID 32812, exit 0
-- Auditoria visual não autenticada anterior: 25 combinações aprovadas; telas internas autenticadas pendentes
+- Auditoria visual CDP anônima repetida nesta etapa: 25 combinações (5 rotas x 5 larguras: 360, 390, 768, 1366, 1920 px) aprovadas; compilação 0 avisos/erros, API e Web /health aprovados; script `scripts/Executar-Auditoria-Administracao.ps1` PID 31684, exit 0. As rotas internas redirecionaram para `/Conta/Login`, sem overflow. **Este teste não valida a interface autenticada**; telas internas autenticadas permanecem pendentes.
 
 ## Funcionalidades verificadas
 
