@@ -216,3 +216,10 @@ A interface IProvedorCobrancaExterna e o adaptador desabilitado nao realizam cha
 - Webhook REAL entregue pelo Asaas NAO foi testado; seu token e sua URL publica nao estao configurados. O worker da API, a baixa financeira da API principal e a emissao de carteirinha permanecem desativados. Nao houve movimentacao de recursos reais.
 - Regressao: testes --asaas-webhook, --asaas-baixa e --asaas-worker aprovados; build Release sem erros nem avisos.
 - Referencia oficial: https://docs.asaas.com/reference/confirmar-pagamento
+
+## Etapa 01.22 — Reforco dos testes de autenticacao do webhook Sandbox (05/12/2026)
+
+- Cobertura adicional em --asaas-webhook: token adulterado deve falhar, ambiente Production deve rejeitar webhook Sandbox e token igual a chave de API deve ser rejeitado.
+- Todos os 20 cenarios do teste SQL isolado aprovados, incluindo autenticacao, limite de payload, deduplicacao, concorrencia e rejeicao de eventos invalidos; compilacao Release do projeto de testes com zero erros e avisos.
+- Nenhuma URL publica, token operacional de webhook, worker ou baixa no banco principal foi ativado. A entrega REAL do webhook Asaas permanece pendente de endpoint HTTPS de homologacao isolado e configuracao segura de segredo separado.
+- O comando graphify update . nao foi concluido por erro do wrapper de Python envolvendo caminho com espacos; esta falha de ferramenta nao afeta os testes C#.

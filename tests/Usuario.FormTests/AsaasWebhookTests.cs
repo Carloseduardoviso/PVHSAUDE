@@ -41,6 +41,19 @@ internal static class AsaasWebhookTests
             Check(!new AsaasWebhookInbox(db, Config(true, false, segredo)).ValidarToken(segredo),
                 "Webhook exige ativacao independente");
             Check(caixa.ValidarToken(segredo), "Token seguro Sandbox autorizado");
+            Check(!new AsaasWebhookInbox(db, Config(true, true, segredo)).ValidarToken(segredo + "-invalido"),
+                "Token adulterado nao autoriza entrega");
+            Check(!new AsaasWebhookInbox(db, new ConfigurationBuilder().AddInMemoryCollection(
+                new Dictionary<string, string?> {
+                    ["Asaas:Enabled"] = "true", ["Asaas:Environment"] = "Production",
+                    ["Asaas:SandboxWebhooksEnabled"] = "true", ["Asaas:WebhookAuthToken"] = segredo
+                }).Build()).ValidarToken(segredo), "Webhook Sandbox bloqueia ambiente Production");
+            Check(!new AsaasWebhookInbox(db, new ConfigurationBuilder().AddInMemoryCollection(
+                new Dictionary<string, string?> {
+                    ["Asaas:Enabled"] = "true", ["Asaas:Environment"] = "Sandbox",
+                    ["Asaas:SandboxWebhooksEnabled"] = "true", ["Asaas:WebhookAuthToken"] = segredo,
+                    ["Asaas:ApiKey"] = segredo
+                }).Build()).ValidarToken(segredo), "Webhook nao aceita token igual a chave da API");
             var eventoId = "evt_" + Guid.NewGuid().ToString("N");
             var payload = "{\"id\":\"" + eventoId + "\",\"event\":\"PAYMENT_RECEIVED\",\"payment\":{\"id\":\"pay_ensaio\"}}";
             async Task<IActionResult> Postar(string? token, string body)
