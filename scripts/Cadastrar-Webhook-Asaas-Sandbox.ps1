@@ -1,0 +1,50 @@
+param(
+    [Parameter(Mandatory)][ValidatePattern('^https://[a-z0-9-]+[.]trycloudflare[.]com$')][string]$BaseUrl,
+    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$EmailAlerta,
+    [switch]$ConfirmarCadastro
+)
+$ErrorActionPreference = 'Stop'
+if ($EmailAlerta -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') { throw 'Email de alerta invalido.' }
+$apiSecrets = Join-Path $env:APPDATA 'Microsoft\UserSecrets\PVHSAUDE.Api-8f425b31-2df4-4cc9-b41e-94a90b95f418\secrets.json'
+$tokenFile = Join-Path $env:LOCALAPPDATA 'PVHSAUDE\AsaasSandbox\webhook-receiver.token'
+if (!(Test-Path $apiSecrets) -or !(Test-Path $tokenFile)) { throw 'Credenciais locais de Sandbox incompletas.' }
+$settings = Get-Content $apiSecrets -Raw | ConvertFrom-Json
+$key = $settings.PSObject.Properties['Asaas:ApiKey'].Value
+$token = [IO.File]::ReadAllText($tokenFile).Trim()
+if (!$key.StartsWith('$aact_hmlg_')) { throw 'Apenas API Key de Sandbox e permitida.' }
+if ($token.Length -lt 32 -or $token.Length -gt 255 -or $token -match '\s' -or $token -eq $key) { throw 'Token de webhook invalido.' }
+$target = $BaseUrl.TrimEnd('/') + '/api/integracoes/asaas/webhook'
+Write-Host ('Endpoint de teste: ' + $target)
+Write-Host 'Eventos: PAYMENT_RECEIVED, PAYMENT_CONFIRMED, PAYMENT_REFUNDED, PAYMENT_REFUND_IN_PROGRESS'
+Write-Host 'Cadastro pretendido: DESABILITADO e fila interrompida para evitar entregas apos expiracao do tunel.'
+$headers = @{ access_token=$key; 'User-Agent'='PVHSAUDE/1.0'; accept='application/json' }
+$existing = Invoke-RestMethod -Method Get -Uri 'https://api-sandbox.asaas.com/v3/webhooks?limit=100' -Headers $headers -TimeoutSec 25
+if (@($existing.data).Count -gt 0) {
+    Write-Host ('Webhooks existentes na conta Sandbox: ' + @($existing.data).Count)
+    throw 'Cadastro automatico interrompido: revisar webhooks existentes antes de adicionar.'
+}
+$health = Invoke-WebRequest -Uri ($BaseUrl.TrimEnd('/') + '/health') -UseBasicParsing -TimeoutSec 20
+if ($health.StatusCode -ne 200 -or $health.Content -notmatch 'sandbox-only') {
+    throw 'Endpoint temporario nao confirmou ambiente isolado.'
+}
+Write-Host 'PASS: Endpoint HTTPS acessivel e isolado. API Sandbox autenticada.'
+if (!$ConfirmarCadastro) {
+    Write-Host 'MODO PREVIEW: nenhum webhook criado. Use -ConfirmarCadastro somente durante a janela de homologacao.'
+    return
+}
+$body = @{
+    name = 'PVHSAUDE Sandbox Homologacao Temporaria'
+    url = $target
+    email = $EmailAlerta
+    enabled = $false
+    interrupted = $true
+    authToken = $token
+    apiVersion = 3
+    sendType = 'SEQUENTIALLY'
+    events = @('PAYMENT_RECEIVED','PAYMENT_CONFIRMED','PAYMENT_REFUNDED','PAYMENT_REFUND_IN_PROGRESS')
+} | ConvertTo-Json -Depth 6 -Compress
+$headers['Content-Type'] = 'application/json'
+$created = Invoke-RestMethod -Uri 'https://api-sandbox.asaas.com/v3/webhooks' -Method Post -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 25
+if (!$created.id) { throw 'Asaas nao retornou identificador do webhook.' }
+Write-Host ('Webhook Sandbox criado em estado inativo: ' + $created.id)
+Write-Host 'IMPORTANTE: O webhook NAO foi ativado. Requer janela de testes com tunnel ativo e gerenciamento de fila.'

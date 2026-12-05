@@ -23,3 +23,12 @@
 - Adicionado `scripts/Testar-Webhook-Asaas-Https.ps1` para revalidar HTTPS, token, duplicidade e inbox SQL quando um novo túnel estiver ativo, sem publicar credenciais.
 - Não foi criado webhook na conta Asaas, e não foi recebido webhook emitido pelo Asaas. Nenhuma API financeira, worker ou banco principal foi ativado. Próxima etapa: configurar novo túnel e autenticação no painel Sandbox, verificar entrega real.
 - Fontes: https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/ ; https://docs.asaas.com/docs/receba-eventos-do-asaas-no-seu-endpoint-de-webhook .
+
+## Etapa 01.26 — Preparacao de cadastro do webhook real Sandbox (05/12/2026)
+
+- Consultado GET https://api-sandbox.asaas.com/v3/webhooks?offset=0&limit=100 com a credencial Sandbox existente em User Secrets, sem imprimir segredos. Resposta HTTP 200, zero webhooks configurados.
+- Asaas exige e-mail de alerta para criar webhook. Esse e-mail nao esta configurado no projeto; por seguranca nao foi inventado nem utilizada outra conta arbitrariamente. Nao foi executado POST /v3/webhooks, portanto continua sem webhook criado e sem qualquer envio real pelo Asaas.
+- Criado scripts/Cadastrar-Webhook-Asaas-Sandbox.ps1 com protecao contra uso fora do Sandbox, URL HTTPS temporaria validada, token local diferente da API Key, eventos financeiros limitados e verificacao de webhook ja existente. O script opera por padrao em PREVIEW; a criacao exige -ConfirmarCadastro e configura o webhook inicialmente enabled=false e interrupted=true.
+- Em janela temporaria, novo Cloudflare Quick Tunnel forneceu https://lit-assists-lodging-colony.trycloudflare.com, validado por scripts/Testar-Webhook-Asaas-Https.ps1: health HTTP 200, sem token 401, evento sintetico e reenvio 200/200, um unico registro nao conciliado no SQL exclusivo. O receptor e o tunel foram encerrados; essa URL nao permanece valida para cadastro futuro.
+- A proxima fase requer email de alerta valido do responsavel e HTTPS estavel ou tunel ativo durante todo o ensaio, cadastro inicialmente inativo, ativacao controlada e teste real de evento originado no Asaas. Desativar/remover o webhook temporario assim que o tunel for encerrado para evitar fila interrompida. Banco principal, pagamentos e worker de producao permanecem desabilitados.
+- Referencias: https://docs.asaas.com/reference/criar-novo-webhook e https://docs.asaas.com/docs/criar-novo-webhook-pela-api .
