@@ -20,7 +20,7 @@
 1. Cadastro automático em produção sem comprovação de identidade: **não liberado**. A API retorna HTTP 403 fora de Development, e a interface orienta a obtenção de credencial individual.
 2. Recuperação autônoma de senha sem e-mail: **não implementada**; alternativa assistida pela administração disponível.
 3. Testes visuais autenticados e aceite do cliente: **pendentes**.
-4. Migration `20261205134605_HistoricoAcessoBeneficiario`: aplicada anteriormente apenas ao banco isolado de homologação; apareceu como **Pending** na conexão padrão consultada durante o fechamento. Revisar connection string e plano de backup antes de aplicar no destino aprovado.
+4. Migration `20261205134605_HistoricoAcessoBeneficiario`: **confirmada como aplicada** no banco isolado `PVHSAUDE_Homologacao_0404_20261203` por `dotnet ef migrations list` com connection string explícita (PID 28824, exit 0). Apareceu como **Pending** somente na conexão padrão anteriormente consultada. Não aplicar em outros bancos sem conferir connection string, backup e autorização do destino.
 
 ## Procedimento de entrega
 
