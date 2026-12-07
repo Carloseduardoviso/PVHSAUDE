@@ -33,6 +33,9 @@ public sealed class AsaasCheckoutPublicoService(
         config.GetValue<bool>("Asaas:SandboxPublicCheckoutEnabled") &&
         !string.IsNullOrWhiteSpace(config["Asaas:ApiKey"]);
 
+    /// <summary>Disponibilidade efetiva somente do Sandbox, sem divulgar a chave de API.</summary>
+    public bool Disponivel => Habilitado();
+
     public static bool TokenValido(string? token) =>
         token is { Length: 64 } && token.All(Uri.IsHexDigit);
 

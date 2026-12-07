@@ -37,13 +37,16 @@ internal static class AsaasCheckoutPublicoTests
             db.Planos.Add(plano);
             await db.SaveChangesAsync();
 
-            IConfiguration Config(bool on) => new ConfigurationBuilder().AddInMemoryCollection(
+            IConfiguration Config(bool on, bool writes = true, bool checkout = true,
+                bool enabled = true, string ambiente = "Sandbox", string chave = "somente-simulacao") =>
+                new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string, string?>
                 {
-                    ["Asaas:Enabled"] = "true", ["Asaas:Environment"] = "Sandbox",
-                    ["Asaas:SandboxWritesEnabled"] = "true", ["Asaas:SandboxCheckoutEnabled"] = "true",
+                    ["Asaas:Enabled"] = enabled.ToString(), ["Asaas:Environment"] = ambiente,
+                    ["Asaas:SandboxWritesEnabled"] = writes.ToString(),
+                    ["Asaas:SandboxCheckoutEnabled"] = checkout.ToString(),
                     ["Asaas:SandboxPublicCheckoutEnabled"] = on.ToString(),
-                    ["Asaas:ApiKey"] = "somente-simulacao"
+                    ["Asaas:ApiKey"] = chave
                 }).Build();
             var handler = new FakeAsaas();
             using var http = new HttpClient(handler);
@@ -58,6 +61,15 @@ internal static class AsaasCheckoutPublicoTests
             }
             var service = Service(Config(true));
             var disabled = Service(Config(false));
+            Check(service.Disponivel && !disabled.Disponivel,
+                "Disponibilidade reflete opt-in publico efetivo do Sandbox");
+            Check(!Service(Config(true, writes: false)).Disponivel &&
+                !Service(Config(true, checkout: false)).Disponivel,
+                "API nao anuncia checkout sem permissoes de escrita e adesao Sandbox");
+            Check(!Service(Config(true, enabled: false)).Disponivel &&
+                !Service(Config(true, ambiente: "Production")).Disponivel &&
+                !Service(Config(true, chave: "")).Disponivel,
+                "API nao anuncia checkout fora do Sandbox ativo ou sem credencial");
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var outroToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var pedido = new IntencaoVendaEntradaVm
@@ -176,8 +188,8 @@ internal static class AsaasCheckoutPublicoTests
         finally { await db.Database.EnsureDeletedAsync(); }
     }
 
-    private sealed record Call(string Method, string Path);
-    private sealed class FakeAsaas : HttpMessageHandler
+    internal sealed record Call(string Method, string Path);
+    internal sealed class FakeAsaas : HttpMessageHandler
     {
         public List<Call> Calls { get; } = [];
         public string Url { get; set; } = "https://sandbox.asaas.com/i/pagamento-teste";

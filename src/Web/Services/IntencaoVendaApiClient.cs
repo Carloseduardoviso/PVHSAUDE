@@ -14,6 +14,14 @@ public class IntencaoVendaApiClient(HttpClient http)
         string? Meio = null, string? PixCopiaCola = null, string? PixQrCodeBase64 = null,
         string? LinhaDigitavel = null);
     private const string CheckoutEndpoint = "api/integracoes/asaas/checkout-publico/";
+    private sealed record CheckoutDisponibilidade(bool Habilitado);
+
+    public async Task<bool> CheckoutDisponivelAsync(CancellationToken ct)
+    {
+        var resultado = await http.GetFromJsonAsync<CheckoutDisponibilidade>(
+            CheckoutEndpoint + "disponibilidade", ct);
+        return resultado?.Habilitado == true;
+    }
 
     private async Task<T> EnviarCheckoutAsync<T>(string url, string token, HttpMethod metodo, object? corpo, CancellationToken ct)
     {

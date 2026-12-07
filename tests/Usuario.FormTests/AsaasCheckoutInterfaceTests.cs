@@ -24,6 +24,10 @@ internal static class AsaasCheckoutInterfaceTests
         Check(!view.Contains("type=\"password\"") && !view.Contains("name=\"numeroCartao\""),
             "Checkout nao coleta dados sensiveis de cartao");
         var jsPublico = File.ReadAllText(Path.Combine(root, "wwwroot", "js", "carteirinha-checkout.js"));
+        var controlador = File.ReadAllText(Path.Combine(root, "Controllers", "CarteirinhaController.cs"));
+        Check(controlador.Contains("CheckoutDisponivelAsync(cancellationToken)") &&
+              controlador.Contains("ViewBag.CheckoutSandboxHabilitado = false"),
+              "Interface exige disponibilidade da API e inicia com emissao fechada");
         Check(view.Contains("ViewBag.CheckoutSandboxHabilitado == true") &&
               view.Contains("id=\"checkout-submit\""), "Checkout publico so aparece com opt-in Sandbox");
         Check(jsPublico.Contains("sessionStorage") && jsPublico.Contains("crypto.getRandomValues") &&

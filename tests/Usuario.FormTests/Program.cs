@@ -23,6 +23,8 @@ if (args.Contains("--asaas-diagnostico")) { AsaasDiagnosticoFinanceiroTests.Run(
 if (args.Contains("--asaas-admin-consulta")) { await AsaasConsultaAdministrativaTests.Run(); return; }
 if (args.Contains("--asaas-probe")) { await AsaasReadProbeTests.Run(); return; }
 if (args.Contains("--asaas-worker")) { await AsaasWorkerTests.Run(); return; }
+if (args.Contains("--asaas-meios")) { await AsaasCheckoutMeiosTests.Run(); return; }
+if (args.Contains("--asaas-disponibilidade")) { await AsaasCheckoutDisponibilidadeTests.Run(); return; }
 if (args.Contains("--asaas-checkout-publico")) { await AsaasCheckoutPublicoTests.Run(); return; }
 if (args.Contains("--asaas-checkout-sql")) { await AsaasCheckoutSqlTests.Run(); return; }
 if (args.Contains("--asaas-checkout")) { AsaasCheckoutInterfaceTests.Run(); return; }

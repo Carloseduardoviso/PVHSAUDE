@@ -10,6 +10,9 @@ namespace PVHSAUDE.Api.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class AsaasCheckoutPublicoController(AsaasCheckoutPublicoService service) : ControllerBase
 {
+    [HttpGet("disponibilidade"), EnableRateLimiting("login")]
+    public IActionResult Disponibilidade() => Ok(new { habilitado = service.Disponivel });
+
     [HttpPost("solicitacoes"), EnableRateLimiting("login"), RequestSizeLimit(16384)]
     public async Task<IActionResult> Criar(
         [FromHeader(Name = "X-Checkout-Token")] string? token,

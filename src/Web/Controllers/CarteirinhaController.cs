@@ -16,7 +16,16 @@ public class CarteirinhaController(PlanoApiClient planos, IntencaoVendaApiClient
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
-        ViewBag.CheckoutSandboxHabilitado = CheckoutSandboxHabilitado;
+        // A UI so oferece emissao quando a API confirma todos os gates (incluindo credencial).
+        // Nenhuma configuracao sensivel e enviada ao navegador.
+        ViewBag.CheckoutSandboxHabilitado = false;
+        if (CheckoutSandboxHabilitado)
+        {
+            try { ViewBag.CheckoutSandboxHabilitado = await intencoes.CheckoutDisponivelAsync(cancellationToken); }
+            catch (HttpRequestException) { /* Falha fechada: nao oferecer emissao indisponivel. */ }
+            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+            { /* Falha fechada em timeout. */ }
+        }
         try
         {
             ViewBag.Planos = (await planos.ListarAsync(cancellationToken))
