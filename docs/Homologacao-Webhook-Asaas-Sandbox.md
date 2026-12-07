@@ -92,3 +92,10 @@
 - A suite cobre 9 cenarios: conta vazia, webhook inativo, ativo em outro cadastro, pagina vazia inconsistente, marcador ausente, marcador invalido, estado `enabled` ausente, estado `interrupted` ausente e cadastro ativo na segunda pagina.
 - Os 9 cenarios passaram em PowerShell 5.1. O teste nao consulta a API Asaas; o estado real da conta Sandbox continua sem confirmacao neste computador.
 - Nenhum webhook real foi criado ou alterado, e o banco principal, pagamentos, worker e producao permaneceram intocados. Arquivos gerados pelo Graphify foram preservados fora deste commit.
+
+## Etapa 01.35 — Ampliacao dos testes isolados de encerramento seguro (07/12/2026)
+
+- A suite `scripts/Testar-Auditoria-Webhooks-Asaas-Sandbox.ps1` foi ampliada de 9 para 14 cenarios simulados, preservando execucao sem rede e chave ficticia temporaria.
+- Novos casos: webhook inativo com fila interrompida (contabilizacao sem reativacao), `enabled` como texto, URL ausente, ID ausente e falha de rede simulada.
+- Resultado: **14/14 cenarios passaram** em PowerShell 5.1, sem consultas reais ao Asaas. O teste autenticado com credenciais autorizadas continua pendente neste computador.
+- Nenhuma alteracao remota de webhook, operacao financeira, worker ou banco principal. Arquivos Graphify locais preservados.

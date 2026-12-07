@@ -20,7 +20,12 @@ try {
         @{ Name='Marcador invalido'; Pages=@(@{ data=@(); hasMore='false' }); Exit=1; Marker='Marcador de paginacao invalido' },
         @{ Name='Estado enabled ausente'; Pages=@(@{ data=@(@{ id='whk_sem_enabled'; url='https://exemplo.invalid/webhook'; interrupted=$false }); hasMore=$false }); Exit=1; Marker='dados de estado incompletos' },
         @{ Name='Estado interrupted ausente'; Pages=@(@{ data=@(@{ id='whk_sem_interrupted'; url='https://exemplo.invalid/webhook'; enabled=$false }); hasMore=$false }); Exit=1; Marker='dados de estado incompletos' },
-        @{ Name='Duas paginas com ativo na segunda'; Pages=@(@{ data=@(@{ id='whk_um'; url='https://exemplo.invalid/webhook'; enabled=$false; interrupted=$false }); hasMore=$true }, @{ data=@(@{ id='whk_dois'; url='https://exemplo.invalid/webhook'; enabled=$true; interrupted=$false }); hasMore=$false }); Exit=1; Marker='Encerramento NAO aprovado' }
+        @{ Name='Duas paginas com ativo na segunda'; Pages=@(@{ data=@(@{ id='whk_um'; url='https://exemplo.invalid/webhook'; enabled=$false; interrupted=$false }); hasMore=$true }, @{ data=@(@{ id='whk_dois'; url='https://exemplo.invalid/webhook'; enabled=$true; interrupted=$false }); hasMore=$false }); Exit=1; Marker='Encerramento NAO aprovado' },
+        @{ Name='Fila interrompida e webhook inativo'; Pages=@(@{ data=@(@{ id='whk_interrompido'; url='https://exemplo.invalid/webhook'; enabled=$false; interrupted=$true }); hasMore=$false }); Exit=0; Marker='filasInterrompidas=1' },
+        @{ Name='Booleano enabled em texto'; Pages=@(@{ data=@(@{ id='whk_texto'; url='https://exemplo.invalid/webhook'; enabled='false'; interrupted=$false }); hasMore=$false }); Exit=1; Marker='dados de estado incompletos' },
+        @{ Name='URL ausente'; Pages=@(@{ data=@(@{ id='whk_sem_url'; enabled=$false; interrupted=$false }); hasMore=$false }); Exit=1; Marker='dados de estado incompletos' },
+        @{ Name='ID ausente'; Pages=@(@{ data=@(@{ url='https://exemplo.invalid/webhook'; enabled=$false; interrupted=$false }); hasMore=$false }); Exit=1; Marker='dados de estado incompletos' },
+        @{ Name='Falha de rede simulada'; Pages=@(@{ NetworkError=$true }); Exit=1; Marker='Falha de rede simulada' }
     )
     $failed = 0
     foreach ($case in $cases) {
@@ -33,6 +38,7 @@ try {
             $global:mockCalls++
             if ($n -ge $global:mockPages.Count) { throw 'Consulta excedeu paginas simuladas.' }
             $page = $global:mockPages[$n]
+            if ($page.ContainsKey('NetworkError') -and $page.NetworkError) { throw 'Falha de rede simulada' }
             $items = @($page.data | Where-Object { $null -ne $_ } | ForEach-Object { [pscustomobject]$_ })
             $payload = @{ data=$items }
             if ($page.ContainsKey('hasMore')) { $payload.hasMore = $page.hasMore }
