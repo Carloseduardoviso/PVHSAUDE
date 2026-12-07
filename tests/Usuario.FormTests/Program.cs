@@ -10,6 +10,7 @@ using PVHSAUDE.Domain.Enuns;
 using PVHSAUDE.Web.Controllers;
 using Web.Services;
 
+if (args.Contains("--whatsapp-meta-cloud")) { await MetaWhatsAppCloudApiTests.Run(); return; }
 if (args.Contains("--mensageria-whatsapp-outbox")) { await MensageriaWhatsAppOutboxTests.Run(); return; }
 if (args.Contains("--mensageria-whatsapp")) { await MensageriaWhatsAppTests.Run(); return; }
 if (args.Contains("--asaas-confirmacao-live")) { await AsaasSandboxConfirmacaoLiveTests.Run(); return; }

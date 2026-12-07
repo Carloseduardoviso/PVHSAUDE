@@ -71,6 +71,10 @@ builder.Services.AddHostedService<EmailReminderWorker>();
 builder.Services.AddConfigRatesLimiter();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient();
+// Meta Cloud API apenas para homologacao explicita com numero de teste e destinatario autorizado.
+// Nao substitui IMensageriaWhatsApp (registrada com MensageriaWhatsAppDesabilitada).
+builder.Services.AddHttpClient<MetaWhatsAppCloudApiClient>(client => client.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 // Cliente de leitura Sandbox: sem chave/opt-in, nenhuma requisicao externa e permitida.
 // IProvedorCobrancaExterna continua desabilitado ate existir controle de duplicidade persistente.
 builder.Services.AddHttpClient<AsaasSandboxConsultaClient>(client => client.Timeout = TimeSpan.FromSeconds(20))
