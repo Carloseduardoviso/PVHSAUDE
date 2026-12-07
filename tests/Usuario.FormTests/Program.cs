@@ -16,6 +16,7 @@ if (args.Contains("--mensageria-whatsapp")) { await MensageriaWhatsAppTests.Run(
 if (args.Contains("--asaas-confirmacao-live")) { await AsaasSandboxConfirmacaoLiveTests.Run(); return; }
 if (args.Contains("--asaas-pix-live")) { await AsaasSandboxPixLiveTests.Run(); return; }
 if (args.Contains("--asaas-probe-live")) { await AsaasReadProbeTests.RunLive(); return; }
+if (args.Contains("--asaas-mensalidade-checkout")) { await AsaasMensalidadeCheckoutTests.Run(); return; }
 if (args.Contains("--asaas-segunda-via")) { await AsaasSegundaViaBeneficiarioTests.Run(); return; }
 if (args.Contains("--financeiro-beneficiario-sql")) { await FinanceiroBeneficiarioConsultaTests.Run(); return; }
 if (args.Contains("--asaas-diagnostico")) { AsaasDiagnosticoFinanceiroTests.Run(); return; }

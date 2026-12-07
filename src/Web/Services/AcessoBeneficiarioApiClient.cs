@@ -9,6 +9,8 @@ public sealed record MensalidadeBeneficiarioVm(Guid Id, string Contrato, int Par
     bool CobrancaAsaasVinculada, string? MeioAsaas);
 public sealed record FinanceiroBeneficiarioVm(bool EhDependente, string NomeTitular,
     IReadOnlyList<MensalidadeBeneficiarioVm> Mensalidades, bool PagamentoOnlineHabilitado = false);
+public sealed record CheckoutMensalidadeResumoVm(Guid MensalidadeId, decimal Saldo,
+    DateTime Vencimento, bool CobrancaExistente, string? MeioExistente, bool EmissaoHabilitada);
 public sealed record AsaasSegundaViaBeneficiarioVm(string Status, decimal Valor, string Meio,
     string? UrlPagamento, string? PixCopiaCola = null, string? PixQrCodeBase64 = null,
     string? LinhaDigitavel = null);
@@ -88,6 +90,20 @@ public class AcessoBeneficiarioApiClient(HttpClient client)
 
     public Task<FinanceiroBeneficiarioVm?> FinanceiroAsync(CancellationToken ct) =>
         client.GetFromJsonAsync<FinanceiroBeneficiarioVm>("api/acesso-beneficiario/financeiro", ct);
+
+    public Task<CheckoutMensalidadeResumoVm?> CheckoutMensalidadeAsync(Guid mensalidadeId, CancellationToken ct) =>
+        client.GetFromJsonAsync<CheckoutMensalidadeResumoVm>(
+            $"api/acesso-beneficiario/financeiro/mensalidades/{mensalidadeId:D}/checkout", ct);
+
+    public async Task<CheckoutMensalidadeResumoVm?> ConfirmarCheckoutMensalidadeAsync(
+        Guid mensalidadeId, string meio, CancellationToken ct)
+    {
+        using var resposta = await client.PostAsJsonAsync(
+            $"api/acesso-beneficiario/financeiro/mensalidades/{mensalidadeId:D}/checkout",
+            new { Meio = meio, Confirmar = true }, ct);
+        resposta.EnsureSuccessStatusCode();
+        return await resposta.Content.ReadFromJsonAsync<CheckoutMensalidadeResumoVm>(ct);
+    }
 
     public Task<AsaasSegundaViaBeneficiarioVm?> SegundaViaAsaasAsync(Guid mensalidadeId, CancellationToken ct) =>
         client.GetFromJsonAsync<AsaasSegundaViaBeneficiarioVm>(

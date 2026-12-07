@@ -29,6 +29,37 @@ public class MinhaAreaController(AcessoBeneficiarioApiClient acessos) : Controll
         catch (HttpRequestException) { ViewBag.ErroFinanceiro = "Historico indisponivel no momento."; return resultado; }
     }
     [HttpGet]
+    public async Task<IActionResult> CheckoutMensalidade(Guid mensalidadeId, CancellationToken ct)
+    {
+        if (mensalidadeId == Guid.Empty) return NotFound();
+        try
+        {
+            var resumo = await acessos.CheckoutMensalidadeAsync(mensalidadeId, ct);
+            return resumo is null ? NotFound() : View(resumo);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { return NotFound(); }
+        catch (HttpRequestException) { return StatusCode(503); }
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> CheckoutMensalidade(Guid mensalidadeId, string meio, bool confirmar, CancellationToken ct)
+    {
+        if (mensalidadeId == Guid.Empty || !confirmar || meio is not ("PIX" or "BOLETO" or "CREDIT_CARD"))
+            return BadRequest();
+        try
+        {
+            var resultado = await acessos.ConfirmarCheckoutMensalidadeAsync(mensalidadeId, meio, ct);
+            if (resultado is null) return NotFound();
+            TempData["CheckoutMensalidadeAviso"] = "Solicitacao encaminhada. Consulte a segunda via quando o vinculo Asaas estiver confirmado.";
+            return RedirectToAction(nameof(Pagamentos));
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { return NotFound(); }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
+        { TempData["CheckoutMensalidadeAviso"] = "Cobranca indisponivel ou ja reservada. Consulte a segunda via e a conciliacao."; return RedirectToAction(nameof(Pagamentos)); }
+        catch (HttpRequestException) { return StatusCode(503); }
+    }
+
+    [HttpGet]
     public async Task<IActionResult> SegundaVia(Guid mensalidadeId, CancellationToken ct)
     {
         if (mensalidadeId == Guid.Empty) return NotFound();

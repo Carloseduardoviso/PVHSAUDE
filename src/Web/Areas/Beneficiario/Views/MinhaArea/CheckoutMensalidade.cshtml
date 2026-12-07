@@ -1,0 +1,35 @@
+@model Web.Services.CheckoutMensalidadeResumoVm
+@{
+    ViewData["Title"] = "Pagamento de mensalidade - Asaas Sandbox";
+    var cultura = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+}
+<div class="beneficiario-area">
+    <h1>Pagamento da mensalidade</h1>
+    <div class="beneficiario-card">
+        <p><strong>Homologacao Asaas Sandbox.</strong> Nenhum pagamento real sera processado.</p>
+        <p><strong>Saldo atual do plano:</strong> @Model.Saldo.ToString("C", cultura)</p>
+        <p><strong>Vencimento:</strong> @Model.Vencimento.ToString("dd/MM/yyyy")</p>
+        @if(Model.CobrancaExistente)
+        {
+            <div class="alert alert-info">Ja existe uma cobranca reservada (@Model.MeioExistente). Nao sera gerada outra cobranca para esta mensalidade. Consulte a segunda via ou aguarde conciliacao.</div>
+        }
+        else
+        {
+            <form asp-action="CheckoutMensalidade" method="post">
+                <input type="hidden" name="mensalidadeId" value="@Model.MensalidadeId" />
+                <fieldset>
+                    <legend>Forma de pagamento</legend>
+                    <label class="d-block"><input type="radio" name="meio" value="PIX" checked /> PIX - QR Code e Copia e Cola</label>
+                    <label class="d-block"><input type="radio" name="meio" value="CREDIT_CARD" /> Cartao de credito - checkout seguro Asaas</label>
+                    <label class="d-block"><input type="radio" name="meio" value="BOLETO" /> Boleto bancario - segunda via Asaas</label>
+                </fieldset>
+                <p class="mt-3">A solicitacao sera feita apenas apos confirmar. O valor sera recalculado no servidor e a operacao nao podera criar cobranca duplicada.</p>
+                <label class="d-block mb-3"><input type="checkbox" name="confirmar" value="true" required /> Confirmo a solicitacao de pagamento desta mensalidade no Asaas Sandbox.</label>
+                <button type="submit" class="btn btn-primary" disabled="@(!Model.EmissaoHabilitada)">Confirmar e solicitar cobranca</button>
+                @if (!Model.EmissaoHabilitada)
+                { <p class="text-muted small">Emissao de mensalidades desabilitada enquanto a homologacao nao estiver autorizada.</p> }
+            </form>
+        }
+        <a asp-action="Pagamentos" class="d-inline-block mt-3">Voltar ao financeiro</a>
+    </div>
+</div>

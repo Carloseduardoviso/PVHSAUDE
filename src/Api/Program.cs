@@ -101,6 +101,8 @@ builder.Services.AddScoped<AsaasConsultaAdministrativaService>();
 builder.Services.AddScoped<FinanceiroBeneficiarioConsultaService>();
 // Segunda via exclusiva de cobrancas ja existentes. GET + opt-in Sandbox independente.
 builder.Services.AddScoped<AsaasSegundaViaBeneficiarioService>();
+// Checkout mensalidade: opt-in Sandbox separado, nao habilita writes por padrao.
+builder.Services.AddScoped<AsaasMensalidadeCheckoutService>();
 // Worker Sandbox com opt-in independente; inativo se nao houver chave/flags.
 builder.Services.AddHostedService<AsaasSandboxConciliacaoWorker>();
 builder.Services.AddMemoryCache();

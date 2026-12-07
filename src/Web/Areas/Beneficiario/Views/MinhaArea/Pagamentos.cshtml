@@ -11,7 +11,8 @@
         <h2>Mensalidades do plano</h2>
         @if (Model.EhDependente) { <p>Voce esta visualizando as mensalidades do plano vinculado ao titular. Este acesso nao permite alterar ou criar cobrancas.</p> }
         else { <p>Consulte os valores, os vencimentos e os registros financeiros das mensalidades do seu plano.</p> }
-        <p><strong>Pagamento online:</strong> em homologacao. PIX, boleto e cartao serao liberados aqui apos os testes da integracao Asaas. Nao efetue pagamentos por chaves ou links nao oficiais.</p>
+        <p><strong>Pagamento online:</strong> em homologacao. PIX, boleto e cartao serao liberados apos os testes da integracao Asaas. Nao efetue pagamentos por chaves ou links nao oficiais.</p>
+        @if(TempData["CheckoutMensalidadeAviso"] is string avisoCheckout) { <p class="alert alert-info" role="status">@avisoCheckout</p> }
         @if (ViewBag.ErroFinanceiro is string erro) { <p role="alert">@erro</p> }
         else if (financeiro is null) { <p role="status">Nao foi possivel carregar os dados financeiros.</p> }
         else if (financeiro.Mensalidades.Count == 0) { <p>Nao existem mensalidades cadastradas para este plano no periodo consultado.</p> }
@@ -29,6 +30,8 @@
                             <td>
                             @if (item.CobrancaAsaasVinculada && item.Saldo > 0 && item.Situacao is "Pendente" or "Vencido")
                             { <a asp-action="SegundaVia" asp-route-mensalidadeId="@item.Id" class="btn btn-sm btn-outline-primary">Consultar segunda via Sandbox</a> }
+                            else if (!item.CobrancaAsaasVinculada && item.Saldo > 0 && item.Situacao is "Pendente" or "Vencida" or "Vencido")
+                            { <a asp-action="CheckoutMensalidade" asp-route-mensalidadeId="@item.Id" class="btn btn-sm btn-outline-primary">Escolher forma de pagamento</a> }
                             else { <span>@(item.CobrancaAsaasVinculada ? "Vinculo registrado" : "Nao vinculada")</span> }
                             </td></tr>
                     }

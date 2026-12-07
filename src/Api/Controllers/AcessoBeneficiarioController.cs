@@ -92,6 +92,35 @@ public class AcessoBeneficiarioController(IPortalAcessoService service, IConfirm
         return resultado is null ? Forbid() : Ok(resultado);
     }
 
+    [HttpGet("financeiro/mensalidades/{mensalidadeId:guid}/checkout"), Authorize(Roles = "Beneficiario")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> CheckoutMensalidade(Guid mensalidadeId,
+        [FromServices] PVHSAUDE.Api.Services.AsaasMensalidadeCheckoutService checkout,
+        CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var usuarioId)) return Unauthorized();
+        var resumo = await checkout.ResumoAsync(usuarioId, mensalidadeId, ct);
+        return resumo is null ? NotFound() : Ok(resumo);
+    }
+
+    [HttpPost("financeiro/mensalidades/{mensalidadeId:guid}/checkout"), Authorize(Roles = "Beneficiario")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ConfirmarCheckoutMensalidade(Guid mensalidadeId,
+        [FromBody] ConfirmarCheckoutMensalidadeVm entrada,
+        [FromServices] PVHSAUDE.Api.Services.AsaasMensalidadeCheckoutService checkout,
+        CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var usuarioId)) return Unauthorized();
+        if (entrada is null || entrada.Confirmar != true) return BadRequest("Confirmacao explicita obrigatoria.");
+        try
+        {
+            var resultado = await checkout.ConfirmarAsync(usuarioId, mensalidadeId, entrada.Meio, ct);
+            return resultado is null ? NotFound() : Ok(resultado);
+        }
+        catch (ArgumentException) { return BadRequest("Forma de pagamento invalida."); }
+        catch (InvalidOperationException) { return Conflict("Cobranca indisponivel ou ja reservada. Consulte a segunda via e a conciliacao."); }
+    }
+
     [HttpGet("financeiro/mensalidades/{mensalidadeId:guid}/segunda-via"), Authorize(Roles = "Beneficiario")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> SegundaViaAsaas(Guid mensalidadeId,
@@ -123,6 +152,7 @@ public class AcessoBeneficiarioController(IPortalAcessoService service, IConfirm
         Executar(async () => { await service.AprovarAsync(usuarioId, model.BeneficiarioId, ct); return NoContent(); });
 }
 
+public sealed record ConfirmarCheckoutMensalidadeVm(string Meio, bool Confirmar);
 public record AprovarAcessoBeneficiarioVm(Guid BeneficiarioId);
 public record EmitirAcessoBeneficiarioVm(string Cpf);
 public record SolicitarConfirmacaoAcessoVm(string Cpf);
