@@ -70,3 +70,14 @@ Proxima fase 01.50: executar diagnostico de leitura e homologacao supervisonada 
 - Preflight fortalecido: `scripts/Verificar-Prontidao-Webhook-Asaas-Sandbox.ps1 -ReceptorEmExecucao` aceita porta 5089 ocupada **somente** por um unico listener `127.0.0.1` cujo PID, caminho do executavel homologado e argumento `--listen` coincidam com o projeto isolado. O modo padrao continua exigindo porta livre. `scripts/Verificar-Janela-Webhook-Asaas-Sandbox.ps1` propagou esse switch; parser PowerShell aprovado; preflight `-ExigirPronto -ReceptorEmExecucao -BaseUrl ... -EmailAlerta ...` exit 0, mas nao substitui teste HTTP real.
 - Falha externa bloqueou o teste sintetico HTTPS antes de qualquer POST. Nenhum webhook foi cadastrado ou ativado, nenhuma cobranca foi criada. **Os dois processos cloudflared e o receptor local foram encerrados e a porta 5089 confirmada livre.**
 - Gate 01.53 permanece **PARCIAL/BLOQUEADO** para webhook real; requer rede com acesso de saida Cloudflare Tunnel TCP/UDP 7844 ou endpoint HTTPS alternativo sob administracao aprovada, e teste publico `/health`, 401 sem token e reentrega antes de qualquer registro Asaas. Producao e mensageria permanecem desligadas.
+
+## Etapa 01.54 — Regressao offline consolidada e auditoria remota (07/12/2026)
+
+- Computador `080001325ADPLAN`: `git main...origin/main` inicialmente em 0/0; somente artefatos Graphify locais alterados, preservados.
+- Consulta autenticada de auditoria `Auditar-Ciclo-Webhook-Asaas-Sandbox.ps1 -ExigirInativo`: **0 webhooks, 0 habilitados, 0 filas interrompidas**, exit 0, somente GET. Nenhuma mutacao remota.
+- Build Release de `PVHSAUDE.slnx`: **0 erros, 0 avisos**.
+- Testes isolados `Testar-Auditoria-Webhooks-Asaas-Sandbox.ps1` (14 cenarios PASS) e `Testar-Preflight-Cadastro-Webhook-Asaas-Sandbox.ps1` (5 cenarios PASS) aprovados, com rede simulada e sem POST.
+- Criado `scripts/Testar-Regressao-Asaas-Offline.ps1`: compila Release (opcional `-PularCompilacao` se ja compilado), executa os dois scripts mock e 9 suites Asaas com `--no-build`, checando codigo de saida e resultado PASS por suite; interrompe na primeira falha. Script nao utiliza chave Asaas nem inicia API ou worker.
+- Nova regressao consolidada validada no PowerShell 5.1 com `-PularCompilacao`: 9 suites, **170 verificacoes PASS** (44/16/20/12/18/9/20/22/9), exit 0, mocks 14+5 aprovados. Os testes SQL usam banco LocalDB isolado.
+- Homologacao HTTPS real segue **bloqueada pela conectividade Cloudflare Tunnel TCP/UDP 7844** nesta rede; nao foram feitas alteracoes de firewall. Nenhum tunel/receptor publico ativado nem webhook criado; ambiente de producao e envios WhatsApp mantidos desabilitados.
+- Proximo gate 01.55: executar teste de HTTPS e evento real em rede/endpoint autorizado; nao improvisar bypass de firewall institucional. Depois auditar e encerrar webhook temporario com fila controlada.
