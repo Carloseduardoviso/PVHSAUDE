@@ -33,23 +33,26 @@ Write-Host ('Conta Sandbox: ' + $all.Count + ' webhook(s).')
 if ($id) {
     $matches = @($all | Where-Object { $_.id -eq $id })
     if ($matches.Count -ne 1) { throw 'ID local nao corresponde a exatamente um webhook remoto; revise a conta Sandbox.' }
-    $targets = $matches
-} else {
-    $targets = @($all)
+    Write-Host ('ID local localizado: ' + $id)
 }
+# Auditar TODOS os cadastros sempre; um webhook ativo fora do ID local tambem bloqueia o encerramento.
 $activeCount = 0
-foreach ($w in $targets) {
+$interruptedCount = 0
+foreach ($w in $all) {
     $hostName = 'URL_INVALIDA'
     try { $hostName = ([uri]$w.url).Host } catch {}
     $isTemporary = $hostName -like '*.trycloudflare.com'
     $enabled = $w.enabled -eq $true
     $interrupted = $w.interrupted -eq $true
     if ($enabled) { $activeCount++ }
+    if ($interrupted) { $interruptedCount++ }
     Write-Host ('Webhook: ' + $w.id + '; habilitado=' + $enabled + '; interrompido=' + $interrupted + '; host=' + $hostName + '; tunelTemporario=' + $isTemporary)
     if ($enabled -and $isTemporary) {
         Write-Warning 'Webhook ATIVO aponta para tunel temporario: desligar ou corrigir no painel Asaas antes de encerrar o tunel.'
     }
 }
-if ($ExigirInativo -and $activeCount -gt 0) { throw ('Encerramento NAO aprovado: ' + $activeCount + ' webhook(s) ativo(s) no escopo auditado.') }
-if ($ExigirInativo) { Write-Host 'PASS: nenhum webhook ativo no escopo; fila e historico devem ser revisados no painel Asaas.' }
+Write-Host ('Resumo global: ativos=' + $activeCount + '; filasInterrompidas=' + $interruptedCount + '.')
+if ($interruptedCount -gt 0) { Write-Warning 'Ha fila(s) interrompida(s). Inspecione as falhas e a situacao no painel Asaas; nao reative automaticamente.' }
+if ($ExigirInativo -and $activeCount -gt 0) { throw ('Encerramento NAO aprovado: ' + $activeCount + ' webhook(s) ativo(s) na conta Sandbox.') }
+if ($ExigirInativo) { Write-Host 'PASS: nenhum webhook habilitado na conta Sandbox; fila e historico ainda exigem revisao no painel Asaas.' }
 Write-Host 'Auditoria GET concluida. Nenhuma alteracao remota executada.'

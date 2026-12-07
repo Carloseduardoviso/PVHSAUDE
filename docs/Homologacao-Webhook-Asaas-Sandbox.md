@@ -70,3 +70,11 @@
 - Sintaxe PowerShell e `git diff --check` aprovados. Este computador `080001325ADPLAN` nao possui o arquivo de User Secrets do Asaas nem ID de webhook; portanto, nao foi feita consulta autenticada a API Sandbox e nao e possivel atestar o estado atual da conta a partir desta maquina.
 - A copia principal do projeto neste computador continua com alteracoes locais nao relacionadas, preservadas. A etapa foi realizada no worktree isolado, a partir da revisao remota mais recente.
 - Ainda pendente: executar a auditoria GET em ambiente com credenciais Sandbox autorizadas, cadastrar webhook com email aprovado e HTTPS ativo, testar entrega real em receptor isolado e desativar no fim. Banco principal, worker e operacoes financeiras permanecem fora do escopo.
+
+## Etapa 01.32 — Bloqueio global e diagnostico de filas (07/12/2026)
+
+- A auditoria `scripts/Auditar-Ciclo-Webhook-Asaas-Sandbox.ps1` confere a correspondencia do ID local quando presente, mas analisa **todos** os webhooks da conta antes de autorizar o encerramento com `-ExigirInativo`. Um cadastro ativo fora do ID local bloqueia a aprovacao.
+- O resultado diferencia webhooks `enabled` de filas `interrupted`, mostra os totais globais e alerta sobre filas interrompidas sem tentar reativa-las. A ausencia de webhooks ativos nao significa que o historico de entregas ou as filas estejam resolvidos; revisar o painel do Asaas.
+- Verificacoes de sintaxe PowerShell e `git diff --check` aprovadas. Sem teste autenticado remoto nesta maquina por ausencia de User Secrets Sandbox; portanto, o estado real da conta nao foi confirmado nesta etapa.
+- Nenhum POST, PUT, DELETE, ativacao de webhook, baixa financeira, alteracao no banco principal ou uso de credenciais de outra maquina. Checkout principal e alteracoes locais preservados.
+- Proxima etapa operacional: executar GET autenticado no computador autorizado com a chave Sandbox, aprovar email de alerta e endpoint HTTPS estavel, realizar homologacao real controlada e desativar o webhook antes de encerrar o tunel.
