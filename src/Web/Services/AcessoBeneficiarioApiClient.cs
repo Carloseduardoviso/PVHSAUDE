@@ -4,6 +4,11 @@ using PVHSAUDE.Application.ViewModels;
 namespace Web.Services;
 
 public record ResultadoLoginBeneficiario(LoginResponse? Login, bool SemCadastro);
+public sealed record MensalidadeBeneficiarioVm(Guid Id, string Contrato, int Parcela,
+    DateTime Vencimento, decimal Valor, decimal Recebido, decimal Saldo, string Situacao,
+    bool CobrancaAsaasVinculada, string? MeioAsaas);
+public sealed record FinanceiroBeneficiarioVm(bool EhDependente, string NomeTitular,
+    IReadOnlyList<MensalidadeBeneficiarioVm> Mensalidades, bool PagamentoOnlineHabilitado = false);
 
 public class AcessoBeneficiarioApiClient(HttpClient client)
 {
@@ -77,6 +82,9 @@ public class AcessoBeneficiarioApiClient(HttpClient client)
         (await client.GetFromJsonAsync<TokenResposta>("api/acesso-beneficiario/carteirinha/token", ct))?.Token
         ?? throw new HttpRequestException("Código indisponível.");
     private sealed record TokenResposta(string Token);
+
+    public Task<FinanceiroBeneficiarioVm?> FinanceiroAsync(CancellationToken ct) =>
+        client.GetFromJsonAsync<FinanceiroBeneficiarioVm>("api/acesso-beneficiario/financeiro", ct);
 
     public Task<AreaBeneficiarioVm?> MinhaAreaAsync(CancellationToken ct) =>
         client.GetFromJsonAsync<AreaBeneficiarioVm>("api/acesso-beneficiario/me", ct);

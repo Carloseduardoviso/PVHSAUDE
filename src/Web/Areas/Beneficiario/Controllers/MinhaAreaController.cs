@@ -12,7 +12,22 @@ public class MinhaAreaController(AcessoBeneficiarioApiClient acessos) : Controll
     public Task<IActionResult> Index(CancellationToken ct) => Pagina(nameof(Index), ct);
     public Task<IActionResult> Dados(CancellationToken ct) => Pagina(nameof(Dados), ct);
     public Task<IActionResult> Plano(CancellationToken ct) => Pagina(nameof(Plano), ct);
-    public Task<IActionResult> Pagamentos(CancellationToken ct) => Pagina(nameof(Pagamentos), ct);
+    public async Task<IActionResult> Pagamentos(CancellationToken ct)
+    {
+        var pagina = await Pagina(nameof(Pagamentos), ct);
+        if (pagina is not ViewResult resultado || resultado.Model is not AreaBeneficiarioVm) return pagina;
+        try
+        {
+            ViewBag.Financeiro = await acessos.FinanceiroAsync(ct);
+            return resultado;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.SignOutAsync(HttpContext, BeneficiarioAuthentication.Scheme);
+            return RedirectToAction("Login", "BeneficiarioConta", new { sessaoEncerrada = true });
+        }
+        catch (HttpRequestException) { ViewBag.ErroFinanceiro = "Historico indisponivel no momento."; return resultado; }
+    }
     public Task<IActionResult> Dependentes(CancellationToken ct) => Pagina(nameof(Dependentes), ct);
     public Task<IActionResult> Carteirinha(CancellationToken ct) => Pagina(nameof(Carteirinha), ct);
 

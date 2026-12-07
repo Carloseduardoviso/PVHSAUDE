@@ -106,6 +106,36 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
             clientes.ValueKind == JsonValueKind.Array;
     }
 
+    /// <summary>Leitura autorizada por checkout ja validado. Nao cria nem modifica cobrancas.</summary>
+    public async Task<(string? PixCopiaCola, string? QrCodeBase64, string? LinhaDigitavel)> ConsultarInstrucaoPagamentoAsync(
+        string cobrancaAsaasId, string meio, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(cobrancaAsaasId) || cobrancaAsaasId.Length > 100 ||
+            !cobrancaAsaasId.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') ||
+            meio is not ("PIX" or "BOLETO"))
+            throw new ArgumentException("Cobranca ou meio invalido.");
+        var chave = ExigirCredencial(escrita: false);
+        var rota = "payments/" + Uri.EscapeDataString(cobrancaAsaasId) +
+            (meio == "PIX" ? "/pixQrCode" : "/identificationField");
+        using var doc = await EnviarAsync(Preparar(HttpMethod.Get, rota, chave), ct);
+        var raiz = doc.RootElement;
+        if (raiz.ValueKind != JsonValueKind.Object) throw new JsonException("Resposta Asaas invalida.");
+        if (meio == "PIX")
+        {
+            string? codigo = raiz.TryGetProperty("payload", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+            string? imagem = raiz.TryGetProperty("encodedImage", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString() : null;
+            if (codigo?.Length is not (> 0 and <= 4096) || imagem?.Length is not (> 0 and <= 100000))
+                return (null, null, null);
+            try { if (Convert.FromBase64String(imagem).Length > 75000) return (null, null, null); }
+            catch (FormatException) { return (null, null, null); }
+            return (codigo, imagem, null);
+        }
+        string? linha = raiz.TryGetProperty("identificationField", out var f) && f.ValueKind == JsonValueKind.String
+            ? f.GetString() : null;
+        return linha is { Length: > 0 and <= 100 } && linha.All(c => char.IsDigit(c) || c is ' ' or '.' or '-')
+            ? (null, null, linha) : (null, null, null);
+    }
+
     public async Task<AsaasClienteResumo?> BuscarClienteAsync(Guid vinculoId, CancellationToken ct)
     {
         var referencia = ReferenciaCliente(vinculoId);

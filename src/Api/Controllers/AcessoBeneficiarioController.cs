@@ -81,6 +81,17 @@ public class AcessoBeneficiarioController(IPortalAcessoService service, IConfirm
         var model = await service.MinhaAreaAsync(usuarioId, ct); return Ok(model with { AptaAtendimento = await elegibilidade.ConsultarAsync(model.Id, model.Codigo, DateTime.UtcNow.AddHours(-4).Date, ct) });
     });
 
+    [HttpGet("financeiro"), Authorize(Roles = "Beneficiario")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Financeiro(
+        [FromServices] PVHSAUDE.Api.Services.FinanceiroBeneficiarioConsultaService financeiro,
+        CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var usuarioId)) return Unauthorized();
+        var resultado = await financeiro.ConsultarAsync(usuarioId, ct);
+        return resultado is null ? Forbid() : Ok(resultado);
+    }
+
     [HttpGet("carteirinha/token"), Authorize(Roles = "Beneficiario")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public Task<IActionResult> TokenCarteirinha([FromServices] PVHSAUDE.Api.Services.CarteirinhaToken tokens, [FromServices] PVHSAUDE.Application.AppService.ElegibilidadeCarteirinhaService elegibilidade, CancellationToken ct) => Executar(async () =>

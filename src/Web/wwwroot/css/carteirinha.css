@@ -113,3 +113,7 @@
 .carteirinha-checkout-sandbox { display: grid; gap: .75rem; margin-block: 1.25rem; min-width: 0; }
 .carteirinha-checkout-sandbox .carteirinha-primary { max-width: 100%; white-space: normal; text-align: center; overflow-wrap: anywhere; }
 .carteirinha-checkout-sandbox #checkout-status { margin: 0; overflow-wrap: anywhere; }
+.carteirinha-checkout-sandbox .carteirinha-pix-box { display: grid; gap: .65rem; min-width: 0; padding: 1rem; border: 1px solid #cdd9e6; border-radius: .75rem; background: #f8fafc; }
+.carteirinha-checkout-sandbox .carteirinha-pix-box[hidden] { display: none; }
+.carteirinha-checkout-sandbox .carteirinha-pix-box img { display: block; width: min(100%, 240px); height: auto; aspect-ratio: 1; }
+.carteirinha-checkout-sandbox .carteirinha-pix-box textarea { width: 100%; min-width: 0; resize: vertical; overflow-wrap: anywhere; font-size: 16px; }

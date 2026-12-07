@@ -97,6 +97,8 @@ builder.Services.AddScoped<AsaasWebhookConciliador>();
 builder.Services.AddScoped<AsaasBaixaFinanceiraService>();
 // Consulta administrativa local, somente leitura, filtrada por beneficiario.
 builder.Services.AddScoped<AsaasConsultaAdministrativaService>();
+// Area autenticada: historico financeiro restrito ao titular/dependente do JWT.
+builder.Services.AddScoped<FinanceiroBeneficiarioConsultaService>();
 // Worker Sandbox com opt-in independente; inativo se nao houver chave/flags.
 builder.Services.AddHostedService<AsaasSandboxConciliacaoWorker>();
 builder.Services.AddMemoryCache();

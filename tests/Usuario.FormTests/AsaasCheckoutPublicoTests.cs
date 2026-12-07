@@ -125,12 +125,23 @@ internal static class AsaasCheckoutPublicoTests
             var emitted = await service.EmitirAsync(token, "PIX", default);
             Check(emitted?.UrlPagamento == "https://sandbox.asaas.com/i/pagamento-teste",
                 "Checkout entrega apenas link seguro Sandbox");
-            Check(handler.Calls.Select(x => x.Method).SequenceEqual(["GET","POST","GET","POST"]),
-                "Consulta precede criacao de cliente e cobranca");
+            Check(emitted?.Meio == "PIX" && emitted.PixCopiaCola == "000201PIX-SANDBOX-TESTE" &&
+                !string.IsNullOrWhiteSpace(emitted.PixQrCodeBase64), "PIX retorna instrucao do Sandbox oficial");
+            Check(handler.Calls.Count(x => x.Method == "POST") == 2 &&
+                handler.Calls.Any(x => x.Method == "GET" && x.Path.EndsWith("/pixQrCode")),
+                "Consulta precede criacao e instrucao PIX usa somente GET");
             var repeated = await service.EmitirAsync(token, "PIX", default);
             Check(repeated?.UrlPagamento == emitted?.UrlPagamento &&
-                handler.Calls.Select(x => x.Method).SequenceEqual(["GET","POST","GET","POST","GET"]),
+                handler.Calls.Count(x => x.Method == "POST") == 2,
                 "Consulta recupera URL sem repetir POST");
+            handler.InvalidInstruction = true;
+            Check((await service.ConsultarAsync(token, default))?.PixQrCodeBase64 is null,
+                "Imagem PIX invalida fica oculta");
+            handler.InvalidInstruction = false;
+            handler.PaymentStatus = "RECEIVED";
+            Check((await service.ConsultarAsync(token, default))?.PixCopiaCola is null,
+                "Cobranca recebida nao exibe instrucoes PIX reutilizaveis");
+            handler.PaymentStatus = "PENDING";
             Check(await db.AsaasBaixas.CountAsync() == 0 &&
                 (await db.IntencoesVenda.AsNoTracking().SingleAsync()).Status ==
                     StatusIntencaoVenda.AguardandoPagamento,
@@ -140,8 +151,16 @@ internal static class AsaasCheckoutPublicoTests
                 "URL de dominio nao autorizado nao e exibida");
             handler.Url = "https://sandbox.asaas.com/i/pagamento-teste";
             handler.Payer = "cus_divergente";
-            Check((await service.ConsultarAsync(token, default))?.UrlPagamento is null,
-                "Consulta com pagador divergente oculta o link");
+            Check((await service.ConsultarAsync(token, default))?.UrlPagamento is null &&
+                (await service.ConsultarAsync(token, default))?.PixCopiaCola is null,
+                "Consulta com pagador divergente oculta o link e instrucoes");
+            handler.Payer = "cus_teste";
+            var consultaBoleto = await new AsaasSandboxOperacoesClient(http, Config(true))
+                .ConsultarInstrucaoPagamentoAsync("pay_teste", "BOLETO", default);
+            Check(consultaBoleto.LinhaDigitavel?.StartsWith("12345") == true &&
+                consultaBoleto.PixCopiaCola is null, "Boleto retorna linha digitavel somente por GET");
+            Check(handler.Calls.Count(x => x.Method == "POST") == 2,
+                "Consulta de boleto nao cria cobranca adicional");
 
             await db.AcessosPublicosIntencao.ExecuteUpdateAsync(set =>
                 set.SetProperty(x => x.ExpiraEmUtc, DateTime.UtcNow.AddMinutes(-1)));
@@ -158,6 +177,9 @@ internal static class AsaasCheckoutPublicoTests
         public List<Call> Calls { get; } = [];
         public string Url { get; set; } = "https://sandbox.asaas.com/i/pagamento-teste";
         public string Payer { get; set; } = "cus_teste";
+        public string PaymentStatus { get; set; } = "PENDING";
+        public bool InvalidInstruction { get; set; }
+        private string? paymentMethod;
         private bool clientExists;
         private bool paymentExists;
         private string paymentRef = "";
@@ -178,12 +200,22 @@ internal static class AsaasCheckoutPublicoTests
                     clientExists = true;
                 }
             }
+            else if (request.RequestUri.AbsolutePath.EndsWith("/payments/pay_teste/pixQrCode"))
+            {
+                json = InvalidInstruction ? "{\"payload\":\"INVALID\",\"encodedImage\":\"nao-base64\"}"
+                    : "{\"payload\":\"000201PIX-SANDBOX-TESTE\",\"encodedImage\":\"" + Convert.ToBase64String(new byte[] {137,80,78,71}) + "\"}";
+            }
+            else if (request.RequestUri.AbsolutePath.EndsWith("/payments/pay_teste/identificationField"))
+            {
+                json = "{\"identificationField\":\"12345.67890 12345.678901 12345.678901 1 12345678901234\"}";
+            }
             else if (request.RequestUri.AbsolutePath.EndsWith("/payments"))
             {
                 if (request.Method == HttpMethod.Post)
                 {
                     using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
                     paymentRef = body.RootElement.GetProperty("externalReference").GetString()!;
+                    paymentMethod = body.RootElement.GetProperty("billingType").GetString();
                     paymentExists = true;
                     json = Payment();
                 }
@@ -196,7 +228,7 @@ internal static class AsaasCheckoutPublicoTests
             { Content = new StringContent(json, Encoding.UTF8, "application/json") };
         }
         private string Payment() => JsonSerializer.Serialize(new {
-            id="pay_teste", externalReference=paymentRef, status="PENDING",
+            id="pay_teste", externalReference=paymentRef, status=PaymentStatus,
             value=99.90m, customer=Payer, invoiceUrl=Url
         });
     }

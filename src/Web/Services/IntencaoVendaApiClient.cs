@@ -10,7 +10,9 @@ public class IntencaoVendaApiClient(HttpClient http)
     public async Task CriarAsync(IntencaoVendaEntradaVm vm, CancellationToken ct) { using var r = await http.PostAsJsonAsync("api/intencoes-venda", vm, ct); r.EnsureSuccessStatusCode(); }
 
     public sealed record CheckoutCriado(string Token, DateTime ExpiraEmUtc);
-    public sealed record CheckoutSituacao(string Status, decimal Valor, string? UrlPagamento);
+    public sealed record CheckoutSituacao(string Status, decimal Valor, string? UrlPagamento,
+        string? Meio = null, string? PixCopiaCola = null, string? PixQrCodeBase64 = null,
+        string? LinhaDigitavel = null);
     private const string CheckoutEndpoint = "api/integracoes/asaas/checkout-publico/";
 
     private async Task<T> EnviarCheckoutAsync<T>(string url, string token, HttpMethod metodo, object? corpo, CancellationToken ct)

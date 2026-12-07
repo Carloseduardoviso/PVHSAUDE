@@ -1,5 +1,37 @@
 @model PVHSAUDE.Application.ViewModels.AreaBeneficiarioVm
-@{ ViewData["Title"] = "Pagamentos"; }
-<div class="beneficiario-area"><h1>Pagamentos</h1><partial name="_Navegacao" />
-    <div class="beneficiario-card"><h2>Histórico financeiro</h2><p>O histórico de cobranças e pagamentos ainda não está disponível nesta plataforma. O status do seu cadastro não comprova a confirmação de um pagamento.</p><p>Para consultar valores pagos ou próximos vencimentos, fale com a equipe da PVH Saúde.</p></div>
+@{
+    ViewData["Title"] = "Financeiro";
+    var financeiro = ViewBag.Financeiro as Web.Services.FinanceiroBeneficiarioVm;
+    var cultura = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+}
+<div class="beneficiario-area">
+    <h1>Meu financeiro</h1>
+    <partial name="_Navegacao" />
+    <div class="beneficiario-card">
+        <h2>Mensalidades do plano</h2>
+        @if (Model.EhDependente) { <p>Voce esta visualizando as mensalidades do plano vinculado ao titular. Este acesso nao permite alterar ou criar cobrancas.</p> }
+        else { <p>Consulte os valores, os vencimentos e os registros financeiros das mensalidades do seu plano.</p> }
+        <p><strong>Pagamento online:</strong> em homologacao. PIX, boleto e cartao serao liberados aqui apos os testes da integracao Asaas. Nao efetue pagamentos por chaves ou links nao oficiais.</p>
+        @if (ViewBag.ErroFinanceiro is string erro) { <p role="alert">@erro</p> }
+        else if (financeiro is null) { <p role="status">Nao foi possivel carregar os dados financeiros.</p> }
+        else if (financeiro.Mensalidades.Count == 0) { <p>Nao existem mensalidades cadastradas para este plano no periodo consultado.</p> }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-striped align-middle">
+                    <thead><tr><th>Contrato / parcela</th><th>Vencimento</th><th>Valor</th><th>Recebido</th><th>Saldo</th><th>Situacao</th><th>Asaas</th></tr></thead>
+                    <tbody>
+                    @foreach (var item in financeiro.Mensalidades)
+                    {
+                        <tr><td>@item.Contrato / @item.Parcela</td><td>@item.Vencimento.ToString("dd/MM/yyyy")</td>
+                            <td>@item.Valor.ToString("C", cultura)</td><td>@item.Recebido.ToString("C", cultura)</td>
+                            <td>@item.Saldo.ToString("C", cultura)</td><td>@item.Situacao</td>
+                            <td>@(item.CobrancaAsaasVinculada ? "Vinculo registrado" : "Nao vinculada")</td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <p class="text-muted small">A existencia de um vinculo Asaas nao comprova pagamento. As situacoes apresentadas refletem apenas os registros financeiros conciliados no sistema.</p>
+    </div>
 </div>

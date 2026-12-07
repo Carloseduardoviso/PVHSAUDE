@@ -91,6 +91,18 @@
                         <button type="button" class="carteirinha-link" id="checkout-resume" hidden>Consultar solicitação de teste</button>
                         <p id="checkout-status" role="status" aria-live="polite"></p>
                         <a id="checkout-link" class="carteirinha-primary" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir pagamento no Asaas Sandbox</a>
+                        <div id="checkout-pix" class="carteirinha-pix-box" hidden>
+                            <p><strong>PIX de teste oficial Asaas Sandbox</strong></p>
+                            <img id="checkout-pix-qr" alt="QR Code PIX da cobranca de teste" width="240" height="240" hidden />
+                            <label for="checkout-pix-code">PIX Copia e Cola</label>
+                            <textarea id="checkout-pix-code" rows="3" readonly></textarea>
+                            <button type="button" id="checkout-copy-pix" class="carteirinha-link">Copiar PIX</button>
+                        </div>
+                        <div id="checkout-boleto" class="carteirinha-pix-box" hidden>
+                            <label for="checkout-boleto-code"><strong>Linha digitavel do boleto de teste</strong></label>
+                            <textarea id="checkout-boleto-code" rows="2" readonly></textarea>
+                            <button type="button" id="checkout-copy-boleto" class="carteirinha-link">Copiar linha digitavel</button>
+                        </div>
                     </div>
                 }<div class="carteirinha-notice" id="checkout-review-notice">Seus dados ainda não foram enviados. A contratação online será liberada após a homologação do Asaas. Nenhum pagamento é solicitado nesta página enquanto isso.</div><button type="button" class="carteirinha-link" id="review-back">← Voltar e editar</button></section>
             <noscript><p class="carteirinha-notice">Ative o JavaScript do navegador para preencher as etapas.</p></noscript>

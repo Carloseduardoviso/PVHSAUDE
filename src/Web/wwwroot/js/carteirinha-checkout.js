@@ -7,6 +7,22 @@
     const link = document.getElementById('checkout-link');
     const resume = document.getElementById('checkout-resume');
     const notice = document.getElementById('checkout-review-notice');
+    const pix = document.getElementById('checkout-pix');
+    const qr = document.getElementById('checkout-pix-qr');
+    const pixCode = document.getElementById('checkout-pix-code');
+    const boleto = document.getElementById('checkout-boleto');
+    const boletoCode = document.getElementById('checkout-boleto-code');
+    const copied = document.getElementById('checkout-status');
+    const safeCopy = async (value) => {
+        if (!value || !navigator.clipboard || !window.isSecureContext) {
+            copied.textContent = 'Selecione o codigo e copie manualmente.';
+            return;
+        }
+        try { await navigator.clipboard.writeText(value); copied.textContent = 'Codigo copiado.'; }
+        catch { copied.textContent = 'Selecione o codigo e copie manualmente.'; }
+    };
+    document.getElementById('checkout-copy-pix').addEventListener('click', () => safeCopy(pixCode.value));
+    document.getElementById('checkout-copy-boleto').addEventListener('click', () => safeCopy(boletoCode.value));
     const tokenKey = 'pvhsaude:checkout-sandbox:token';
     let token = sessionStorage.getItem(tokenKey);
     notice.textContent = 'Ambiente de homologação: seus dados serão enviados somente se solicitar o teste. Nenhum pagamento real será efetuado.';
@@ -66,6 +82,25 @@
             : 'Solicitação registrada. A confirmação depende do Asaas e não ocorre ao abrir o link.';
         link.hidden = true;
         link.removeAttribute('href');
+        pix.hidden = true;
+        boleto.hidden = true;
+        qr.hidden = true;
+        qr.removeAttribute('src');
+        pixCode.value = '';
+        boletoCode.value = '';
+        if (result.meio === 'PIX' && result.pixCopiaCola && result.pixQrCodeBase64 &&
+            result.pixCopiaCola.length <= 4096 && result.pixQrCodeBase64.length <= 100000 &&
+            /^[A-Za-z0-9+/]+={0,2}$/.test(result.pixQrCodeBase64)) {
+            pixCode.value = result.pixCopiaCola;
+            qr.src = 'data:image/png;base64,' + result.pixQrCodeBase64;
+            qr.hidden = false;
+            pix.hidden = false;
+        }
+        if (result.meio === 'BOLETO' && result.linhaDigitavel &&
+            /^[\d. -]{1,100}$/.test(result.linhaDigitavel)) {
+            boletoCode.value = result.linhaDigitavel;
+            boleto.hidden = false;
+        }
         if (result.urlPagamento) {
             const url = new URL(result.urlPagamento);
             if (url.protocol === 'https:' && url.hostname === 'sandbox.asaas.com' &&

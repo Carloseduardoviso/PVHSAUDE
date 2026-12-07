@@ -12,7 +12,9 @@ using PVHSAUDE.Domain.Enuns;
 namespace PVHSAUDE.Api.Services;
 
 public sealed record CheckoutPublicoCriado(string Token, DateTime ExpiraEmUtc);
-public sealed record CheckoutPublicoSituacao(string Status, decimal Valor, string? UrlPagamento);
+public sealed record CheckoutPublicoSituacao(string Status, decimal Valor, string? UrlPagamento,
+    string? Meio = null, string? PixCopiaCola = null, string? PixQrCodeBase64 = null,
+    string? LinhaDigitavel = null);
 
 /// <summary>
 /// Token de 256 bits gerado pelo navegador, usado tanto para idempotencia como para
@@ -113,6 +115,7 @@ public sealed class AsaasCheckoutPublicoService(
         var cobranca = await db.AsaasCobrancas.AsNoTracking()
             .SingleOrDefaultAsync(x => x.IntencaoVendaId == acesso.IntencaoVendaId, ct);
         string? url = null;
+        string? codigoPix = null, imagemPix = null, linhaBoleto = null;
         if (cobranca?.CobrancaAsaasId is not null)
         {
             var remoto = await asaas.BuscarCobrancaAsync(cobranca.ReferenciaExterna, ct);
@@ -120,9 +123,24 @@ public sealed class AsaasCheckoutPublicoService(
                 .SingleOrDefaultAsync(x => x.IntencaoVendaId == acesso.IntencaoVendaId, ct);
             if (remoto is not null && remoto.Id == cobranca.CobrancaAsaasId &&
                 remoto.Valor == cobranca.Valor && remoto.ClienteId == cliente?.ClienteAsaasId)
+            {
                 url = EnderecoSeguro(remoto.UrlFatura);
+                if (url is not null && pedido.Status == StatusIntencaoVenda.AguardandoPagamento &&
+                    remoto.Status is ("PENDING" or "OVERDUE") && cobranca.Meio is ("PIX" or "BOLETO"))
+                {
+                    try
+                    {
+                        (codigoPix, imagemPix, linhaBoleto) = await asaas.ConsultarInstrucaoPagamentoAsync(
+                            cobranca.CobrancaAsaasId, cobranca.Meio, ct);
+                    }
+                    catch (HttpRequestException) { /* Instrucao opcional: preservar link oficial. */ }
+                    catch (System.Text.Json.JsonException) { /* Resposta remota invalida: ocultar instrucao. */ }
+                    catch (ArgumentException) when (cobranca.Meio == "CREDIT_CARD") { /* Cartao usa pagina oficial. */ }
+                }
+            }
         }
-        return new CheckoutPublicoSituacao(pedido.Status.ToString(), pedido.ValorTotal, url);
+        return new CheckoutPublicoSituacao(pedido.Status.ToString(), pedido.ValorTotal, url,
+            url is null ? null : cobranca?.Meio, codigoPix, imagemPix, linhaBoleto);
     }
 
     public async Task<CheckoutPublicoSituacao?> EmitirAsync(
@@ -152,7 +170,9 @@ public sealed class AsaasCheckoutPublicoService(
                 remoto.Valor == atual.Valor && remoto.ClienteId == cliente?.ClienteAsaasId)
                 url = EnderecoSeguro(remoto.UrlFatura);
         }
-        return new CheckoutPublicoSituacao(pedido.Status.ToString(), pedido.ValorTotal, url);
+        // Reutiliza a mesma consulta autenticada para instrucoes da cobranca ja existente.
+        var situacao = await ConsultarAsync(token, ct);
+        return situacao ?? new CheckoutPublicoSituacao(pedido.Status.ToString(), pedido.ValorTotal, url);
     }
 
     private static string? EnderecoSeguro(string? endereco)
