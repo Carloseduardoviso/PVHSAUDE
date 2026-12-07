@@ -66,9 +66,10 @@ internal static class AsaasReadProbeTests
             .AddUserSecrets("PVHSAUDE.Api-8f425b31-2df4-4cc9-b41e-94a90b95f418")
             .AddEnvironmentVariables()
             .Build();
-        if (string.IsNullOrWhiteSpace(secrets["Asaas:ApiKey"]))
+        if (secrets["Asaas:ApiKey"] is not { } chave ||
+            !chave.StartsWith("$aact_hmlg_", StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("PENDENTE: chave do Asaas Sandbox ausente no armazenamento seguro.");
+            throw new InvalidOperationException("PENDENTE: chave exclusiva Sandbox ausente ou invalida.");
         }
         IConfiguration settings = new ConfigurationBuilder()
             .AddConfiguration(secrets)

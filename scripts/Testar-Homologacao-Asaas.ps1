@@ -111,7 +111,9 @@ try {
         }
     }
     if ($TestarConexaoLeitura) {
-        if (-not $temChave) { throw 'Chave Sandbox ausente: nenhuma consulta externa foi realizada.' }
+        if (-not $chaveHomologacao) {
+            throw 'Credencial exclusiva Sandbox ausente ou invalida: nenhuma consulta externa foi realizada.'
+        }
         Write-Host 'Executando consulta GET autenticada no Sandbox (nenhuma escrita)...'
         & dotnet run --project $testes -c Release -- --asaas-probe-live
         if ($LASTEXITCODE -ne 0) { throw 'Conexao de leitura Sandbox nao validada.' }
