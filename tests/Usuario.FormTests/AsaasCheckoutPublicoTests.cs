@@ -38,7 +38,7 @@ internal static class AsaasCheckoutPublicoTests
             await db.SaveChangesAsync();
 
             IConfiguration Config(bool on, bool writes = true, bool checkout = true,
-                bool enabled = true, string ambiente = "Sandbox", string chave = "somente-simulacao") =>
+                bool enabled = true, string ambiente = "Sandbox", string chave = "$aact_hmlg_chave-simulada") =>
                 new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string, string?>
                 {
@@ -68,8 +68,10 @@ internal static class AsaasCheckoutPublicoTests
                 "API nao anuncia checkout sem permissoes de escrita e adesao Sandbox");
             Check(!Service(Config(true, enabled: false)).Disponivel &&
                 !Service(Config(true, ambiente: "Production")).Disponivel &&
-                !Service(Config(true, chave: "")).Disponivel,
-                "API nao anuncia checkout fora do Sandbox ativo ou sem credencial");
+                !Service(Config(true, chave: "")).Disponivel &&
+                !Service(Config(true, chave: "$aact_prod_chave-simulada")).Disponivel &&
+                !Service(Config(true, chave: "sem-prefixo")).Disponivel,
+                "API nao anuncia checkout sem credencial homologacao ou com chave de producao");
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var outroToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var pedido = new IntencaoVendaEntradaVm

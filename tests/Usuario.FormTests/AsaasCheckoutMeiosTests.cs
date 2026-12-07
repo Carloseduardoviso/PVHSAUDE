@@ -37,7 +37,7 @@ internal static class AsaasCheckoutMeiosTests
                         ["Asaas:SandboxWritesEnabled"] = "true",
                         ["Asaas:SandboxCheckoutEnabled"] = "true",
                         ["Asaas:SandboxPublicCheckoutEnabled"] = "true",
-                        ["Asaas:ApiKey"] = "chave-mock-nao-real"
+                        ["Asaas:ApiKey"] = "$aact_hmlg_chave-mock-nao-real"
                     }).Build();
                 var fake = new AsaasCheckoutPublicoTests.FakeAsaas();
                 using var http = new HttpClient(fake);

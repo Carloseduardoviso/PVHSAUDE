@@ -31,11 +31,15 @@ $chaveLocal = if ($dados) {
     elseif ($dados.PSObject.Properties['Asaas']) { $dados.Asaas.ApiKey }
     else { $null }
 } else { $null }
-$temChave = -not [string]::IsNullOrWhiteSpace($env:Asaas__ApiKey) -or
-    -not [string]::IsNullOrWhiteSpace($chaveLocal)
+$chaveEfetiva = if ($env:Asaas__ApiKey) { $env:Asaas__ApiKey } else { $chaveLocal }
+$temChave = -not [string]::IsNullOrWhiteSpace($chaveEfetiva)
+$chaveHomologacao = $temChave -and $chaveEfetiva.StartsWith('$aact_hmlg_')
+$chaveEfetiva = $null
 $chaveLocal = $null
-Write-Host ('Chave API Sandbox configurada: ' + $(if ($temChave) {'SIM'} else {'NAO'}))
+Write-Host ('Chave Asaas configurada: ' + $(if ($temChave) {'SIM'} else {'NAO'}))
+Write-Host ('Credencial de homologacao identificada: ' + $(if ($chaveHomologacao) {'SIM'} else {'NAO'}))
 
+$valoresLidos = @{}
 foreach ($nome in @('Asaas:Enabled','Asaas:Environment','Asaas:SandboxWritesEnabled',
     'Asaas:SandboxWebhooksEnabled','Asaas:SandboxCheckoutEnabled',
     'Asaas:SandboxPublicCheckoutEnabled','Asaas:SandboxFinancialPostingEnabled',
@@ -52,12 +56,29 @@ foreach ($nome in @('Asaas:Enabled','Asaas:Environment','Asaas:SandboxWritesEnab
         Write-Host ($nome + ': ' + $(if ($valor) { $valor } else {'NAO CONFIGURADO'}))
     } else {
         $valor = if ($valorEnv) { $valorEnv } else { $valorSecret }
+        $valoresLidos[$nome] = $valor
         Write-Host ($nome + ': ' + $(if ($valor -eq 'true' -or $valor -eq $true) {
             'HABILITADO'
         } else { 'desabilitado ou ausente' }))
     }
 }
 $dados = $null
+$gatesCheckout = @('Asaas:SandboxWritesEnabled','Asaas:SandboxCheckoutEnabled',
+    'Asaas:SandboxPublicCheckoutEnabled')
+$habilitados = @($gatesCheckout | Where-Object {
+    $nome = $_
+    $envNome = $nome.Replace(':','__')
+    $val = [Environment]::GetEnvironmentVariable($envNome)
+    if (-not $val) { $val = $valoresLidos[$nome] }
+    $val -eq 'true'
+})
+if (-not $chaveHomologacao) {
+    Write-Host 'BLOQUEADO: checkout requer credencial exclusiva de homologacao.' -ForegroundColor Yellow
+} elseif ($habilitados.Count -ne $gatesCheckout.Count) {
+    Write-Host 'BLOQUEADO: checkout publico requer autorizacao explicita de tres gates Sandbox.' -ForegroundColor Yellow
+} else {
+    Write-Host 'Gates locais do checkout Sandbox presentes; ainda requer verificacao de API e rede.' -ForegroundColor Cyan
+}
 Write-Host 'ATENCAO: a API utiliza Database.MigrateAsync na inicializacao.' -ForegroundColor Yellow
 Write-Host 'Nao inicializar a API apontando para o banco principal sem backup validado.'
 Write-Host 'Este preflight nao inicia a API, nao cria cobrancas e nao altera o banco principal.'
