@@ -310,7 +310,15 @@ internal static class FinanceiroLoginHttpTests
    using var cw=new HttpClient(ch){BaseAddress=webClient.BaseAddress};
    // Preserve the production rate limit; wait for a new window before portal login.
    await Task.Delay(TimeSpan.FromSeconds(61));
-   var bl="Beneficiario/BeneficiarioConta/Login";
+   var cadastro="Beneficiario/BeneficiarioConta/Cadastro";
+    using(var paginaCadastro=await bw.GetAsync(cadastro))
+    {
+     var htmlCadastro=await paginaCadastro.Content.ReadAsStringAsync();
+     if(paginaCadastro.StatusCode!=HttpStatusCode.OK || !htmlCadastro.Contains("CredencialTemporaria") || !htmlCadastro.Contains("ConfirmarSenha"))
+      throw new Exception("Formulario de primeiro acesso invalido");
+     Console.WriteLine("PASS formulario cadastro com credencial administrativa");
+    }
+    var bl="Beneficiario/BeneficiarioConta/Login";
    var cl="Credenciado/Portal/Login";
    using var br=await bw.PostAsync(bl,new FormUrlEncodedContent(new Dictionary<string,string>{{"Cpf",cpf},{"Senha",senha},{"__RequestVerificationToken",await FormToken(bw,bl)}}));
    if(br.StatusCode!=HttpStatusCode.Redirect)throw new Exception("Login beneficiario web "+br.StatusCode);
