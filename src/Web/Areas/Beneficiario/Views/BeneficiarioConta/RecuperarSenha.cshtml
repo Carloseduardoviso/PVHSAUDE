@@ -20,7 +20,11 @@
             <div class="login-field"><label asp-for="ConfirmarNovaSenha"></label><input asp-for="ConfirmarNovaSenha" autocomplete="new-password" /><span asp-validation-for="ConfirmarNovaSenha"></span></div>
             <button class="login-submit" type="submit">Definir nova senha</button>
         </form>
-        <p class="login-footer-note">Sem acesso ao e-mail cadastrado? Contate a equipe PVH Saúde para atualizar os dados mediante conferência de identidade.</p>
+        <div class="border rounded p-3 mt-3">
+            <h2 class="acesso-passo">Recuperar senha sem e-mail</h2>
+            <p>Solicite uma senha temporária à administração da PVH Saúde, mediante conferência de identidade. Depois, defina sua própria senha usando a opção abaixo.</p>
+            <a class="acesso-secundario" asp-action="Cadastro" asp-route-ativar="true">Recebi uma senha temporária — definir nova senha</a>
+        </div>
         <p class="login-footer-note"><a asp-action="Login">Voltar para entrar na minha conta</a></p>
     </div>
 </section>

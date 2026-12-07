@@ -5,7 +5,7 @@ using PVHSAUDE.Domain.Interfaces.Repository;
 namespace PVHSAUDE.Application.AppService;
 
 public sealed class PagamentoFinanceiroService(IEntityRepository<Mensalidade> mensalidades,
-    IEntityRepository<Pagamento> pagamentos, IUnitOfWork work)
+    IEntityRepository<Pagamento> pagamentos, IUnitOfWork work, IEntityRepository<AsaasBaixaFinanceira>? asaasBaixas = null)
 {
     public async Task<Guid> RegistrarAsync(Guid contratoId, Guid mensalidadeId, Guid solicitacaoId,
         decimal valor, DateTime data, string forma, Guid usuarioId, string? observacao, CancellationToken ct)
@@ -26,11 +26,12 @@ public sealed class PagamentoFinanceiroService(IEntityRepository<Mensalidade> me
             return existente.Id;
         }
         var historico = await pagamentos.ListarAsync(x => x.MensalidadeId == mensalidadeId, ct);
+        var externas = asaasBaixas is null ? [] : await asaasBaixas.ListarAsync(x => x.MensalidadeId == mensalidadeId, ct);
         var agora = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-4));
         Pagamento pagamento;
         try
         {
-            RegraFinanceira.ValidarNovoPagamento(mensalidade, historico, valor, agora.Date);
+            RegraFinanceira.ValidarNovoPagamento(mensalidade, historico, valor, agora.Date, externas);
             pagamento = new Pagamento(mensalidade, valor, data, forma, usuarioId, agora, observacao, solicitacaoId);
         }
         catch (ArgumentException) { throw new ServiceException(ServiceError.Validation, "Dados de pagamento invalidos."); }
@@ -69,10 +70,11 @@ public sealed class PagamentoFinanceiroService(IEntityRepository<Mensalidade> me
         var mensalidade = await mensalidades.ObterAsync(x => x.Id == mensalidadeId && x.ContratoId == contratoId, ct, x => x.Contrato)
             ?? throw new ServiceException(ServiceError.NotFound);
         var historico = await pagamentos.ListarAsync(x => x.MensalidadeId == mensalidadeId, ct);
+        var externas = asaasBaixas is null ? [] : await asaasBaixas.ListarAsync(x => x.MensalidadeId == mensalidadeId, ct);
         var agora = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-4));
         try
         {
-            RegraFinanceira.ValidarCancelamento(mensalidade, historico, agora.Date);
+            RegraFinanceira.ValidarCancelamento(mensalidade, historico, agora.Date, externas);
             mensalidade.Cancelar(usuarioId, agora, motivo);
         }
         catch (ArgumentException) { throw new ServiceException(ServiceError.Validation, "Dados de cancelamento invalidos."); }

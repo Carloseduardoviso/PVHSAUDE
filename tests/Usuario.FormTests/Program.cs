@@ -10,6 +10,20 @@ using PVHSAUDE.Domain.Enuns;
 using PVHSAUDE.Web.Controllers;
 using Web.Services;
 
+if (args.Contains("--asaas-confirmacao-live")) { await AsaasSandboxConfirmacaoLiveTests.Run(); return; }
+if (args.Contains("--asaas-pix-live")) { await AsaasSandboxPixLiveTests.Run(); return; }
+if (args.Contains("--asaas-probe-live")) { await AsaasReadProbeTests.RunLive(); return; }
+if (args.Contains("--asaas-probe")) { await AsaasReadProbeTests.Run(); return; }
+if (args.Contains("--asaas-worker")) { await AsaasWorkerTests.Run(); return; }
+if (args.Contains("--asaas-checkout-publico")) { await AsaasCheckoutPublicoTests.Run(); return; }
+if (args.Contains("--asaas-checkout-sql")) { await AsaasCheckoutSqlTests.Run(); return; }
+if (args.Contains("--asaas-checkout")) { AsaasCheckoutInterfaceTests.Run(); return; }
+if (args.Contains("--asaas-adesao")) { await AsaasAdesaoTests.Run(); return; }
+if (args.Contains("--asaas-baixa")) { await AsaasBaixaTests.Run(); return; }
+if (args.Contains("--asaas-conciliacao")) { await AsaasConciliacaoTests.Run(); return; }
+if (args.Contains("--asaas-webhook")) { await AsaasWebhookTests.Run(); return; }
+if (args.Contains("--asaas-sql")) { await AsaasReservaSqlTests.Run(); return; }
+if (args.Contains("--asaas")) { await AsaasSandboxTests.Run(); AsaasPersistenciaTests.Run(); await AsaasOperacoesTests.Run(); return; }
 if (args.Contains("--financeiro-login-http")) { await FinanceiroLoginHttpTests.Run(); return; }
 if (args.Contains("--jwt-audience")) { JwtAudienceTests.Run(); return; }
 if (args.Contains("--financeiro-administrativo")) { await FinanceiroAdministrativoTests.Run(); return; }

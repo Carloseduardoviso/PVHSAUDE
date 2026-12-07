@@ -49,6 +49,9 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("asaas-webhook", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -68,6 +71,28 @@ builder.Services.AddHostedService<EmailReminderWorker>();
 builder.Services.AddConfigRatesLimiter();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient();
+// Cliente de leitura Sandbox: sem chave/opt-in, nenhuma requisicao externa e permitida.
+// IProvedorCobrancaExterna continua desabilitado ate existir controle de duplicidade persistente.
+builder.Services.AddHttpClient<AsaasSandboxConsultaClient>(client => client.Timeout = TimeSpan.FromSeconds(20))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+// Escritas permanecem desativadas por padrao e nao possuem rotas publicas.
+// O dispatcher transacional sera a unica via para uso deste cliente futuramente.
+builder.Services.AddHttpClient<AsaasSandboxOperacoesClient>(client => client.Timeout = TimeSpan.FromSeconds(20))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+// Sem endpoint, job ou agendamento: apenas infraestrutura interna para homologacao.
+builder.Services.AddScoped<AsaasCobrancaReservaStore>();
+builder.Services.AddScoped<AsaasCobrancaOrquestrador>();
+// Checkout interno sem rota publica, com opcoes Sandbox desabilitadas por padrao.
+builder.Services.AddScoped<AsaasAdesaoCheckoutService>();
+// Endpoints publicos habilitados somente com opt-in exclusivo do Sandbox.
+builder.Services.AddScoped<AsaasCheckoutPublicoService>();
+builder.Services.AddScoped<AsaasWebhookInbox>();
+// Conciliador interno apenas para homologacao; sem worker ou rota publica.
+builder.Services.AddScoped<AsaasWebhookConciliador>();
+// Livro de baixas Sandbox, sem endpoint publico, worker ou alteracao do financeiro manual.
+builder.Services.AddScoped<AsaasBaixaFinanceiraService>();
+// Worker Sandbox com opt-in independente; inativo se nao houver chave/flags.
+builder.Services.AddHostedService<AsaasSandboxConciliacaoWorker>();
 builder.Services.AddMemoryCache();
 
 builder.Services.AddDataProtection();

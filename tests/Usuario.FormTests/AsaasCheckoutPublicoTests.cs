@@ -1,0 +1,203 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Infra.Data.Base;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using PVHSAUDE.Api.Services;
+using PVHSAUDE.Application.ViewModels;
+using PVHSAUDE.Domain.Entities;
+using PVHSAUDE.Domain.Enuns;
+
+internal static class AsaasCheckoutPublicoTests
+{
+    private static void Check(bool result, string label)
+    {
+        if (!result) throw new Exception("FAIL: " + label);
+        Console.WriteLine("PASS: " + label);
+    }
+    private static async Task Reject<T>(Func<Task> action, string label) where T : Exception
+    {
+        try { await action(); throw new Exception("FAIL: " + label); }
+        catch (T) { Console.WriteLine("PASS: " + label); }
+    }
+    public static async Task Run()
+    {
+        var name = "PVHSAUDE_AsaasPublico_" + Guid.NewGuid().ToString("N")[..9];
+        var options = new DbContextOptionsBuilder<Context>().UseSqlServer(
+            "Server=(localdb)\\MSSQLLocalDB;Database=" + name +
+            ";Integrated Security=True;TrustServerCertificate=True;Connect Timeout=20").Options;
+        await using var db = new Context(options, null!);
+        try
+        {
+            await db.Database.MigrateAsync();
+            Check(db.Database.GetDbConnection().Database == name, "Checkout publico usa somente banco temporario");
+            var plano = new Plano("Plano publico", null, 99.90m, Periodicidade.Mensal, null);
+            db.Planos.Add(plano);
+            await db.SaveChangesAsync();
+
+            IConfiguration Config(bool on) => new ConfigurationBuilder().AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["Asaas:Enabled"] = "true", ["Asaas:Environment"] = "Sandbox",
+                    ["Asaas:SandboxWritesEnabled"] = "true", ["Asaas:SandboxCheckoutEnabled"] = "true",
+                    ["Asaas:SandboxPublicCheckoutEnabled"] = on.ToString(),
+                    ["Asaas:ApiKey"] = "somente-simulacao"
+                }).Build();
+            var handler = new FakeAsaas();
+            using var http = new HttpClient(handler);
+            await using var context = new Context(options, null!);
+            AsaasCheckoutPublicoService Service(IConfiguration config)
+            {
+                var client = new AsaasSandboxOperacoesClient(http, config);
+                var store = new AsaasCobrancaReservaStore(context);
+                var checkout = new AsaasAdesaoCheckoutService(context, client, store,
+                    new AsaasCobrancaOrquestrador(store, client, config), config);
+                return new AsaasCheckoutPublicoService(context, checkout, client, config);
+            }
+            var service = Service(Config(true));
+            var disabled = Service(Config(false));
+            var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            var outroToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            var pedido = new IntencaoVendaEntradaVm
+            {
+                Nome = "Pessoa de Teste", Email = "teste@example.invalid", Telefone = "69999999999",
+                Cpf = "529.982.247-25", DataNascimento = new DateTime(1995, 3, 12),
+                PlanoId = plano.Id, QuantidadeDependentes = 0,
+                Endereco = "Rua A, 100, Porto Velho, RO", Dependentes = "[]"
+            };
+
+            Check(AsaasCheckoutPublicoService.TokenValido(token) &&
+                !AsaasCheckoutPublicoService.TokenValido("1234"),
+                "Token publico exige 256 bits");
+            await Reject<InvalidOperationException>(() => disabled.CriarAsync(token, pedido, default),
+                "Endpoint publico so funciona com opt-in no Sandbox");
+            Check(await db.IntencoesVenda.CountAsync() == 0 && handler.Calls.Count == 0,
+                "Opt-in desabilitado nao cria pedido nem HTTP");
+
+            var invalido = new IntencaoVendaEntradaVm
+            {
+                Nome = pedido.Nome, Email = pedido.Email, Telefone = pedido.Telefone,
+                Cpf = pedido.Cpf, DataNascimento = DateTime.UtcNow.Date.AddYears(-16),
+                PlanoId = pedido.PlanoId, Endereco = pedido.Endereco, Dependentes = "[]"
+            };
+            await Reject<ArgumentException>(() => service.CriarAsync(token, invalido, default),
+                "Menor de idade nao pode contratar");
+            invalido.DataNascimento = pedido.DataNascimento;
+            invalido.QuantidadeDependentes = 1;
+            await Reject<ArgumentException>(() => service.CriarAsync(token, invalido, default),
+                "Dependentes inconsistentes nao geram cobranca");
+
+            var created = await service.CriarAsync(token, pedido, default);
+            Check(created.Token == token && created.ExpiraEmUtc > DateTime.UtcNow,
+                "Pedido emite comprovante de recuperacao temporario");
+            Check(await db.IntencoesVenda.CountAsync() == 1 &&
+                await db.AcessosPublicosIntencao.CountAsync() == 1,
+                "Pedido e acesso sao gravados juntos");
+            var access = await db.AcessosPublicosIntencao.AsNoTracking().SingleAsync();
+            Check(access.TokenHash != token && access.TokenHash.Length == 64 &&
+                (await db.IntencoesVenda.AsNoTracking().SingleAsync()).DataNascimento == pedido.DataNascimento,
+                "Banco guarda hash, nao token bruto, e preserva nascimento");
+
+            var replay = await service.CriarAsync(token, pedido, default);
+            Check(replay.ExpiraEmUtc == created.ExpiraEmUtc &&
+                await db.IntencoesVenda.CountAsync() == 1,
+                "Reenvio com mesmo token nao duplica pedido");
+            await Reject<InvalidOperationException>(() =>
+            {
+                var alterado = new IntencaoVendaEntradaVm
+                {
+                    Nome = "Outra pessoa", Email = pedido.Email, Telefone = pedido.Telefone,
+                    Cpf = pedido.Cpf, DataNascimento = pedido.DataNascimento, PlanoId = pedido.PlanoId,
+                    Endereco = pedido.Endereco, Dependentes = "[]"
+                };
+                return service.CriarAsync(token, alterado, default);
+            }, "Token ja vinculado nao substitui dados da solicitacao");
+
+            Check(await service.ConsultarAsync(outroToken, default) is null &&
+                await service.EmitirAsync(outroToken, "PIX", default) is null,
+                "Token alheio nao consulta nem cria cobranca");
+            var consulta = await service.ConsultarAsync(token, default);
+            Check(consulta?.Status == "AguardandoPagamento" && consulta?.Valor == 99.90m &&
+                consulta?.UrlPagamento is null, "Consulta publica nao retorna CPF nem status ficticio");
+
+            var emitted = await service.EmitirAsync(token, "PIX", default);
+            Check(emitted?.UrlPagamento == "https://sandbox.asaas.com/i/pagamento-teste",
+                "Checkout entrega apenas link seguro Sandbox");
+            Check(handler.Calls.Select(x => x.Method).SequenceEqual(["GET","POST","GET","POST"]),
+                "Consulta precede criacao de cliente e cobranca");
+            var repeated = await service.EmitirAsync(token, "PIX", default);
+            Check(repeated?.UrlPagamento == emitted?.UrlPagamento &&
+                handler.Calls.Select(x => x.Method).SequenceEqual(["GET","POST","GET","POST","GET"]),
+                "Consulta recupera URL sem repetir POST");
+            Check(await db.AsaasBaixas.CountAsync() == 0 &&
+                (await db.IntencoesVenda.AsNoTracking().SingleAsync()).Status ==
+                    StatusIntencaoVenda.AguardandoPagamento,
+                "Abertura do pagamento nao aprova carteirinha");
+            handler.Url = "https://evil.example/conta";
+            Check((await service.ConsultarAsync(token, default))?.UrlPagamento is null,
+                "URL de dominio nao autorizado nao e exibida");
+            handler.Url = "https://sandbox.asaas.com/i/pagamento-teste";
+            handler.Payer = "cus_divergente";
+            Check((await service.ConsultarAsync(token, default))?.UrlPagamento is null,
+                "Consulta com pagador divergente oculta o link");
+
+            await db.AcessosPublicosIntencao.ExecuteUpdateAsync(set =>
+                set.SetProperty(x => x.ExpiraEmUtc, DateTime.UtcNow.AddMinutes(-1)));
+            Check(await service.ConsultarAsync(token, default) is null &&
+                await service.EmitirAsync(token, "PIX", default) is null,
+                "Token expirado nao recupera ou emite cobranca");
+        }
+        finally { await db.Database.EnsureDeletedAsync(); }
+    }
+
+    private sealed record Call(string Method, string Path);
+    private sealed class FakeAsaas : HttpMessageHandler
+    {
+        public List<Call> Calls { get; } = [];
+        public string Url { get; set; } = "https://sandbox.asaas.com/i/pagamento-teste";
+        public string Payer { get; set; } = "cus_teste";
+        private bool clientExists;
+        private bool paymentExists;
+        private string paymentRef = "";
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Calls.Add(new Call(request.Method.Method, request.RequestUri!.AbsolutePath));
+            string json;
+            if (request.RequestUri.AbsolutePath.EndsWith("/customers"))
+            {
+                if (request.Method == HttpMethod.Get)
+                    json = clientExists ? """{"data":[],"hasMore":false}""" : """{"data":[],"hasMore":false}""";
+                else
+                {
+                    using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+                    json = JsonSerializer.Serialize(new {
+                        id="cus_teste", externalReference=body.RootElement.GetProperty("externalReference").GetString()
+                    });
+                    clientExists = true;
+                }
+            }
+            else if (request.RequestUri.AbsolutePath.EndsWith("/payments"))
+            {
+                if (request.Method == HttpMethod.Post)
+                {
+                    using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+                    paymentRef = body.RootElement.GetProperty("externalReference").GetString()!;
+                    paymentExists = true;
+                    json = Payment();
+                }
+                else json = paymentExists
+                    ? "{\"data\":[" + Payment() + "],\"hasMore\":false}"
+                    : """{"data":[],"hasMore":false}""";
+            }
+            else throw new InvalidOperationException("HTTP inesperado");
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        }
+        private string Payment() => JsonSerializer.Serialize(new {
+            id="pay_teste", externalReference=paymentRef, status="PENDING",
+            value=99.90m, customer=Payer, invoiceUrl=Url
+        });
+    }
+}

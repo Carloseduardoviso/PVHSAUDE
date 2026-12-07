@@ -14,9 +14,12 @@ public class AcessoBeneficiarioController(IPortalAcessoService service, IConfirm
     public Task<IActionResult> Cadastro(CadastroAcessoBeneficiarioVm model, CancellationToken ct) =>
         Executar(async () =>
         {
-            try { await service.RegistrarAsync(model, ct); }
-            catch (PVHSAUDE.Application.AppService.ServiceException ex) when (ex.Error is PVHSAUDE.Application.AppService.ServiceError.Validation or PVHSAUDE.Application.AppService.ServiceError.Conflict) { }
-            return Accepted();
+            // CPF alone does not prove identity. Restrict this flow to local development.
+            if (ControllerContext.HttpContext is { } context &&
+                !context.RequestServices.GetRequiredService<IWebHostEnvironment>().IsDevelopment())
+                return StatusCode(403, new { mensagem = "Solicite uma credencial individual para ativar seu acesso." });
+            await service.RegistrarAsync(model, ct);
+            return StatusCode(201);
         });
 
     [HttpPost("ativar"), AllowAnonymous, EnableRateLimiting("login")]

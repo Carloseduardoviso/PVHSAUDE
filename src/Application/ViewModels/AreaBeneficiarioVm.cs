@@ -16,7 +16,7 @@ public record AtivacaoCredencialBeneficiarioVm(string Cpf, string CredencialTemp
 
 public record AcessoBeneficiarioPendenteVm(Guid UsuarioId, string Nome, string Email, string CpfSolicitado);
 public record AcessoBeneficiarioEmitidoVm(string Nome, string Cpf, string SenhaTemporaria);
-public record ContaAcessoBeneficiarioVm(Guid UsuarioId, string Nome, string Cpf, bool Ativo);
+public record ContaAcessoBeneficiarioVm(Guid UsuarioId, string Nome, string Cpf, bool Ativo, DateTime? CriadoEmUtc = null, DateTime? UltimoLoginUtc = null);
 
 public class LoginCpfBeneficiarioVm
 {
@@ -32,4 +32,5 @@ public record AreaBeneficiarioVm(
     Guid Id, string Codigo, string Nome, string Cpf, DateTime DataNascimento, string? Telefone,
     string? Email, string? Endereco, string PlanoNome, decimal? PlanoValor, Periodicidade PlanoPeriodicidade,
     DateTime DataInicio, DateTime DataValidade, StatusBeneficiario Status,
-    IReadOnlyList<AreaDependenteVm> Dependentes, bool EhDependente, GrauParentesco? GrauParentesco, decimal? ValorDependente, bool? AptaAtendimento = null);
+    IReadOnlyList<AreaDependenteVm> Dependentes, bool EhDependente, GrauParentesco? GrauParentesco, decimal? ValorDependente, bool? AptaAtendimento = null,
+    TipoPessoa TipoPessoa = TipoPessoa.Fisica, string? EmpresaNome = null, string? EmpresaImagemUrl = null);

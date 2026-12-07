@@ -6,21 +6,27 @@
         <div class="login-heading">
             <span class="login-eyebrow">ÁREA DO BENEFICIÁRIO</span>
             <h1 id="beneficiario-login-title">Acesse sua conta</h1>
-            <p>Consulte sua carteirinha, dependentes e benefícios. Entre com seu CPF e senha.</p>
+            <p>Acesse sua carteirinha e seus benefícios.</p>
         </div>
         <form asp-action="Login" method="post" asp-route-returnUrl="@ViewData["ReturnUrl"]" class="login-form">
             @if (TempData["CadastroConcluido"] is string cadastroConcluido) { <div class="alert alert-success" role="status">@cadastroConcluido</div> }
 
             @if (ViewData["SessaoEncerrada"] is true) { <div class="alert alert-info" role="status">Entre novamente para continuar. Sua sessão pode ter expirado ou sido encerrada por segurança.</div> }
             <div asp-validation-summary="ModelOnly" class="login-validation" role="alert"></div>
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div class="acesso-ajuda-login" role="group" aria-label="Ajuda com acesso à PVH Saúde">
+                    <a class="acesso-secundario" asp-area="" asp-controller="Carteirinha" asp-action="Index">Solicitar minha carteirinha</a>
+                    <a class="acesso-link" asp-area="" asp-controller="Contato" asp-action="Index">Entrar em contato com a PVH Saúde</a>
+                </div>
+            }
             <div class="login-field"><label asp-for="Cpf"></label><input asp-for="Cpf" inputmode="numeric" autocomplete="username" placeholder="000.000.000-00" maxlength="14" data-cpf-mask /><span asp-validation-for="Cpf"></span></div>
             <div class="login-field"><label asp-for="Senha"></label><div class="login-password-wrap"><input asp-for="Senha" autocomplete="current-password" placeholder="Digite sua senha" /><button type="button" class="login-password-toggle" data-password-toggle aria-controls="Senha" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button></div><span asp-validation-for="Senha"></span></div>
             <a class="acesso-link acesso-recuperar" asp-action="RecuperarSenha">Esqueci minha senha</a><button class="login-submit" type="submit">Entrar na minha conta</button>
         </form>
         <div class="acesso-opcoes">
-            <h2>Primeiro acesso?</h2>
-            <p>Se você já tem carteirinha, solicite seu acesso com o CPF do titular ou dependente. A equipe validará sua identidade.</p>
-            <a class="acesso-secundario" asp-action="Cadastro">Solicitar minha conta</a>
+            <a class="acesso-secundario" asp-action="Cadastro">Criar minha conta</a>
+            <a class="acesso-link" asp-action="Cadastro" asp-route-ativar="true">Recebi uma senha da administração</a>
             <a class="acesso-link" asp-area="" asp-controller="Carteirinha" asp-action="Index">Ainda não tenho carteirinha</a>
             <a class="acesso-link" asp-area="" asp-controller="Home" asp-action="Index">Voltar ao início</a>
         </div>

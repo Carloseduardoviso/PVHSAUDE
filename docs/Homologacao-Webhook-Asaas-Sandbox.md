@@ -1,0 +1,72 @@
+# Etapa 01.23 — Preparacao de receptor isolado do webhook Asaas Sandbox (05/12/2026)
+
+- Criado projeto independente `tests/AsaasWebhook.Homologacao`: nao inicializa a API principal; porta local fixa `http://127.0.0.1:5089`; rota HTTP `POST /api/integracoes/asaas/webhook` reutiliza o controller e `AsaasWebhookInbox` existentes, com limite de 32 KiB, token no header `asaas-access-token`, rate limiter e gravacao SQL idempotente.
+- Criado script `scripts/Configurar-Webhook-Asaas-Homologacao.ps1`. Gera token aleatorio separado da API Key no perfil local, com ACL restrita; nao imprime segredos. O arquivo do token nao e versionado.
+- Banco LocalDB independente `PVHSAUDE_AsaasWebhook_RecepcaoIsolada_Conta02` criado e migrado exclusivamente pelo comando `--prepare-db`. A API principal e o banco principal nao foram iniciados ou migrados.
+- O receptor nao inicia sem `--listen`; quando inicia, confere migrations e disponibilidade do banco sem as aplicar. Logs confirmaram que escutou apenas em 127.0.0.1:5089 e o GET /health respondeu HTTP 200 com status sandbox-only e financeiro disabled.
+- O processo foi encerrado apos o teste de saude. Build Release aprovado com zero erros e avisos. O teste HTTP automatizado de entrega/reentrega com token nao foi executado: chamada de terminal bloqueada pelo cliente e enviada para revisao do usuario; nao declarar esse teste como aprovado.
+- Nao foram configurados URL publica, tunnel, webhook no painel Asaas, nem token operacional na conta. Nenhuma entrega REAL do Asaas ocorreu. Sem liberacao de pagamentos, baixa financeira ou carteirinha na API principal.
+- Proxima acao: homologar entrega local autenticada/reentrega, depois disponibilizar URL HTTPS de teste de forma temporaria e controlada; configurar webhook na conta Sandbox com o token local e verificar logs. Consultar https://docs.asaas.com/docs/receba-eventos-do-asaas-no-seu-endpoint-de-webhook e https://docs.asaas.com/docs/criar-novo-webhook-pela-aplicacao-web.
+## Etapa 01.24 — Teste HTTP autenticado no receptor local (05/12/2026)
+
+- Receptor temporariamente inicializado apenas em `http://127.0.0.1:5089`, banco exclusivo `PVHSAUDE_AsaasWebhook_RecepcaoIsolada_Conta02`. GET `/health` retornou 200.
+- POST HTTP com token do perfil local, sem revelar a credencial, retornou 200. Reentrega da mesma mensagem retornou 200; consulta SQL confirmou **um unico evento** com mesmo `EventoId` e `ProcessadoEmUtc IS NULL` (evento ainda nao conciliado).
+- POST sem token retornou HTTP 401. JSON invalido e tipo nao suportado retornaram HTTP 400. Payload de mais de 32 KiB retornou HTTP 413.
+- Foram eventos **sinteticos locais**, nao entrega real do Asaas. Receptor encerrado apos os testes. Nenhuma baixa financeira, processamento de worker, ativacao de carteirinha ou chamada a API principal. Nenhuma migracao aplicada ao banco principal.
+- Proxima fase: URL HTTPS de homologacao segura, tunel temporario somente apos confirmar configuracao e autorizacao, cadastrar webhook no Asaas Sandbox e verificar entrega real com token distinto da chave API. Nao habilitar producao.
+## Etapa 01.25 — Túnel HTTPS temporário para webhook Sandbox (05/12/2026)
+
+- Instalado cloudflared 2026.12.0 via winget no DESKTOP-MI73RHO; nenhum serviço persistente configurado.
+- Inicializado apenas o receptor isolado em 127.0.0.1:5089 com a base LocalDB exclusiva de homologação e criado um Cloudflare Quick Tunnel temporário. URL de teste gerada: `https://airline-curriculum-inspired-nottingham.trycloudflare.com`, endpoint `/api/integracoes/asaas/webhook`.
+- Verificações pela URL pública HTTPS: GET `/health` HTTP 200 (sandbox-only e financeiro disabled); POST sem token HTTP 401; POST com token local e reentrega HTTP 200/200. Consulta SQL confirmou um único evento sintético não conciliado, sem baixa financeira.
+- O receptor e o túnel foram ENCERRADOS após os testes. O endereço HTTPS temporário pode não funcionar novamente e não deve ser usado como URL persistente no cadastro do Asaas.
+- Adicionado `scripts/Testar-Webhook-Asaas-Https.ps1` para revalidar HTTPS, token, duplicidade e inbox SQL quando um novo túnel estiver ativo, sem publicar credenciais.
+- Não foi criado webhook na conta Asaas, e não foi recebido webhook emitido pelo Asaas. Nenhuma API financeira, worker ou banco principal foi ativado. Próxima etapa: configurar novo túnel e autenticação no painel Sandbox, verificar entrega real.
+- Fontes: https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/ ; https://docs.asaas.com/docs/receba-eventos-do-asaas-no-seu-endpoint-de-webhook .
+
+## Etapa 01.26 — Preparacao de cadastro do webhook real Sandbox (05/12/2026)
+
+- Consultado GET https://api-sandbox.asaas.com/v3/webhooks?offset=0&limit=100 com a credencial Sandbox existente em User Secrets, sem imprimir segredos. Resposta HTTP 200, zero webhooks configurados.
+- Asaas exige e-mail de alerta para criar webhook. Esse e-mail nao esta configurado no projeto; por seguranca nao foi inventado nem utilizada outra conta arbitrariamente. Nao foi executado POST /v3/webhooks, portanto continua sem webhook criado e sem qualquer envio real pelo Asaas.
+- Criado scripts/Cadastrar-Webhook-Asaas-Sandbox.ps1 com protecao contra uso fora do Sandbox, URL HTTPS temporaria validada, token local diferente da API Key, eventos financeiros limitados e verificacao de webhook ja existente. O script opera por padrao em PREVIEW; a criacao exige -ConfirmarCadastro e configura o webhook inicialmente enabled=false e interrupted=true.
+- Em janela temporaria, novo Cloudflare Quick Tunnel forneceu https://lit-assists-lodging-colony.trycloudflare.com, validado por scripts/Testar-Webhook-Asaas-Https.ps1: health HTTP 200, sem token 401, evento sintetico e reenvio 200/200, um unico registro nao conciliado no SQL exclusivo. O receptor e o tunel foram encerrados; essa URL nao permanece valida para cadastro futuro.
+- A proxima fase requer email de alerta valido do responsavel e HTTPS estavel ou tunel ativo durante todo o ensaio, cadastro inicialmente inativo, ativacao controlada e teste real de evento originado no Asaas. Desativar/remover o webhook temporario assim que o tunel for encerrado para evitar fila interrompida. Banco principal, pagamentos e worker de producao permanecem desabilitados.
+- Referencias: https://docs.asaas.com/reference/criar-novo-webhook e https://docs.asaas.com/docs/criar-novo-webhook-pela-api .
+
+## Etapa 01.27 — Preflight seguro do cadastro no Asaas Sandbox (05/12/2026)
+
+- O script de cadastro recebeu verificacao adicional: antes de qualquer POST exige que GET /health confirme sandbox-only e financeiro disabled e que POST sem asaas-access-token devolva exatamente HTTP 401.
+- Receptor isolado e Quick Tunnel HTTPS iniciados temporariamente, com URL efemera para o preflight. Executado scripts/Cadastrar-Webhook-Asaas-Sandbox.ps1 em PREVIEW com email de exemplo somente para exercitar validacoes (nao autorizado como destinatario real). API Sandbox autenticada, GET /v3/webhooks consultado, endpoint HTTPS isolado e sem token rejeitado. Preflight aprovado; sem ConfirmarCadastro, nenhuma configuracao criada na conta.
+- Tunel e receptor encerrados apos teste. Nenhum webhook real configurado, nenhum evento originado no Asaas recebido e nenhuma alteracao no banco principal.
+- Para continuar a criacao real ainda falta um email de alertas informado ou aprovado pelo responsavel, alem de tunel HTTPS ativo no momento do registro. Nao usar email de exemplo em producao nem cadastro real.
+
+## Etapa 01.28 — Registro seguro e revisao de fila (05/12/2026)
+
+- Confirmado por GET autenticado na API Asaas Sandbox que a conta continua com **zero webhooks cadastrados**. Nenhum POST de cadastro foi executado por ausencia de e-mail de alerta escolhido pelo responsavel.
+- Script `scripts/Cadastrar-Webhook-Asaas-Sandbox.ps1` reforcado para persistir o ID retornado de eventual cadastro apenas em arquivo local no perfil do usuario, fora do Git. Caso a API nao retorne ID, exige verificacao remota antes de repetir qualquer POST; evita duplicacao apos falha de rede.
+- Corrigida a orientacao operacional: com `enabled=false`, o Asaas nao cria nem enfileira novos eventos; essa configuracao so reserva o cadastro inativo, nao homologa entrega. Recebimento real requer ativacao consciente durante janela de teste com endpoint HTTPS ativo. Nao habilitar worker, escrita, baixas financeiras nem banco de producao.
+- Teste de analise sintatica PowerShell e verificacao git diff --check aprovados. O e-mail de alertas real continua pendente; nao usar e-mail ficticio para cadastro.
+- Fonte: https://central.ajuda.asaas.com/hc/pt-br/articles/55669339031835-Quais-s%C3%A3o-as-op%C3%A7%C3%B5es-de-configura%C3%A7%C3%A3o-de-um-Webhook-no-Asaas .
+
+## Etapa 01.29 — Diagnostico seguro dos webhooks na conta Sandbox (05/12/2026)
+
+- Criado `scripts/Diagnosticar-Webhooks-Asaas-Sandbox.ps1` em modo estritamente leitura, restrito a chave `$aact_hmlg_` do Asaas Sandbox em User Secrets. Consulta paginada `GET /v3/webhooks` e exibe somente ID, estado, host e alerta de uso de Quick Tunnel temporario; nunca imprime API Key, token de webhook, e-mail ou dados financeiros.
+- Havendo ID registrado localmente em `%LOCALAPPDATA%/PVHSAUDE/AsaasSandbox/webhook-homologacao-id.txt`, compara com cadastro remoto e alerta se nao encontrado; nao realiza POST, PUT ou DELETE.
+- Validacao: parser PowerShell aprovado; script executado com sucesso e confirmou **0 webhooks na conta Sandbox**. Receptor local inativo. Nenhum evento originado no Asaas recebido.
+- Cadastro real continua aguardando email autorizado de alertas e URL HTTPS ativa durante ensaio; nenhuma operacao financeira ou alteracao ao banco principal.
+
+## Etapa 01.30 — Auditoria de ativacao e desligamento seguro (07/12/2026)
+
+- A maquina principal DESKTOP-MI73RHO estava offline no Desktop Commander. A copia alternativa em 080001325ADPLAN estava na revisao 1483cd0 e possuia alteracoes locais nao relacionadas; foi preservada integralmente. Criado worktree separado sob o diretorio TEMP, baseado no origin/main 9956161, sem alterar o checkout antigo.
+- Criado `scripts/Auditar-Ciclo-Webhook-Asaas-Sandbox.ps1` somente GET, usando chave Sandbox protegida e ID do webhook em arquivo local. Ele compara ID com cadastro remoto, informa enabled/interrupted e host sem revelar token, chave ou email. Alerta quando webhook ativo aponta para Quick Tunnel efemero. Com `-ExigirInativo`, falha se o cadastro remoto estiver ativo, apoiando conferencias antes do encerramento do tunel.
+- Teste de sintaxe PowerShell aprovado. O script nao foi executado contra o Asaas, porque a maquina alternativa nao possui o ID local do webhook nem os segredos do perfil original. Isso e intencional: nao copiar credenciais entre maquinas.
+- O cadastro real segue pendente do email autorizado, HTTPS ativo e janela supervisionada. Nao foi ativado webhook, nem efetuada baixa financeira, nem alterado banco principal ou producao.
+- Para concluir a homologacao real: cadastrar webhook Sandbox com email autorizado e URL ativa, conferir estado no painel, ativar somente durante ensaio, verificar entrega do Asaas na inbox SQL isolada, desativar no painel, rodar a auditoria com `-ExigirInativo` e so entao encerrar o tunel.
+
+## Etapa 01.31 — Auditoria GET sem identificador local (07/12/2026)
+
+- O script `scripts/Auditar-Ciclo-Webhook-Asaas-Sandbox.ps1` agora pode auditar todos os webhooks da conta Sandbox quando o ID local nao existe. Quando ha ID, continua exigindo correspondencia exata antes de verificar o cadastro correspondente.
+- O parametro `-ExigirInativo` falha se houver webhook ativo no escopo examinado. A saida restringe-se a ID, flags de estado e host, sem expor API Key, tokens, e-mail ou dados financeiros. Nao executa alteracoes remotas.
+- Sintaxe PowerShell e `git diff --check` aprovados. Este computador `080001325ADPLAN` nao possui o arquivo de User Secrets do Asaas nem ID de webhook; portanto, nao foi feita consulta autenticada a API Sandbox e nao e possivel atestar o estado atual da conta a partir desta maquina.
+- A copia principal do projeto neste computador continua com alteracoes locais nao relacionadas, preservadas. A etapa foi realizada no worktree isolado, a partir da revisao remota mais recente.
+- Ainda pendente: executar a auditoria GET em ambiente com credenciais Sandbox autorizadas, cadastrar webhook com email aprovado e HTTPS ativo, testar entrega real em receptor isolado e desativar no fim. Banco principal, worker e operacoes financeiras permanecem fora do escopo.

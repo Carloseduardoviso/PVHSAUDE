@@ -35,7 +35,7 @@ public class BeneficiarioContaController(AcessoBeneficiarioApiClient acessos) : 
             var login = resultado.Login;
             if (login is null || login.Usuario.Role != Role.Beneficiario || login.Usuario.BeneficiarioId is null)
             {
-                ModelState.AddModelError("", "CPF ou senha inválidos.");
+                ModelState.AddModelError("", "Não foi possível entrar com este CPF e senha. Confira seus dados. Se ainda não possui carteirinha ou acesso, solicite sua carteirinha ou entre em contato com a PVH Saúde.");
                 return View(model);
             }
             var identity = new ClaimsIdentity(new[]
@@ -90,7 +90,7 @@ public class BeneficiarioContaController(AcessoBeneficiarioApiClient acessos) : 
                 ModelState.AddModelError("", "Código inválido ou expirado. Solicite outro código.");
                 return View(model);
             }
-            TempData["CadastroConcluido"] = "E-mail confirmado. Seu acesso foi liberado. Entre com a nova senha.";
+            TempData["CadastroConcluido"] = "Conta ativada com sucesso. Entre com seu CPF e senha.";
             return RedirectToAction(nameof(Login));
         }
         catch (HttpRequestException)
@@ -150,11 +150,12 @@ public class BeneficiarioContaController(AcessoBeneficiarioApiClient acessos) : 
     }
 
     [AllowAnonymous, HttpGet]
-    public IActionResult Cadastro() => View(new CadastroBeneficiarioContaVm());
+    public IActionResult Cadastro(bool ativar = false) { ViewData["Ativar"] = ativar; return View(new CadastroBeneficiarioContaVm()); }
 
     [AllowAnonymous, HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Cadastro(CadastroBeneficiarioContaVm model, CancellationToken ct)
     {
+        ViewData["Ativar"] = !string.IsNullOrWhiteSpace(model.CredencialTemporaria);
         if (!ModelState.IsValid) return View(model);
         try
         {
@@ -169,10 +170,28 @@ public class BeneficiarioContaController(AcessoBeneficiarioApiClient acessos) : 
                 }
                 TempData["CadastroConcluido"] = "Senha definida com sucesso. Entre com seu CPF e a senha escolhida.";
                 return RedirectToAction(nameof(Login));
-            }            await acessos.RegistrarAsync(new CadastroAcessoBeneficiarioVm
+            }
+            var resultadoCadastro = await acessos.RegistrarAsync(new CadastroAcessoBeneficiarioVm
                 { Cpf = model.Cpf, Senha = model.Senha }, ct);
-            TempData["CadastroSolicitado"] = "Solicitação recebida. Se o CPF pertencer a um titular ou dependente cadastrado e ainda não houver conta, a equipe PVH Saúde poderá validar sua identidade e liberar o acesso. Não é necessário confirmar e-mail.";
-            return RedirectToAction(nameof(Cadastro));
+            if (resultadoCadastro == HttpStatusCode.Forbidden)
+            {
+                ModelState.AddModelError("", "Para proteger seus dados, o primeiro acesso exige uma senha temporária emitida pela administração após conferir sua identidade. Use 'Recebi uma senha temporária' abaixo.");
+                return View(model);
+            }
+            if (resultadoCadastro == HttpStatusCode.Conflict)
+            {
+                // Uma tentativa repetida pode ocorrer após o cadastro ter sido concluído.
+                // Não recriar a conta; orientar o titular ou dependente a entrar.
+                TempData["CadastroConcluido"] = "Este CPF já possui uma conta. Entre com seu CPF e a senha cadastrada.";
+                return RedirectToAction(nameof(Login));
+            }
+            if (resultadoCadastro != HttpStatusCode.Created)
+            {
+                ModelState.AddModelError("", "Não foi possível criar a conta. Confira se o CPF possui carteirinha e ainda não possui acesso.");
+                return View(model);
+            }
+            TempData["CadastroConcluido"] = "Conta criada com sucesso! Entre com seu CPF e a senha cadastrada.";
+            return RedirectToAction(nameof(Login));
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.TooManyRequests)
         { ModelState.AddModelError("", "Muitas solicitações. Aguarde antes de tentar novamente."); }

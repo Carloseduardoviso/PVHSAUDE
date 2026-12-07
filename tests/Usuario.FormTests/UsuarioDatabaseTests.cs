@@ -62,6 +62,32 @@ public static class UsuarioDatabaseTests
             Check(await controller.Inativar(user.Id, default) is NoContentResult && await auth.Login(login, default) is UnauthorizedResult, "Inativação bloqueia login.");
             Check(await controller.Ativar(user.Id, default) is NoContentResult && await auth.Login(login, default) is OkObjectResult, "Reativação permite login.");
             Check(await controller.Excluir(user.Id, default) is NoContentResult && await auth.Login(login, default) is UnauthorizedResult, "Exclusão remove usuário e bloqueia login.");
+            var planoAcesso = new Plano("Plano teste acesso", null, 49m, Periodicidade.Mensal, null);
+            var titularAcesso = new Beneficiario("Titular teste acesso", "12345678901", new DateTime(1990,1,1), planoAcesso.Id, DateTime.Today, DateTime.Today.AddYears(1));
+            titularAcesso.Dependentes.Add(new Dependente(titularAcesso.Id, "Dependente teste acesso", "55544433322", new DateTime(2012,2,2), GrauParentesco.Filho));
+            db.AddRange(planoAcesso, titularAcesso);
+            await db.SaveChangesAsync();
+            var portal = new PortalAcessoService(usuarios, new EntityRepository<Beneficiario>(db), new EntityRepository<Plano>(db), work, hasher);
+            foreach (var cpfAcesso in new[] { titularAcesso.Cpf, "55544433322" })
+            {
+                await portal.RegistrarAsync(new CadastroAcessoBeneficiarioVm { Cpf = cpfAcesso, Senha = "SenhaTesteAcesso123!" }, default);
+                db.ChangeTracker.Clear();
+                var criada = await db.Set<Usuario>().AsNoTracking().SingleAsync(x => x.CpfSolicitado == cpfAcesso);
+                Check(criada.Ativo && criada.BeneficiarioId == titularAcesso.Id && criada.CriadoEmUtc.HasValue && criada.UltimoLoginUtc == null, "Cadastro automatico persistido SQL Server: " + cpfAcesso);
+                Check(await auth.LoginBeneficiario(new LoginCpfBeneficiarioVm { Cpf = cpfAcesso, Senha = "SenhaTesteAcesso123!" }, default) is OkObjectResult, "Login CPF no SQL Server");
+                db.ChangeTracker.Clear();
+                var acessada = await db.Set<Usuario>().AsNoTracking().SingleAsync(x => x.Id == criada.Id);
+                Check(acessada.UltimoLoginUtc.HasValue && acessada.UltimoLoginUtc >= acessada.CriadoEmUtc, "Historico de login persistido SQL Server");
+            }
+            db.Set<Usuario>().RemoveRange(await db.Set<Usuario>().Where(x => x.BeneficiarioId == titularAcesso.Id).ToListAsync());
+            await db.SaveChangesAsync();
+            var titularLimpeza = await db.Set<Beneficiario>().Include(x => x.Dependentes).SingleAsync(x => x.Id == titularAcesso.Id);
+            db.Set<Dependente>().RemoveRange(titularLimpeza.Dependentes.ToList());
+            await db.SaveChangesAsync();
+            db.Set<Beneficiario>().Remove(titularLimpeza);
+            await db.SaveChangesAsync();
+            db.Set<Plano>().Remove(await db.Set<Plano>().SingleAsync(x => x.Id == planoAcesso.Id));
+            await db.SaveChangesAsync();
             var banners = new BannersController(new BannerService(new BannerRepository(db), work, mapper)) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
             var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAABAAAAAFCAYAAABM6GxJAAABUElEQVR4AQFFAbr+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFFAAFVYkPxAAAAAElFTkSuQmCC");
             var quadrada = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");

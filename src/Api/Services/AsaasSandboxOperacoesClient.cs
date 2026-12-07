@@ -1,0 +1,177 @@
+using System.Globalization;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using PVHSAUDE.Domain.Entities;
+
+namespace PVHSAUDE.Api.Services;
+
+public sealed record AsaasClienteResumo(string Id, string ReferenciaExterna);
+public sealed record AsaasCobrancaResumo(string Id, string ReferenciaExterna, string Status, string? UrlFatura,
+    decimal? Valor = null, string? ClienteId = null);
+
+/// <summary>
+/// Operacoes primitivas de homologacao. Nao executar POST sem reserva persistente,
+/// exclusao mutua por solicitacao e reconciliacao via referencia externa.
+/// Nenhuma rota publica ou job chama este cliente nesta etapa.
+/// </summary>
+public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration config)
+{
+    private static readonly Uri BaseSandbox = new("https://api-sandbox.asaas.com/v3/");
+
+    private string ExigirCredencial(bool escrita)
+    {
+        if (!config.GetValue<bool>("Asaas:Enabled") ||
+            !string.Equals(config["Asaas:Environment"], "Sandbox", StringComparison.Ordinal))
+            throw new InvalidOperationException("Operacoes Asaas indisponiveis fora do Sandbox habilitado.");
+        if (escrita && !config.GetValue<bool>("Asaas:SandboxWritesEnabled"))
+            throw new InvalidOperationException("Criacao de registros Asaas Sandbox desabilitada.");
+        var chave = config["Asaas:ApiKey"];
+        if (string.IsNullOrWhiteSpace(chave))
+            throw new InvalidOperationException("Chave de API do Sandbox nao configurada.");
+        return chave;
+    }
+
+    private static string ReferenciaCliente(Guid vinculoId)
+    {
+        if (vinculoId == Guid.Empty) throw new ArgumentException("Vinculo invalido.", nameof(vinculoId));
+        return "pvh-cliente-" + vinculoId.ToString("N");
+    }
+
+    private static void ValidarReferenciaCobranca(string referencia)
+    {
+        if (referencia is null || referencia.Length != 36 ||
+            !referencia.StartsWith("pvh-", StringComparison.Ordinal) ||
+            !Guid.TryParseExact(referencia[4..], "N", out var guid) || guid == Guid.Empty)
+            throw new ArgumentException("Referencia externa invalida.", nameof(referencia));
+    }
+
+    private HttpRequestMessage Preparar(HttpMethod metodo, string caminho, string chave, object? corpo = null)
+    {
+        var request = new HttpRequestMessage(metodo, new Uri(BaseSandbox, caminho));
+        request.Headers.TryAddWithoutValidation("access_token", chave);
+        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("PVHSAUDE", "1.0"));
+        if (corpo is not null) request.Content = JsonContent.Create(corpo);
+        return request;
+    }
+
+    private async Task<JsonDocument> EnviarAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        using (request)
+        using (var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct))
+        {
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(ct);
+            return await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+        }
+    }
+
+    private static string CampoObrigatorio(JsonElement obj, string nome)
+    {
+        if (!obj.TryGetProperty(nome, out var valor) || valor.ValueKind != JsonValueKind.String ||
+            string.IsNullOrWhiteSpace(valor.GetString()))
+            throw new JsonException("Asaas retornou campo obrigatorio ausente: " + nome);
+        return valor.GetString()!;
+    }
+
+    private static JsonElement? ResultadoUnico(JsonDocument documento, string referencia)
+    {
+        var raiz = documento.RootElement;
+        if (!raiz.TryGetProperty("data", out var dados) || dados.ValueKind != JsonValueKind.Array)
+            throw new JsonException("Lista Asaas invalida.");
+        if (raiz.TryGetProperty("hasMore", out var continua) && continua.ValueKind == JsonValueKind.True)
+            throw new InvalidOperationException("Consulta Asaas inconclusiva: existem outros resultados.");
+        var itens = dados.EnumerateArray().ToArray();
+        if (itens.Length == 0) return null;
+        if (itens.Length != 1 || CampoObrigatorio(itens[0], "externalReference") != referencia)
+            throw new InvalidOperationException("Referencia externa nao e unica ou nao corresponde ao solicitado.");
+        return itens[0];
+    }
+
+    /// <summary>
+    /// Diagnostico autenticado e exclusivamente GET. Nunca cria cobrancas,
+    /// nao retorna dados de clientes e exige opt-in de leitura independente.
+    /// </summary>
+    public async Task<bool> VerificarConexaoSomenteLeituraAsync(CancellationToken ct)
+    {
+        if (!config.GetValue<bool>("Asaas:SandboxReadProbeEnabled"))
+            throw new InvalidOperationException("Diagnostico de leitura nao autorizado.");
+        var chave = ExigirCredencial(escrita: false);
+        using var dados = await EnviarAsync(
+            Preparar(HttpMethod.Get, "customers?limit=1&offset=0", chave), ct);
+        var raiz = dados.RootElement;
+        return raiz.ValueKind == JsonValueKind.Object &&
+            raiz.TryGetProperty("data", out var clientes) &&
+            clientes.ValueKind == JsonValueKind.Array;
+    }
+
+    public async Task<AsaasClienteResumo?> BuscarClienteAsync(Guid vinculoId, CancellationToken ct)
+    {
+        var referencia = ReferenciaCliente(vinculoId);
+        var chave = ExigirCredencial(escrita: false);
+        using var dados = await EnviarAsync(Preparar(HttpMethod.Get,
+            "customers?externalReference=" + Uri.EscapeDataString(referencia) + "&limit=2", chave), ct);
+        var item = ResultadoUnico(dados, referencia);
+        return item.HasValue ? new AsaasClienteResumo(CampoObrigatorio(item.Value, "id"), referencia) : null;
+    }
+
+    public async Task<AsaasCobrancaResumo?> BuscarCobrancaAsync(string referencia, CancellationToken ct)
+    {
+        ValidarReferenciaCobranca(referencia);
+        var chave = ExigirCredencial(escrita: false);
+        using var dados = await EnviarAsync(Preparar(HttpMethod.Get,
+            "payments?externalReference=" + Uri.EscapeDataString(referencia) + "&limit=2", chave), ct);
+        var item = ResultadoUnico(dados, referencia);
+        return item.HasValue ? LerCobranca(item.Value, referencia) : null;
+    }
+
+    private static AsaasCobrancaResumo LerCobranca(JsonElement item, string referencia)
+    {
+        string? fatura = item.TryGetProperty("invoiceUrl", out var url) && url.ValueKind == JsonValueKind.String
+            ? url.GetString() : null;
+        decimal? valor = item.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Number
+            ? v.GetDecimal() : null;
+        string? cliente = item.TryGetProperty("customer", out var c) && c.ValueKind == JsonValueKind.String
+            ? c.GetString() : null;
+        return new AsaasCobrancaResumo(CampoObrigatorio(item, "id"), referencia,
+            CampoObrigatorio(item, "status"), fatura, valor, cliente);
+    }
+
+    public async Task<AsaasClienteResumo> CriarClienteAsync(Guid vinculoId, string nome, string cpfCnpj,
+        CancellationToken ct)
+    {
+        var referencia = ReferenciaCliente(vinculoId);
+        if (string.IsNullOrWhiteSpace(nome) || nome.Trim().Length > 200)
+            throw new ArgumentException("Nome do pagador invalido.", nameof(nome));
+        if (cpfCnpj is null || (cpfCnpj.Length != 11 && cpfCnpj.Length != 14) ||
+            !cpfCnpj.All(char.IsAsciiDigit))
+            throw new ArgumentException("CPF/CNPJ deve conter apenas digitos.", nameof(cpfCnpj));
+        var chave = ExigirCredencial(escrita: true);
+        using var documento = await EnviarAsync(Preparar(HttpMethod.Post, "customers", chave,
+            new { name = nome.Trim(), cpfCnpj, externalReference = referencia }), ct);
+        if (CampoObrigatorio(documento.RootElement, "externalReference") != referencia)
+            throw new JsonException("Asaas retornou cliente com referencia divergente.");
+        return new AsaasClienteResumo(CampoObrigatorio(documento.RootElement, "id"), referencia);
+    }
+
+    public async Task<AsaasCobrancaResumo> CriarCobrancaAsync(AsaasCobrancaVinculo vinculo,
+        string clienteAsaasId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(vinculo);
+        ValidarReferenciaCobranca(vinculo.ReferenciaExterna);
+        if (vinculo.Estado != "Pendente" || vinculo.CobrancaAsaasId is not null)
+            throw new InvalidOperationException("Cobranca precisa de reconciliacao; nao repetir criacao.");
+        if (string.IsNullOrWhiteSpace(clienteAsaasId) || clienteAsaasId.Length > 100 ||
+            !clienteAsaasId.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
+            throw new ArgumentException("Cliente Asaas invalido.", nameof(clienteAsaasId));
+        var chave = ExigirCredencial(escrita: true);
+        using var documento = await EnviarAsync(Preparar(HttpMethod.Post, "payments", chave,
+            new { customer = clienteAsaasId, billingType = vinculo.Meio, value = vinculo.Valor,
+                dueDate = vinculo.Vencimento.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                externalReference = vinculo.ReferenciaExterna }), ct);
+        if (CampoObrigatorio(documento.RootElement, "externalReference") != vinculo.ReferenciaExterna)
+            throw new JsonException("Asaas retornou cobranca com referencia divergente.");
+        return LerCobranca(documento.RootElement, vinculo.ReferenciaExterna);
+    }
+}

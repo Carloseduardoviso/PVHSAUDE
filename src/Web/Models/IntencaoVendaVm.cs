@@ -10,6 +10,7 @@ public class IntencaoVendaVm
     [Required, EmailAddress] public string Email { get; set; } = "";
     [Required] public string Telefone { get; set; } = "";
     [Required] public string Cpf { get; set; } = "";
+    public DateTime? DataNascimento { get; set; }
     [Required] public Guid PlanoId { get; set; }
     public int QuantidadeDependentes { get; set; }
     public string Endereco { get; set; } = "";

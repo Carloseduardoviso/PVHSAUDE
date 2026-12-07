@@ -130,6 +130,8 @@ public class AutoMapperConfig : Profile
             .ForMember(vm => vm.Menus, o => o.MapFrom(e => MenusAdministrativos.Ler(e.MenusPermitidos)));
 
         CreateMap<UsuarioCadastroVm, Usuario>()
+            .ForMember(e => e.CriadoEmUtc, o => o.Ignore())
+            .ForMember(e => e.UltimoLoginUtc, o => o.Ignore())
             .ForMember(e => e.VersaoCredencial, o => o.Ignore())
             .ForMember(e => e.CpfSolicitado, o => o.Ignore())
             .ForMember(e => e.BeneficiarioId, o => o.Ignore())
@@ -142,6 +144,8 @@ public class AutoMapperConfig : Profile
             .ForMember(e => e.EmailNormalizado, o => o.MapFrom(vm => vm.Email.Trim().ToUpperInvariant()))
             .ForMember(e => e.MenusPermitidos, o => o.MapFrom(vm => MenusAdministrativos.Gravar(vm.Menus)));
         CreateMap<UsuarioEdicaoVm, Usuario>()
+            .ForMember(e => e.CriadoEmUtc, o => o.Ignore())
+            .ForMember(e => e.UltimoLoginUtc, o => o.Ignore())
             .ForMember(e => e.VersaoCredencial, o => o.Ignore())
             .ForMember(e => e.CpfSolicitado, o => o.Ignore())
             .ForMember(e => e.BeneficiarioId, o => o.Ignore())

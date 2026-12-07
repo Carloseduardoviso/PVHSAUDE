@@ -228,6 +228,8 @@ body {
 .portal-footer-copy { margin: 0; }
 .portal-footer-links { display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; }
 .portal-footer-links a { font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+/* Reserve space for the floating assistance button beside legal links. */
+.public-sidebar .portal-footer-inner { padding-right: 6rem; }
 .codigo-readonly {
     background-color: #d9dde2 !important;
     border-color: #9aa3ad !important;
@@ -443,10 +445,15 @@ body {
 
 /* Keep assistance outside the access forms and request summary. */
 body:has(.beneficiario-acesso, .carteirinha-page) .whatsapp-float {
-    position: static;
-    margin: 1rem 1rem 1rem auto;
-    display: flex;
+    position: fixed;
+    margin: 0;
+    display: grid;
+    place-items: center;
 }
+.portal-body .portal-footer { margin-top: auto; }
+.whatsapp-float { align-items: center; justify-content: center; padding: 0; }
+.whatsapp-float svg { display: block; flex-shrink: 0; }
+body:has(.carteirinha-page) .portal-footer-inner { padding-right: 6rem; }
 @media (max-width: 575.98px) {
     .beneficiario-acesso { padding-block: .75rem 1.5rem; }
     .beneficiario-acesso .login-brand img { width: min(140px, 65%); }

@@ -1,7 +1,11 @@
 @model PVHSAUDE.Application.ViewModels.AreaBeneficiarioVm
 @using PVHSAUDE.Application.AppService
+@using PVHSAUDE.Domain.Enuns
 @{
     ViewData["Title"] = "Carteirinha";
+    var empresarial = Model.TipoPessoa == TipoPessoa.Juridica;
+    var imagemEmpresa = Model.EmpresaImagemUrl?.StartsWith("/uploads/credenciados/", StringComparison.OrdinalIgnoreCase) == true
+        ? Model.EmpresaImagemUrl : null;
     var situacao = RegraSituacaoCarteirinha.AvaliarAtendimento(Model.Status, Model.DataInicio, Model.DataValidade, DateTime.UtcNow.AddHours(-4).Date, Model.AptaAtendimento);
     var (rotulo, cor, fundo, motivo) = situacao switch
     {
@@ -47,7 +51,7 @@
         }
     </section>
 
-    <article class="beneficiario-digital-card" aria-label="Carteirinha digital PVH Saúde de @Model.Nome">
+    <article class="beneficiario-digital-card @(empresarial ? "carteirinha-empresarial" : "carteirinha-fisica")" aria-label="Carteirinha digital PVH Saúde de @Model.Nome">
         <svg class="carteirinha-ondas" viewBox="0 0 660 480" preserveAspectRatio="none" aria-hidden="true" focusable="false">
             <path d="M0 280 C135 265 248 332 382 290 C485 258 562 216 660 190 L660 480 H0 Z" fill="#0d67a7" />
             <path d="M0 291 C136 280 252 345 389 304 C495 271 565 232 660 211 L660 480 H0 Z" fill="#0c2c60" />
@@ -55,6 +59,17 @@
             <path d="M303 480 C400 452 447 365 511 307 C568 258 607 242 660 234 L660 480 Z" fill="#07573e" />
         </svg>
         <img class="carteirinha-logo" src="~/images/pvh-saude-horizontal.jpeg" asp-append-version="true" alt="PVH Saúde Mais — descontos e benefícios" />
+        @if (empresarial)
+        {
+            <div class="carteirinha-empresa" aria-label="Empresa vinculada">
+                <strong>EMPRESARIAL</strong>
+                @if (imagemEmpresa is not null)
+                {
+                    <img src="@imagemEmpresa" alt="Logomarca de @Model.EmpresaNome" />
+                }
+                <span>@(string.IsNullOrWhiteSpace(Model.EmpresaNome) ? "Empresa conveniada" : Model.EmpresaNome)</span>
+            </div>
+        }
 
         <div class="carteirinha-identificacao">
             <div class="carteirinha-pessoa">
@@ -70,6 +85,31 @@
             <strong>+ SAÚDE<br />+ ECONOMIA<br />+ QUALIDADE DE VIDA</strong>
             <span>CONSULTAS, EXAMES E TERAPIAS</span>
         </div>
+    </article>
+    <article class="carteirinha-verso" aria-label="Verso da carteirinha PVH Saúde">
+        <svg class="carteirinha-ondas" viewBox="0 0 660 440" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path d="M0 310 C150 290 250 370 395 322 C525 284 580 230 660 192 L660 440 H0 Z" fill="#0d67a7" />
+            <path d="M0 324 C150 305 265 383 405 338 C525 300 594 248 660 215 L660 440 H0 Z" fill="#0c2c60" />
+            <path d="M365 440 C475 392 525 298 660 192 L660 440 Z" fill="#4c8f30" />
+            <path d="M390 440 C500 397 557 300 660 219 L660 440 Z" fill="#07573e" />
+        </svg>
+        <div class="carteirinha-verso-conteudo">
+            <img class="carteirinha-verso-logo" src="~/images/pvh-saude-horizontal.jpeg" asp-append-version="true" alt="PVH Saúde" />
+            <div class="carteirinha-verso-coluna">
+                <strong>ATENDIMENTO</strong>
+                <span>Telefone / WhatsApp:<br /><a href="https://wa.me/5569981071446">(69) 98107-1446</a></span>
+                <span>Site:<br /><a href="https://pvhsaude.com.br">pvhsaude.com.br</a></span>
+                <span>Instagram:<br />@@pvhsaudemais</span>
+            </div>
+            <div class="carteirinha-verso-coluna">
+                <strong>Nº DO CARTÃO / INSCRIÇÃO</strong>
+                <span class="carteirinha-inscricao">@Model.Codigo</span>
+                <strong>VALIDAÇÃO DIGITAL</strong>
+                <p>A situação APTO/INAPTO é confirmada no sistema pelo estabelecimento credenciado.</p>
+                <p>QR Code temporário disponível na área autenticada quando a carteirinha estiver apta.</p>
+            </div>
+        </div>
+        <div class="carteirinha-verso-rodape">Este cartão é pessoal e intransferível. Consulte a rede credenciada para verificar os descontos.</div>
     </article>
     <div class="carteirinha-print-note">
         <strong>@rotulo</strong>

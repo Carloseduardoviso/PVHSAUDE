@@ -43,9 +43,13 @@ public class AuthService(IEntityRepository<Usuario> repository, IEntityRepositor
         var titular = await beneficiarios.ObterAsync(x => x.Id == beneficiarioId, ct, x => x.Dependentes);
         if (titular is null || (titular.Cpf.Replace(".", "").Replace("-", "") == cpf ? 1 : 0) + titular.Dependentes.Count(x => x.Cpf.Replace(".", "").Replace("-", "") == cpf) != 1)
             throw new ServiceException(ServiceError.Unauthorized);
-        // Nao atualizar hash de entidade sem tracking durante login por CPF.
-        // A troca de senha utiliza o fluxo transacional dedicado.
-        var usuario = mapper.Map<UsuarioVm>(entity);
+        await using var transacao = await work.BloquearConfirmacaoAsync(cpf, ct);
+        var atual = await repository.ObterAsync(x => x.Id == entity.Id && x.Ativo && x.VersaoCredencial == entity.VersaoCredencial, ct);
+        if (atual is null) throw new ServiceException(ServiceError.Unauthorized);
+        atual.UltimoLoginUtc = DateTime.UtcNow;
+        await work.SalvarAsync(ct);
+        await transacao.CommitAsync(ct);
+        var usuario = mapper.Map<UsuarioVm>(atual);
         return new LoginResponse(jwt.GenereteToken(usuario), usuario);
     }
 }

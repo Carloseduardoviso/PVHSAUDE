@@ -14,7 +14,8 @@ public class PortalAcessoService(
     IEntityRepository<Plano> planos,
     IUnitOfWork work,
     IPasswordHasher<Usuario> hasher,
-    IEntityRepository<RecuperacaoSenhaBeneficiario>? recuperacoes = null) : IPortalAcessoService
+    IEntityRepository<RecuperacaoSenhaBeneficiario>? recuperacoes = null,
+    IEntityRepository<EmpresaBeneficiada>? empresasBeneficiadas = null) : IPortalAcessoService
 {
     public async Task RegistrarAsync(CadastroAcessoBeneficiarioVm model, CancellationToken ct)
     {
@@ -32,7 +33,7 @@ public class PortalAcessoService(
         var conta = new Usuario
         {
             Id = usuarioId, NomeCompleto = nomeCadastrado, Email = emailInterno, EmailNormalizado = emailInterno.ToUpperInvariant(),
-            CpfSolicitado = cpf, BeneficiarioId = null, Role = Role.Beneficiario, Ativo = false, MenusPermitidos = ""
+            CpfSolicitado = cpf, BeneficiarioId = titular.Id, Role = Role.Beneficiario, Ativo = true, MenusPermitidos = "", CriadoEmUtc = DateTime.UtcNow
         };
         conta.SenhaHash = hasher.HashPassword(conta, model.Senha);
         usuarios.Adicionar(conta);
@@ -96,7 +97,7 @@ public class PortalAcessoService(
     public async Task<List<ContaAcessoBeneficiarioVm>> ListarContasAsync(CancellationToken ct) =>
         (await usuarios.ListarAsync(x => x.Role == Role.Beneficiario && x.BeneficiarioId != null, ct))
         .OrderBy(x => x.NomeCompleto)
-        .Select(x => new ContaAcessoBeneficiarioVm(x.Id, x.NomeCompleto, x.CpfSolicitado ?? "", x.Ativo))
+        .Select(x => new ContaAcessoBeneficiarioVm(x.Id, x.NomeCompleto, x.CpfSolicitado ?? "", x.Ativo, x.CriadoEmUtc, x.UltimoLoginUtc))
         .ToList();
 
     public async Task DefinirBloqueioAsync(Guid usuarioId, bool bloquear, CancellationToken ct)
@@ -170,7 +171,7 @@ public class PortalAcessoService(
             conta = new Usuario
             {
                 Id = id, NomeCompleto = pessoa, Email = emailInterno, EmailNormalizado = emailInterno.ToUpperInvariant(),
-                CpfSolicitado = cpf, Role = Role.Beneficiario, MenusPermitidos = ""
+                CpfSolicitado = cpf, Role = Role.Beneficiario, MenusPermitidos = "", CriadoEmUtc = DateTime.UtcNow
             };
             usuarios.Adicionar(conta);
         }
@@ -214,6 +215,9 @@ public class PortalAcessoService(
         var dependente = dependentesDoCpf.FirstOrDefault();
         if (!ehTitular && dependente is null) throw new ServiceException(ServiceError.Unauthorized);
         var plano = await planos.ObterAsync(x => x.Id == beneficiario.PlanoId, ct);
+        var empresa = beneficiario.TipoPessoa == TipoPessoa.Juridica && beneficiario.EmpresaBeneficiadaId.HasValue && empresasBeneficiadas is not null
+            ? await empresasBeneficiadas.ObterAsync(x => x.Id == beneficiario.EmpresaBeneficiadaId.Value, ct)
+            : null;
         return new AreaBeneficiarioVm(
             dependente?.Id ?? beneficiario.Id, dependente?.Codigo ?? beneficiario.Codigo,
             dependente?.Nome ?? beneficiario.Nome, dependente?.Cpf ?? beneficiario.Cpf,
@@ -222,7 +226,9 @@ public class PortalAcessoService(
             plano?.Nome ?? "Plano indisponível", ehTitular ? plano?.Valor : null, plano?.Periodicidade ?? Periodicidade.Mensal,
             beneficiario.DataInicio, beneficiario.DataValidade, beneficiario.Status,
             ehTitular ? beneficiario.Dependentes.Select(x => new AreaDependenteVm(x.Codigo, x.Nome, x.Cpf, x.DataNascimento, x.GrauParentesco, beneficiario.DataValidade)).ToList() : [],
-            !ehTitular, dependente?.GrauParentesco, dependente is null ? null : Dependente.Valor);
+            !ehTitular, dependente?.GrauParentesco, dependente is null ? null : Dependente.Valor,
+            TipoPessoa: beneficiario.TipoPessoa, EmpresaNome: empresa?.NomeFantasia,
+            EmpresaImagemUrl: empresa?.ImagemUrl);
     }
 
     private static string Digitos(string value) => new(value.Where(char.IsDigit).ToArray());
