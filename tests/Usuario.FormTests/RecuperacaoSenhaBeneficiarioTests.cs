@@ -17,6 +17,7 @@ internal static class RecuperacaoSenhaBeneficiarioTests
         var usuarios = new Repo<Usuario>();
         var beneficiarios = new Repo<Beneficiario>();
         var recuperacoes = new Repo<RecuperacaoSenhaBeneficiario>();
+        var verificacoes = new Repo<VerificacaoAcessoBeneficiario>();
         var clock = new Clock(new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero));
         var sender = new Sender();
         var logger = new Captura();
@@ -24,7 +25,7 @@ internal static class RecuperacaoSenhaBeneficiarioTests
         var service = new RecuperacaoSenhaBeneficiarioService(
             usuarios, beneficiarios, recuperacoes, new Work(), sender, clock,
             Options.Create(new JwtSetting { SecretKey = new string('r', 64), Issuer = "tests", Audience = "tests" }),
-            hasher, logger);
+            hasher, logger, verificacoes);
         var planoId = Guid.NewGuid();
         var titular = new Beneficiario("Ana", "12345678901", new DateTime(1990, 1, 1),
             planoId, DateTime.Today, DateTime.Today.AddYears(1));
@@ -57,6 +58,9 @@ internal static class RecuperacaoSenhaBeneficiarioTests
         await service.SolicitarAsync(titular.Cpf, CancellationToken.None);
         var codigo2 = sender.CodigoAtual;
         await Invalid(() => service.RedefinirAsync(titular.Cpf, codigo1, "SenhaNova123!", CancellationToken.None));
+        var confirmacaoAntiga = new VerificacaoAcessoBeneficiario(conta.Id, titular.Id, "ana@example.test",
+            new string('a', 64), clock.GetUtcNow().UtcDateTime, TimeSpan.FromMinutes(10));
+        verificacoes.Adicionar(confirmacaoAntiga);
         var versaoAnterior = conta.VersaoCredencial;
         await service.RedefinirAsync(titular.Cpf, codigo2, "SenhaNova123!", CancellationToken.None);
         Check(hasher.VerifyHashedPassword(conta, conta.SenhaHash, "SenhaNova123!") != PasswordVerificationResult.Failed,
@@ -64,6 +68,8 @@ internal static class RecuperacaoSenhaBeneficiarioTests
         Check(hasher.VerifyHashedPassword(conta, conta.SenhaHash, "SenhaAntiga123!") == PasswordVerificationResult.Failed,
             "senha anterior deixa de autenticar");
         Check(conta.VersaoCredencial != versaoAnterior, "versão de credencial é rotacionada");
+        Check(confirmacaoAntiga.ConsumidoEmUtc.HasValue && !confirmacaoAntiga.PodeValidar(clock.GetUtcNow().UtcDateTime),
+            "recuperacao invalida codigos de confirmacao antigos");
         Check(recuperacoes.Items.Count(x => x.ConsumidoEmUtc.HasValue) == 1, "código é consumido uma única vez");
         await Invalid(() => service.RedefinirAsync(titular.Cpf, codigo2, "SenhaOutra123!", CancellationToken.None));
         Check(hasher.VerifyHashedPassword(conta, conta.SenhaHash, "SenhaNova123!") != PasswordVerificationResult.Failed,

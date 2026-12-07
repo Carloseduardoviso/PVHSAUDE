@@ -1,0 +1,22 @@
+# PVHSAUDE — Foco de entrega: Asaas e mensageria WhatsApp
+
+Data: 07/12/2026. Este plano substitui a prioridade de pequenas melhorias de cadastro como proxima frente de implementacao. Nao autoriza envio de mensagens, cobrancas ou webhook de producao.
+
+## Estado confirmado na revisao
+
+- **Asaas:** ja existem cliente de consulta e escrita protegido, reserva SQL de cobranca, checkout Sandbox, inbox de webhook com deduplicacao, conciliacao, baixa/estorno e worker opt-in, cobertos por testes simulados. A segunda conta Sandbox recebeu uma cobranca PIX ficticia de R$ 5,00 e confirmacao de teste em 05/12; a entrega real de webhook do Asaas segue pendente. Neste computador `080001325ADPLAN` nao ha User Secrets Asaas. Nao configurar producao.
+- **WhatsApp:** hoje ha configuracao administrativa de nome/mensagem/numero e redirecionamento publico via `wa.me`. Isso e **atendimento por link**, nao mensageria automatica: nenhum servico de envio, fila de notificacoes nem integracao comprovada com API oficial de mensagens. O teste `Usuario.FormTests --whatsapp` foi aprovado (exit 0), mas nao dispara mensagens reais.
+
+## Ordem para concluir as frentes prioritarias
+
+1. **Mensageria segura (sem envio):** definir interface de provedor WhatsApp, implementacao desabilitada e eventos de negocio elegiveis (cobranca criada, vencimento proximo, pagamento confirmado, estorno), com testes de nao envio. Nao incluir dados de saude, detalhes financeiros sensiveis ou credenciais no texto.
+2. **Outbox persistente:** gravar intencao de mensagem com referencia unica ao evento e destinatario, status, consentimento/opt-in e historico; deduplicar reentregas do webhook e reexecucoes, limitar tentativas e agendamento. Criar migration e testar apenas em LocalDB isolado.
+3. **Provedor e configuracao:** selecionar canal oficial de WhatsApp Business/API ou integrador homologado, definir conta, identidade empresarial, templates aprovados, credenciais secretas, custos e politica LGPD; nao usar automacao informal do WhatsApp Web.
+4. **Acoplamento com Asaas:** enfileirar mensagem somente apos transicao financeira autenticada/conciliada e persistida, nunca pelo payload bruto do webhook ou simples abertura de checkout. Vincular a titular/contato autorizado e origem da cobranca; observar estorno e duplicidade.
+5. **Homologacao Sandbox com dupla confirmacao:** ensaios com cliente/numero autorizados e payload ficticio, validação de delivery status, falhas e retentativas com limites. Ativacao do envio real requer aprovacao separada e protecoes de rate-limit, consentimento, templates e custo.
+6. **Homologacao autenticada Asaas:** configurar a chave Sandbox de forma segura no computador autorizado, obter email de alerta e endpoint HTTPS supervisionado, validar o webhook real, auditar inativacao e somente depois liberar a integracao de ponta a ponta em ambiente isolado.
+
+## Etapa 01.45 — Fechamento do ajuste iniciado antes da repriorizacao
+
+- A redefinicao de senha via codigo de recuperacao tambem invalida verificacoes de confirmacao anteriores na mesma transacao. Testes de `--area-beneficiario` e build Release aprovados com zero erros e avisos; nenhuma nova forma de autocadastro foi ativada.
+- A prioridade daqui em diante e **Asaas + envio de mensagens WhatsApp**. Segredos, numero/consentimento e provedor de envio devem ser confirmados antes de habilitar chamadas externas.

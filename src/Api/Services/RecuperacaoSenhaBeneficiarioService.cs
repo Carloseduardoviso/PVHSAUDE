@@ -21,7 +21,8 @@ public sealed class RecuperacaoSenhaBeneficiarioService(
     TimeProvider clock,
     IOptions<JwtSetting> settings,
     IPasswordHasher<Usuario> hasher,
-    ILogger<RecuperacaoSenhaBeneficiarioService> logger) : IRecuperacaoSenhaBeneficiario
+    ILogger<RecuperacaoSenhaBeneficiarioService> logger,
+    IEntityRepository<VerificacaoAcessoBeneficiario> verificacoes) : IRecuperacaoSenhaBeneficiario
 {
     private const string MensagemInvalida = "Código inválido, expirado ou conta indisponível. Solicite outro código.";
 
@@ -127,6 +128,13 @@ public sealed class RecuperacaoSenhaBeneficiarioService(
         conta.SenhaHash = hasher.HashPassword(conta, novaSenha);
         conta.VersaoCredencial = Guid.NewGuid();
         ultima.Consumir(agora);
+        var confirmacoesPendentes = await verificacoes.ListarAsync(
+            x => x.UsuarioId == conta.Id && x.ConsumidoEmUtc == null, ct);
+        foreach (var resumo in confirmacoesPendentes)
+        {
+            var confirmacao = await verificacoes.ObterAsync(x => x.Id == resumo.Id, ct);
+            confirmacao?.Consumir(agora);
+        }
         await work.SalvarAsync(ct);
         await bloqueio.CommitAsync(ct);
         logger.LogInformation("Senha redefinida e sessões revogadas para usuário {UsuarioId}.", conta.Id);
