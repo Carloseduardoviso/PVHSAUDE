@@ -33,5 +33,16 @@ internal static class AsaasCheckoutInterfaceTests
         Check(jsPublico.Contains("sandbox.asaas.com") &&
               jsPublico.Contains("url.hostname") && !jsPublico.Contains("numeroCartao"),
               "Link validado e dados de cartao fora do frontend");
+        Check(!js.Contains("A emissão da cobrança Asaas está em homologação.") &&
+              js.Contains("checkoutSandboxDisponivel") &&
+              js.Contains("A seleção não gera cobrança"),
+              "Mensagem de pagamento informa disponibilidade real do checkout Sandbox");
+        Check(view.Contains("A cobrança é gerada somente após a revisão e confirmação") &&
+              view.Contains("As instruções PIX, boleto ou cartão serão exibidas apenas se a cobrança oficial for gerada"),
+              "Fluxo explicita que escolher meio nao emite cobranca");
+        Check(jsPublico.Contains("function limparInstrucaoAnterior()") &&
+              jsPublico.Contains("input.addEventListener('change'") &&
+              jsPublico.Contains("limparInstrucaoAnterior();"),
+              "Troca de meio remove instrucoes anteriores para evitar QR e boleto indevidos");
     }
 }

@@ -178,11 +178,18 @@
             if (revision === cepRevision) cepRequest = null;
         }
     });
-    form.querySelectorAll('[name="pagamento"]').forEach(input => input.addEventListener('change', () => {
-        document.getElementById('summary-payment').textContent = input.value;
-        document.getElementById('payment-note').textContent = input.value + ' selecionado. A emissão da cobrança Asaas está em homologação.';
-    }));
-    document.getElementById('summary-payment').textContent = 'Pix';
+    const checkoutSandboxDisponivel = !!document.getElementById('checkout-submit');
+    function atualizarPagamentoSelecionado() {
+        const selecionado = form.querySelector('input[name="pagamento"]:checked')?.value || 'Pix';
+        document.getElementById('summary-payment').textContent = selecionado;
+        const instrucao = checkoutSandboxDisponivel
+            ? 'Revise a solicitação e confirme para gerar sua cobrança de teste do Asaas Sandbox. Nenhum pagamento real será realizado.'
+            : 'Pagamento online ainda não liberado. A seleção não gera cobrança ou instruções de pagamento.';
+        document.getElementById('payment-note').textContent = selecionado + ' selecionado. ' + instrucao;
+    }
+    form.querySelectorAll('[name="pagamento"]').forEach(input =>
+        input.addEventListener('change', atualizarPagamentoSelecionado));
+    atualizarPagamentoSelecionado();
     function formatarMoeda(valor) {
         return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     }

@@ -25,6 +25,20 @@
     document.getElementById('checkout-copy-boleto').addEventListener('click', () => safeCopy(boletoCode.value));
     const tokenKey = 'pvhsaude:checkout-sandbox:token';
     let token = sessionStorage.getItem(tokenKey);
+    function limparInstrucaoAnterior() {
+        link.hidden = true;
+        link.removeAttribute('href');
+        pix.hidden = true;
+        boleto.hidden = true;
+        qr.hidden = true;
+        qr.removeAttribute('src');
+        pixCode.value = '';
+        boletoCode.value = '';
+    }
+    form.querySelectorAll('[name="pagamento"]').forEach(input => input.addEventListener('change', () => {
+        limparInstrucaoAnterior();
+        if (token) status.textContent = 'Forma de pagamento alterada. Consulte a solicitação existente antes de tentar gerar outra cobrança.';
+    }));
     notice.textContent = 'Ambiente de homologação: seus dados serão enviados somente se solicitar o teste. Nenhum pagamento real será efetuado.';
     resume.hidden = !token;
     const field = name => form.elements.namedItem(name);
@@ -80,14 +94,7 @@
         status.textContent = result.status === 'PagamentoEfetuado'
             ? 'Pagamento confirmado. A emissão da carteirinha depende da validação cadastral.'
             : 'Solicitação registrada. A confirmação depende do Asaas e não ocorre ao abrir o link.';
-        link.hidden = true;
-        link.removeAttribute('href');
-        pix.hidden = true;
-        boleto.hidden = true;
-        qr.hidden = true;
-        qr.removeAttribute('src');
-        pixCode.value = '';
-        boletoCode.value = '';
+        limparInstrucaoAnterior();
         if (result.meio === 'PIX' && result.pixCopiaCola && result.pixQrCodeBase64 &&
             result.pixCopiaCola.length <= 4096 && result.pixQrCodeBase64.length <= 100000 &&
             /^[A-Za-z0-9+/]+={0,2}$/.test(result.pixQrCodeBase64)) {
@@ -113,7 +120,7 @@
     send.addEventListener('click', async () => {
         send.disabled = true;
         status.textContent = 'Registrando solicitação no ambiente de testes...';
-        link.hidden = true;
+        limparInstrucaoAnterior();
         try {
             if (!token) {
                 token = newToken();

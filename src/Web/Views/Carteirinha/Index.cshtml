@@ -64,16 +64,16 @@
                 </section>
                 <section data-step="3" aria-labelledby="pagamento-title" hidden>
                     <h2 id="pagamento-title" tabindex="-1">Como você prefere pagar?</h2>
-                    <p class="carteirinha-muted">Escolha como deseja pagar. A emissão de cobranças pelo Asaas está em homologação.</p>
+                    <p class="carteirinha-muted">Escolha como prefere pagar. A cobrança é gerada somente após a revisão e confirmação da solicitação, quando o checkout Asaas Sandbox estiver disponível.</p>
                     <div class="carteirinha-payments" role="radiogroup" aria-label="Meio de pagamento">
                         <label><input type="radio" name="pagamento" value="Pix" checked /><span><strong>Pix</strong><small>QR Code ou código copia e cola gerado pelo Asaas.</small></span></label>
                         <label><input type="radio" name="pagamento" value="Boleto" /><span><strong>Boleto bancário</strong><small>Boleto oficial com vencimento gerado pelo Asaas.</small></span></label>
                         <label><input type="radio" name="pagamento" value="Cartão de crédito" /><span><strong>Cartão de crédito</strong><small>Dados informados no checkout seguro do Asaas, quando disponível.</small></span></label>
                     </div>
-                    <p class="carteirinha-payment-note" id="payment-note" role="status" aria-live="polite">Pix selecionado. A emissão da cobrança está em homologação.</p>
+                    <p class="carteirinha-payment-note" id="payment-note" role="status" aria-live="polite">Aguarde a confirmação da solicitação para gerar uma cobrança de teste, quando disponível.</p>
                     @if (ViewBag.CheckoutSandboxHabilitado == true)
                     {
-                        <div class="carteirinha-notice" id="carteirinha-pagamento-indisponivel" role="status">Modo de homologação: na próxima etapa você poderá emitir uma cobrança de teste e abrir a fatura oficial do Asaas Sandbox. Nenhum pagamento real será realizado.</div>
+                        <div class="carteirinha-notice" id="carteirinha-pagamento-indisponivel" role="status">Asaas Sandbox habilitado para homologação. Revise os dados no próximo passo e confirme para solicitar uma cobrança de teste. As instruções PIX, boleto ou cartão serão exibidas apenas se a cobrança oficial for gerada. Nenhum pagamento real será realizado.</div>
                     }
                     else
                     {
