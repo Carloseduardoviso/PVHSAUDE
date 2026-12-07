@@ -993,6 +993,73 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.MensagemWhatsAppOutbox", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ChaveIdempotencia")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<bool>("ConsentimentoConfirmado")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Destinatario")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)");
+
+                    b.Property<DateTime?>("EnviadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Evento")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid>("ReferenciaFinanceiraId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TemplateAprovado")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Tentativas")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UltimaTentativaEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChaveIdempotencia")
+                        .IsUnique();
+
+                    b.HasIndex("Estado", "CriadoEmUtc");
+
+                    b.ToTable("MensagemWhatsAppOutbox", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MensagemWhatsApp_Consentimento", "[ConsentimentoConfirmado] = 1");
+
+                            t.HasCheckConstraint("CK_MensagemWhatsApp_Estado", "[Estado] IN ('Pendente','Enviando','Enviado','Falha','Cancelado')");
+
+                            t.HasCheckConstraint("CK_MensagemWhatsApp_Tentativas", "[Tentativas] >= 0 AND [Tentativas] <= 5");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.Mensalidade", b =>
                 {
                     b.Property<Guid>("Id")
