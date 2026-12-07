@@ -9,7 +9,8 @@ public sealed record AsaasCobrancaAdminVm(
     string? CobrancaAsaasId, string ReferenciaExterna, string Estado,
     string Meio, decimal Valor, DateTime Vencimento,
     bool Confirmado, DateTime? ConfirmadoEmUtc, bool Estornado,
-    DateTime? EstornadoEmUtc, string? EventoConfirmacaoId, string? EventoEstornoId);
+    DateTime? EstornadoEmUtc, string? EventoConfirmacaoId, string? EventoEstornoId,
+    AsaasDiagnosticoFinanceiroVm? Diagnostico = null);
 
 public sealed class AsaasConsultaAdministrativaService(Context db)
 {
@@ -44,6 +45,40 @@ public sealed class AsaasConsultaAdministrativaService(Context db)
             .Take(501).ToListAsync(ct);
         if (dados.Count > 500)
             throw new InvalidOperationException("Consulta excede 500 cobrancas; reduza o periodo.");
-        return dados;
+        if (dados.Count == 0) return dados;
+
+        // Leituras em lote e somente do mesmo titular; diagnostico nunca altera o banco.
+        var ids = dados.Select(x => x.MensalidadeId).Distinct().ToArray();
+        var origens = await db.Mensalidades.AsNoTracking()
+            .Where(x => ids.Contains(x.Id) && x.Contrato.BeneficiarioId == beneficiarioId)
+            .Select(x => new { x.Id, x.Valor, x.DataVencimento })
+            .ToListAsync(ct);
+        var mensalidades = origens.ToDictionary(x => x.Id);
+        var recebimentos = await db.Pagamentos.AsNoTracking()
+            .Where(x => ids.Contains(x.MensalidadeId) && x.Mensalidade.Contrato.BeneficiarioId == beneficiarioId &&
+                x.EstornadoEmUtc == null)
+            .GroupBy(x => x.MensalidadeId)
+            .Select(g => new { Id = g.Key, Valor = g.Sum(x => x.Valor) })
+            .ToListAsync(ct);
+        var manuais = recebimentos.ToDictionary(x => x.Id, x => x.Valor);
+        var vinculos = dados.Select(x => x.Id).ToArray();
+        var baixas = await db.AsaasBaixas.AsNoTracking()
+            .Where(x => vinculos.Contains(x.AsaasCobrancaVinculoId) &&
+                x.MensalidadeId.HasValue && ids.Contains(x.MensalidadeId.Value))
+            .Select(x => new { x.AsaasCobrancaVinculoId, x.CobrancaAsaasId, x.Valor })
+            .ToListAsync(ct);
+        var baixasPorVinculo = baixas.ToDictionary(x => x.AsaasCobrancaVinculoId);
+        return dados.Select(x =>
+        {
+            var origem = mensalidades[x.MensalidadeId];
+            baixasPorVinculo.TryGetValue(x.Id, out var baixa);
+            var diagnostico = AsaasDiagnosticoFinanceiro.Avaliar(
+                x.Estado, x.CobrancaAsaasId, x.Valor, origem.Valor,
+                x.Vencimento, origem.DataVencimento, x.Confirmado,
+                baixa?.Valor, baixa?.CobrancaAsaasId, x.ConfirmadoEmUtc,
+                x.EstornadoEmUtc, x.EventoConfirmacaoId, x.EventoEstornoId,
+                manuais.GetValueOrDefault(x.MensalidadeId));
+            return x with { Diagnostico = diagnostico };
+        }).ToArray();
     }
 }

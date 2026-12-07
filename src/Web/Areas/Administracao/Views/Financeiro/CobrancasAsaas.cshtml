@@ -14,12 +14,17 @@ else if(Model.Cobrancas.Count == 0){<p>Nenhum vinculo Asaas cadastrado para este
 else{
 <p class="text-muted">@Model.Cobrancas.Count vinculo(s) encontrado(s) no banco local.</p>
 <div class="table-responsive"><table class="table table-striped align-middle">
-<thead><tr><th>Contrato / parcela</th><th>Vencimento</th><th>Valor</th><th>Meio</th><th>Estado do vinculo</th><th>Baixa local</th><th>Identificadores de auditoria</th></tr></thead><tbody>
+<thead><tr><th>Contrato / parcela</th><th>Vencimento</th><th>Valor</th><th>Meio</th><th>Estado do vinculo</th><th>Baixa local</th><th>Diagnostico local</th><th>Identificadores de auditoria</th></tr></thead><tbody>
 @foreach(var x in Model.Cobrancas){
 <tr><td>@x.NumeroContrato / @x.Parcela</td><td>@x.Vencimento.ToString("dd/MM/yyyy")</td><td>@x.Valor.ToString("C",cultura)</td><td>@x.Meio</td>
 <td>@x.Estado</td><td>@(x.Estornado ? "Estornada" : x.Confirmado ? "Confirmada" : "Sem confirmacao")
 @if(x.ConfirmadoEmUtc.HasValue){<div class="small">Confirmada: @x.ConfirmadoEmUtc.Value.ToString("dd/MM/yyyy HH:mm") UTC</div>}
 @if(x.EstornadoEmUtc.HasValue){<div class="small">Estornada: @x.EstornadoEmUtc.Value.ToString("dd/MM/yyyy HH:mm") UTC</div>}
+</td><td>
+@if(x.Diagnostico is {} d){
+<span class="badge @(d.Alertas.Count == 0 ? "bg-secondary" : "bg-warning text-dark")">@d.Estado</span>
+@if(d.Alertas.Count > 0){<ul class="small mt-2 mb-0">@foreach(var alerta in d.Alertas){<li>@alerta</li>}</ul>}
+}else{<span class="text-muted">Nao calculado</span>}
 </td><td class="small text-break"><div>Referencia: @x.ReferenciaExterna</div><div>Cobranca: @(x.CobrancaAsaasId ?? "Nao vinculada")</div>
 @if(x.EventoConfirmacaoId is not null){<div>Evento confirmacao: @x.EventoConfirmacaoId</div>}
 @if(x.EventoEstornoId is not null){<div>Evento estorno: @x.EventoEstornoId</div>}

@@ -65,7 +65,9 @@ public sealed record AsaasCobrancaAdminVm(
     string? CobrancaAsaasId, string ReferenciaExterna, string Estado,
     string Meio, decimal Valor, DateTime Vencimento,
     bool Confirmado, DateTime? ConfirmadoEmUtc, bool Estornado,
-    DateTime? EstornadoEmUtc, string? EventoConfirmacaoId, string? EventoEstornoId);
+    DateTime? EstornadoEmUtc, string? EventoConfirmacaoId, string? EventoEstornoId,
+    AsaasDiagnosticoAdminVm? Diagnostico = null);
+public sealed record AsaasDiagnosticoAdminVm(string Estado, IReadOnlyList<string> Alertas);
 
 public sealed record ContratoAdminVm(Guid Id, string Numero, Guid BeneficiarioId, Guid PlanoId,
     decimal Valor, PVHSAUDE.Domain.Enuns.Periodicidade Periodicidade, DateTime DataContratacao,
