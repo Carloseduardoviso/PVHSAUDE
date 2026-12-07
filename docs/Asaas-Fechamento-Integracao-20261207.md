@@ -34,3 +34,13 @@ Data: 07/12/2026. Decisao: finalizar Asaas antes de qualquer nova etapa de mensa
 - Publicacao em producao permanece proibida ate aceite da homologacao Sandbox e autorizacao separada.
 
 Proxima fase 01.50: executar diagnostico de leitura e homologacao supervisonada quando os prerequisitos estiverem disponiveis; enquanto isso, evoluir os testes internos de resistencia de webhook/conciliacao sem ativar Escritas/Worker/Financeiro.
+
+## Etapa 01.50 — Autenticacao real no novo computador e auditoria GET (07/12/2026)
+
+- Maquina `080001325ADPLAN`: chave da conta **Asaas Sandbox** detectada nos User Secrets locais, com prefixo de homologacao. `Asaas:Enabled=true`, `Asaas:Environment=Sandbox`; escritas, checkout, baixas e worker permanecem desativados (flags explicitamente false para os controles criticos). Nenhuma chave, token ou dado cadastral foi exibido ou incluido no repositorio.
+- `scripts/Testar-Homologacao-Asaas.ps1 -TestarConexaoLeitura -ExigirCredenciais`: **PASS**, autenticacao real verificada via GET somente leitura, exit 0. Nenhuma criacao de cobranca, cliente ou pagamento.
+- `scripts/Verificar-Prontidao-Webhook-Asaas-Sandbox.ps1`: receptor isolado presente, porta 5089 disponivel, token local valido e flags de seguranca aprovadas. A ausencia de `Asaas:WebhookAuthToken` da API principal nao interfere no receptor isolado com token proprio.
+- `scripts/Diagnosticar-Webhooks-Asaas-Sandbox.ps1`: **0 webhooks** na conta Sandbox consultada, GET paginado concluido (exit 0). Nenhum webhook foi cadastrado, ativado ou removido.
+- `scripts/Verificar-Janela-Webhook-Asaas-Sandbox.ps1`: gate de janela **PENDENTE** porque `cloudflared` nao esta instalado, nao existe BaseUrl HTTPS temporaria ativa e nao foi fornecido e-mail de alerta autorizado. Nao registrar webhook sem janela supervisionada e fechamento seguro.
+- Banco de producao preservado, API principal nao iniciada (ela executa `Database.MigrateAsync` ao iniciar), nenhum worker ou movimentacao financeira habilitado. Graphify local preservado fora do commit.
+- Proximo passo: estabelecer acesso HTTPS supervisionado no computador autorizado, conferir e-mail de alerta e cadastrar webhook **apenas mediante autorizacao expressa**, testar entrega real ao receptor isolado e desativar/auditar a fila ao encerrar. O desenvolvimento da mensageria WhatsApp permanece pausado.
