@@ -11,19 +11,32 @@ $apiSecrets = Join-Path $env:APPDATA 'Microsoft\UserSecrets\PVHSAUDE.Api-8f425b3
 $tokenFile = Join-Path $env:LOCALAPPDATA 'PVHSAUDE\AsaasSandbox\webhook-receiver.token'
 if (!(Test-Path $apiSecrets) -or !(Test-Path $tokenFile)) { throw 'Credenciais locais de Sandbox incompletas.' }
 $settings = Get-Content $apiSecrets -Raw | ConvertFrom-Json
-$key = $settings.PSObject.Properties['Asaas:ApiKey'].Value
+$keyProp = $settings.PSObject.Properties['Asaas:ApiKey']
+$key = if ($null -ne $keyProp) { [string]$keyProp.Value } else { '' }
 $token = [IO.File]::ReadAllText($tokenFile).Trim()
 if (!$key.StartsWith('$aact_hmlg_')) { throw 'Apenas API Key de Sandbox e permitida.' }
+foreach ($flag in @('Asaas:SandboxWritesEnabled','Asaas:SandboxFinancialPostingEnabled','Asaas:SandboxWorkerEnabled')) {
+    $value = $settings.PSObject.Properties[$flag]
+    if ($null -eq $value -or ([string]$value.Value).ToLowerInvariant() -ne 'false') {
+        throw ($flag + ' precisa estar explicitamente false para o cadastro isolado.')
+    }
+}
 if ($token.Length -lt 32 -or $token.Length -gt 255 -or $token -match '\s' -or $token -eq $key) { throw 'Token de webhook invalido.' }
 $target = $BaseUrl.TrimEnd('/') + '/api/integracoes/asaas/webhook'
 Write-Host ('Endpoint de teste: ' + $target)
 Write-Host 'Eventos: PAYMENT_RECEIVED, PAYMENT_CONFIRMED, PAYMENT_REFUNDED, PAYMENT_REFUND_IN_PROGRESS'
 Write-Host 'Cadastro pretendido: DESABILITADO e fila interrompida para evitar entregas apos expiracao do tunel.'
 $headers = @{ access_token=$key; 'User-Agent'='PVHSAUDE/1.0'; accept='application/json' }
-$existing = Invoke-RestMethod -Method Get -Uri 'https://api-sandbox.asaas.com/v3/webhooks?limit=100' -Headers $headers -TimeoutSec 25
-if (@($existing.data).Count -gt 0) {
-    Write-Host ('Webhooks existentes na conta Sandbox: ' + @($existing.data).Count)
-    throw 'Cadastro automatico interrompido: revisar webhooks existentes antes de adicionar.'
+$existing = Invoke-RestMethod -Method Get -Uri 'https://api-sandbox.asaas.com/v3/webhooks?limit=100&offset=0' -Headers $headers -TimeoutSec 25
+if ($null -eq $existing -or $null -eq $existing.PSObject.Properties['data'] -or
+    $null -eq $existing.PSObject.Properties['hasMore'] -or $existing.hasMore -isnot [bool] -or
+    $null -eq $existing.data) {
+    throw 'Listagem de webhooks incompleta; cadastro automatico bloqueado.'
+}
+$entries = @($existing.data | Where-Object { $null -ne $_ })
+if ($existing.hasMore -or $entries.Count -gt 0) {
+    Write-Host ('Webhooks encontrados na primeira pagina: ' + $entries.Count + '; paginasAdicionais=' + $existing.hasMore)
+    throw 'Cadastro automatico interrompido: revisar todos os webhooks existentes antes de adicionar.'
 }
 $health = Invoke-WebRequest -Uri ($BaseUrl.TrimEnd('/') + '/health') -UseBasicParsing -TimeoutSec 20
 if ($health.StatusCode -ne 200 -or $health.Content -notmatch 'sandbox-only' -or $health.Content -notmatch '"financeiro":"disabled"') {

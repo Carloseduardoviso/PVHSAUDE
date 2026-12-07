@@ -121,3 +121,11 @@
 - Evento inteiramente sintetico local: POST sem token retornou HTTP 401; envio com token e reentrega retornaram HTTP 200/200. SQL isolado confirmou exatamente um registro `AsaasEventoWebhook` com `ProcessadoEmUtc IS NULL`, sem baixa financeira.
 - Receptor ENCERRADO e porta 5089 livre apos a verificacao. Nenhum tunel HTTPS, webhook remoto cadastrado ou chamada autenticada ao Asaas foi utilizado. API principal, worker, banco principal, cobrancas e producao nao foram acionados.
 - A etapa real continua pendente de chave Asaas Sandbox autorizada neste perfil, email de alerta autorizado e endpoint HTTPS valido durante janela supervisionada. O arquivo local de token nao deve ser compartilhado nem versionado. Arquivos Graphify preservados.
+
+## Etapa 01.39 — Preflight defensivo do cadastro de webhook Sandbox (07/12/2026)
+
+- `scripts/Cadastrar-Webhook-Asaas-Sandbox.ps1` agora valida a presenca da chave e exige `Asaas:SandboxWritesEnabled`, `Asaas:SandboxFinancialPostingEnabled` e `Asaas:SandboxWorkerEnabled` explicitamente `false` antes da consulta de cadastro.
+- A resposta GET da listagem deve conter `data` e `hasMore` booleano; respostas incompletas, contas com webhooks existentes ou com paginas adicionais bloqueiam o cadastro preventivamente. Nenhum POST remoto automatico e repetido.
+- Criado `scripts/Testar-Preflight-Cadastro-Webhook-Asaas-Sandbox.ps1` com 5 testes inteiramente simulados: chave invalida, bloqueios financeiros ausentes, listagem incompleta, paginacao e webhook preexistente. Todos passaram sem requisicao remota, POST ou dados reais.
+- Os 14 testes anteriores da auditoria tambem passaram. Validacoes de sintaxe PowerShell e `git diff --check` aprovadas.
+- Neste computador nao ha User Secrets Asaas Sandbox nem email de alerta autorizado ou tunel HTTPS ativo; por isso nenhum webhook remoto foi cadastrado, ativado ou testado com evento real. Receptor permanece desligado, Graphify local preservado e financeiro real desabilitado.
