@@ -137,3 +137,11 @@
 - Parser PowerShell e `git diff --check` aprovados. Estado confirmado: receptor desligado, token local protegido, porta 5089 livre; nenhuma criacao/ativacao de webhook ou operacao financeira foi efetuada.
 - Para homologacao externa: configurar chave Sandbox autorizada no perfil correto, aprovar email de alerta, dispor de tunel HTTPS valido e ativo, executar preflight, validar endpoint e acompanhar ativacao/desativacao no painel. A verificacao de formato so valida sintaxe, nao prova autorizacao do email nem conectividade HTTPS.
 - Alteracoes locais geradas pelo Graphify preservadas fora do commit.
+
+## Etapa 01.41 — Encerramento conservador com filas interrompidas (07/12/2026)
+
+- `scripts/Auditar-Ciclo-Webhook-Asaas-Sandbox.ps1` continua sendo somente GET e agora exige que **nenhum webhook esteja habilitado e nenhuma fila esteja marcada como `interrupted`** para emitir a aprovacao automatica do modo `-ExigirInativo`. Uma fila interrompida exige revisao manual no painel Asaas, mesmo quando o webhook estiver inativo; nenhum desbloqueio ou reativacao automatica e executado.
+- O teste simulado correspondente em `scripts/Testar-Auditoria-Webhooks-Asaas-Sandbox.ps1` foi atualizado para confirmar que uma fila interrompida bloqueia `-ExigirInativo`.
+- Resultado dos testes locais: 14/14 cenarios de auditoria e 5/5 casos de preflight de cadastro aprovados; parser PowerShell e `git diff --check` aprovados. Nenhuma chamada externa foi feita por esses testes.
+- Nesta maquina 080001325ADPLAN continuam ausentes as credenciais Asaas Sandbox e o `cloudflared`; nao houve homologacao real, ativacao/desativacao de webhook remoto, escrita financeira ou alteracao no banco principal.
+- O historico de entregas e possiveis falhas continua exigindo revisao humana no painel, mesmo quando a auditoria retorna PASS. Graphify local preservado fora do commit.

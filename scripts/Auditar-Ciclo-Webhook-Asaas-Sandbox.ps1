@@ -65,5 +65,6 @@ foreach ($w in $all) {
 Write-Host ('Resumo global: ativos=' + $activeCount + '; filasInterrompidas=' + $interruptedCount + '.')
 if ($interruptedCount -gt 0) { Write-Warning 'Ha fila(s) interrompida(s). Inspecione as falhas e a situacao no painel Asaas; nao reative automaticamente.' }
 if ($ExigirInativo -and $activeCount -gt 0) { throw ('Encerramento NAO aprovado: ' + $activeCount + ' webhook(s) ativo(s) na conta Sandbox.') }
-if ($ExigirInativo) { Write-Host 'PASS: nenhum webhook habilitado na conta Sandbox; fila e historico ainda exigem revisao no painel Asaas.' }
+if ($ExigirInativo -and $interruptedCount -gt 0) { throw ('Encerramento NAO aprovado automaticamente: ' + $interruptedCount + ' fila(s) interrompida(s); revisar manualmente no painel Asaas.') }
+if ($ExigirInativo) { Write-Host 'PASS: nenhum webhook habilitado ou fila interrompida na conta Sandbox; historico ainda exige revisao no painel Asaas.' }
 Write-Host 'Auditoria GET concluida. Nenhuma alteracao remota executada.'
