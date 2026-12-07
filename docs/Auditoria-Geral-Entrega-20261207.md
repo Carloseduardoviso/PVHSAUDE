@@ -43,3 +43,11 @@ Data: 07/12/2026. Escopo: inspecao de codigo e documentos, compilacao e regressa
 - `AreaBeneficiarioTests` inclui tres novos asserts de invalidacao nos cenarios de ativacao, bloqueio e reemissao; suite `--area-beneficiario` aprovada (exit 0). Build Release da solucao aprovado: 0 erros e 0 avisos. `git diff --check` aprovado.
 - A verificacao de identidade para cadastro de autosservico continua pendente; cadastro apenas por CPF permanece HTTP 403 fora de Development. Recuperacao autonoma sem email nao foi implementada nem liberada. Nao executar producao sem aceite de identidade, canal confiavel e gate de infraestrutura.
 - Alteracoes Graphify locais preservadas fora do commit. Nenhuma API remota financeira, worker ou banco de producao acionado.
+
+## Etapa 01.44 — Revogacao completa de desafios apos alteracao de senha (07/12/2026)
+
+- `AlteracaoSenhaBeneficiarioService` passou a consumir os desafios pendentes de `VerificacaoAcessoBeneficiario` alem dos de `RecuperacaoSenhaBeneficiario` durante alteracao autenticada de senha. Ambos sao invalidados sob o mesmo bloqueio e transacao que atualizam o hash da senha e rotacionam a versao de credencial.
+- `AlteracaoSenhaBeneficiarioTests` recebeu teste de invalidacao de confirmacao antiga apos alteracao; nao altera o acesso de outras contas.
+- Compilacao Release da solucao: 0 erros, 0 avisos (exit 0). Suite `Usuario.FormTests --area-beneficiario`: exit 0; novo caso passou e demais testes de area, confirmacao, recuperacao e alteracao foram aprovados.
+- Cadastro automatico por CPF continua bloqueado fora de Development. Recuperacao autonoma sem email e verificacao de identidade para autocadastro continuam pendentes de definicao segura e homologacao; nao ha liberacao de producao.
+- Nenhum banco de producao ou operacao Asaas acionado. Mudancas Graphify locais preservadas fora do commit.

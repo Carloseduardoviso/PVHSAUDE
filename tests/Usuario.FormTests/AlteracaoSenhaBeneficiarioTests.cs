@@ -13,11 +13,12 @@ internal static class AlteracaoSenhaBeneficiarioTests
     {
         var usuarios = new Repo<Usuario>();
         var recuperacoes = new Repo<RecuperacaoSenhaBeneficiario>();
+        var verificacoes = new Repo<VerificacaoAcessoBeneficiario>();
         var hasher = new PasswordHasher<Usuario>();
         var clock = TimeProvider.System;
         var work = new Work();
         var service = new AlteracaoSenhaBeneficiarioService(usuarios, recuperacoes, work, hasher, clock,
-            NullLogger<AlteracaoSenhaBeneficiarioService>.Instance);
+            NullLogger<AlteracaoSenhaBeneficiarioService>.Instance, verificacoes);
         var conta = new Usuario { Role = Role.Beneficiario, Ativo = true, CpfSolicitado = "12345678901", BeneficiarioId = Guid.NewGuid() };
         conta.SenhaHash = hasher.HashPassword(conta, "SenhaAntiga123!");
         usuarios.Adicionar(conta);
@@ -27,6 +28,9 @@ internal static class AlteracaoSenhaBeneficiarioTests
         var desafio = new RecuperacaoSenhaBeneficiario(conta.Id, conta.BeneficiarioId.Value,
             "ana@example.test", new string('a', 64), DateTime.UtcNow, TimeSpan.FromMinutes(10));
         recuperacoes.Adicionar(desafio);
+        var confirmacao = new VerificacaoAcessoBeneficiario(conta.Id, conta.BeneficiarioId.Value,
+            "ana@example.test", new string('b', 64), DateTime.UtcNow, TimeSpan.FromMinutes(10));
+        verificacoes.Adicionar(confirmacao);
         var versao = conta.VersaoCredencial;
 
         await Invalid(() => service.AlterarAsync(Guid.NewGuid(), "SenhaAntiga123!", "NovaSenha123!", CancellationToken.None),
@@ -66,6 +70,8 @@ internal static class AlteracaoSenhaBeneficiarioTests
             "senha antiga deixa de autenticar");
         Check(conta.VersaoCredencial != versao, "versão de credencial rotacionada invalida tokens antigos");
         Check(desafio.ConsumidoEmUtc.HasValue, "códigos de recuperação pendentes são consumidos");
+        Check(confirmacao.ConsumidoEmUtc.HasValue && !confirmacao.PodeValidar(DateTime.UtcNow),
+            "códigos de confirmação pendentes são consumidos ao alterar senha");
         Check(hasher.VerifyHashedPassword(outraConta, outraConta.SenhaHash, "SenhaOutra123!") != PasswordVerificationResult.Failed,
             "senha de outra conta não foi alterada");
         Check(work.Commits == 1, "alteração confirmada em transação");

@@ -13,7 +13,8 @@ public sealed class AlteracaoSenhaBeneficiarioService(
     IUnitOfWork work,
     IPasswordHasher<Usuario> hasher,
     TimeProvider clock,
-    ILogger<AlteracaoSenhaBeneficiarioService> logger) : IAlteracaoSenhaBeneficiario
+    ILogger<AlteracaoSenhaBeneficiarioService> logger,
+    IEntityRepository<VerificacaoAcessoBeneficiario> verificacoes) : IAlteracaoSenhaBeneficiario
 {
     public async Task AlterarAsync(Guid usuarioId, string senhaAtual, string novaSenha, CancellationToken ct)
     {
@@ -46,15 +47,22 @@ public sealed class AlteracaoSenhaBeneficiarioService(
         conta.SenhaHash = hasher.HashPassword(conta, novaSenha);
         conta.VersaoCredencial = Guid.NewGuid();
 
+        var agora = clock.GetUtcNow().UtcDateTime;
         var codigos = await recuperacoes.ListarAsync(x => x.UsuarioId == usuarioId && x.ConsumidoEmUtc == null, ct);
         foreach (var codigoResumo in codigos)
         {
             var codigo = await recuperacoes.ObterAsync(x => x.Id == codigoResumo.Id, ct);
-            codigo?.Consumir(clock.GetUtcNow().UtcDateTime);
+            codigo?.Consumir(agora);
+        }
+        var confirmacoes = await verificacoes.ListarAsync(x => x.UsuarioId == usuarioId && x.ConsumidoEmUtc == null, ct);
+        foreach (var resumoConfirmacao in confirmacoes)
+        {
+            var confirmacao = await verificacoes.ObterAsync(x => x.Id == resumoConfirmacao.Id, ct);
+            confirmacao?.Consumir(agora);
         }
 
         await work.SalvarAsync(ct);
         await bloqueio.CommitAsync(ct);
-        logger.LogInformation("Senha alterada; sessões e códigos de recuperação revogados para usuário {UsuarioId}.", usuarioId);
+        logger.LogInformation("Senha alterada; sessões e códigos de recuperação e confirmação revogados para usuário {UsuarioId}.", usuarioId);
     }
 }
