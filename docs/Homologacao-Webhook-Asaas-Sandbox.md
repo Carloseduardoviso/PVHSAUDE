@@ -54,3 +54,11 @@
 - Havendo ID registrado localmente em `%LOCALAPPDATA%/PVHSAUDE/AsaasSandbox/webhook-homologacao-id.txt`, compara com cadastro remoto e alerta se nao encontrado; nao realiza POST, PUT ou DELETE.
 - Validacao: parser PowerShell aprovado; script executado com sucesso e confirmou **0 webhooks na conta Sandbox**. Receptor local inativo. Nenhum evento originado no Asaas recebido.
 - Cadastro real continua aguardando email autorizado de alertas e URL HTTPS ativa durante ensaio; nenhuma operacao financeira ou alteracao ao banco principal.
+
+## Etapa 01.30 — Auditoria de ativacao e desligamento seguro (07/12/2026)
+
+- A maquina principal DESKTOP-MI73RHO estava offline no Desktop Commander. A copia alternativa em 080001325ADPLAN estava na revisao 1483cd0 e possuia alteracoes locais nao relacionadas; foi preservada integralmente. Criado worktree separado sob o diretorio TEMP, baseado no origin/main 9956161, sem alterar o checkout antigo.
+- Criado `scripts/Auditar-Ciclo-Webhook-Asaas-Sandbox.ps1` somente GET, usando chave Sandbox protegida e ID do webhook em arquivo local. Ele compara ID com cadastro remoto, informa enabled/interrupted e host sem revelar token, chave ou email. Alerta quando webhook ativo aponta para Quick Tunnel efemero. Com `-ExigirInativo`, falha se o cadastro remoto estiver ativo, apoiando conferencias antes do encerramento do tunel.
+- Teste de sintaxe PowerShell aprovado. O script nao foi executado contra o Asaas, porque a maquina alternativa nao possui o ID local do webhook nem os segredos do perfil original. Isso e intencional: nao copiar credenciais entre maquinas.
+- O cadastro real segue pendente do email autorizado, HTTPS ativo e janela supervisionada. Nao foi ativado webhook, nem efetuada baixa financeira, nem alterado banco principal ou producao.
+- Para concluir a homologacao real: cadastrar webhook Sandbox com email autorizado e URL ativa, conferir estado no painel, ativar somente durante ensaio, verificar entrega do Asaas na inbox SQL isolada, desativar no painel, rodar a auditoria com `-ExigirInativo` e so entao encerrar o tunel.
