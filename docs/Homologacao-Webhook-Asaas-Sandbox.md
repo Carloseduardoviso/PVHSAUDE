@@ -78,3 +78,10 @@
 - Verificacoes de sintaxe PowerShell e `git diff --check` aprovadas. Sem teste autenticado remoto nesta maquina por ausencia de User Secrets Sandbox; portanto, o estado real da conta nao foi confirmado nesta etapa.
 - Nenhum POST, PUT, DELETE, ativacao de webhook, baixa financeira, alteracao no banco principal ou uso de credenciais de outra maquina. Checkout principal e alteracoes locais preservados.
 - Proxima etapa operacional: executar GET autenticado no computador autorizado com a chave Sandbox, aprovar email de alerta e endpoint HTTPS estavel, realizar homologacao real controlada e desativar o webhook antes de encerrar o tunel.
+
+## Etapa 01.33 — Auditoria fail-closed para respostas parciais (07/12/2026)
+
+- A auditoria de encerramento agora recusa resposta sem `data` ou `hasMore`, marcador `hasMore` nao booleano e pagina vazia que a API sinalize como ainda paginada. Nesses casos nao aprova encerramento por ausencia aparente de webhooks.
+- Cada webhook precisa apresentar `id`, `url`, `enabled` e `interrupted` com estados booleanos validos. Resposta incompleta interrompe a auditoria em vez de presumir desativacao.
+- Verificacao de sintaxe PowerShell e `git diff --check` aprovadas. Sem consulta real ao Asaas nesta maquina pela ausencia de credenciais autorizadas; execucao autenticada continua pendente.
+- A main foi sincronizada anteriormente; mudancas desta etapa se limitam ao script e a documentacao. Arquivos gerados pelo Graphify mantidos intactos. Nenhum pagamento, worker, webhooks remotos ou banco principal alterados.

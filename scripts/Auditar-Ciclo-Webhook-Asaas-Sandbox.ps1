@@ -24,11 +24,16 @@ $all = @()
 $offset = 0
 do {
     $result = Invoke-RestMethod -Method Get -Uri ("https://api-sandbox.asaas.com/v3/webhooks?limit=100&offset=" + $offset) -Headers $headers -TimeoutSec 25
+    if ($null -eq $result -or $null -eq $result.PSObject.Properties['data'] -or $null -eq $result.PSObject.Properties['hasMore']) {
+        throw 'Resposta de listagem incompleta; encerramento nao autorizado.'
+    }
+    if ($result.hasMore -isnot [bool]) { throw 'Marcador de paginacao invalido; encerramento nao autorizado.' }
     $batch = @($result.data | Where-Object { $null -ne $_ })
+    if ($result.hasMore -and $batch.Count -eq 0) { throw 'Pagina vazia com hasMore=true; encerramento nao autorizado.' }
     $all += $batch
     $offset += $batch.Count
     if ($offset -gt 10000) { throw 'Limite de paginacao excedido.' }
-} while ($result.hasMore -and $batch.Count -gt 0)
+} while ($result.hasMore)
 Write-Host ('Conta Sandbox: ' + $all.Count + ' webhook(s).')
 if ($id) {
     $matches = @($all | Where-Object { $_.id -eq $id })
@@ -39,6 +44,12 @@ if ($id) {
 $activeCount = 0
 $interruptedCount = 0
 foreach ($w in $all) {
+    if ([string]::IsNullOrWhiteSpace([string]$w.id) -or
+        $null -eq $w.PSObject.Properties['enabled'] -or $w.enabled -isnot [bool] -or
+        $null -eq $w.PSObject.Properties['interrupted'] -or $w.interrupted -isnot [bool] -or
+        [string]::IsNullOrWhiteSpace([string]$w.url)) {
+        throw 'Webhook remoto com dados de estado incompletos; encerramento nao autorizado.'
+    }
     $hostName = 'URL_INVALIDA'
     try { $hostName = ([uri]$w.url).Host } catch {}
     $isTemporary = $hostName -like '*.trycloudflare.com'
