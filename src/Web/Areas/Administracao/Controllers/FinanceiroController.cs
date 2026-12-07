@@ -6,10 +6,34 @@ using Web.Services;
 namespace PVHSAUDE.Web.Areas.Administracao.Controllers;
 public sealed record PainelFinanceiroVm(DateTime Inicio, DateTime Fim, IndicadoresFinanceirosVm? Indicadores,
     IReadOnlyList<BeneficiarioInadimplenciaVm> Inadimplentes, string? Erro);
+public sealed record ConsultaAsaasAdministrativaVm(Guid BeneficiarioId, DateTime Inicio, DateTime Fim,
+    IReadOnlyList<AsaasCobrancaAdminVm> Cobrancas, string? Erro);
 [Area("Administracao"), Authorize(Roles = "Administrador,Gestor")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class FinanceiroController(FinanceiroApiClient api) : Controller
 {
+    [HttpGet]
+    public async Task<IActionResult> CobrancasAsaas(Guid beneficiarioId, DateTime? inicio,
+        DateTime? fim, CancellationToken ct)
+    {
+        if (!AcessoFinanceiro.PodeExecutar(User, OperacaoFinanceira.ConsultarRelatorios)) return Forbid();
+        var hoje = DateTime.UtcNow.AddHours(-4).Date;
+        var a = inicio?.Date ?? new DateTime(hoje.Year, hoje.Month, 1);
+        var b = fim?.Date ?? new DateTime(a.Year, a.Month, DateTime.DaysInMonth(a.Year, a.Month));
+        if (!ModelState.IsValid || beneficiarioId == Guid.Empty || a == default ||
+            b < a || (b - a).TotalDays > 366) return BadRequest();
+        try
+        {
+            var itens = await api.ConsultarCobrancasAsaasAsync(beneficiarioId, a, b, ct);
+            return itens is null ? StatusCode(503) : View(new ConsultaAsaasAdministrativaVm(beneficiarioId, a, b, itens, null));
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden) { return Forbid(); }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized) { return Challenge(); }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
+        { return View(new ConsultaAsaasAdministrativaVm(beneficiarioId, a, b, [], "Consulta excede 500 cobrancas; reduza o periodo.")); }
+        catch (HttpRequestException) { return StatusCode(503); }
+    }
+
     public async Task<IActionResult> Index(DateTime? inicio, DateTime? fim, CancellationToken ct)
     {
         if (!AcessoFinanceiro.PodeExecutar(User, OperacaoFinanceira.ConsultarRelatorios)) return Forbid();

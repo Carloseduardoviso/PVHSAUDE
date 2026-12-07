@@ -1,0 +1,29 @@
+@model PVHSAUDE.Web.Areas.Administracao.Controllers.ConsultaAsaasAdministrativaVm
+@{ ViewData["Title"] = "Cobrancas Asaas - Consulta"; var cultura = System.Globalization.CultureInfo.GetCultureInfo("pt-BR"); }
+<h1 class="h3">Cobrancas vinculadas ao Asaas</h1>
+<div class="alert alert-info" role="note">Consulta somente leitura dos registros locais. O estado "Criada" indica vinculo de cobranca, <strong>nao pagamento confirmado</strong>. A confirmacao e o estorno sao exibidos somente quando registrados no livro local de baixas Asaas. Esta pagina nao consulta a conta remota e nao cria cobrancas, pagamentos ou reembolsos.</div>
+<a asp-action="Mensalidades" asp-route-beneficiarioId="@Model.BeneficiarioId" asp-route-inicio="@Model.Inicio.ToString("yyyy-MM-dd")" asp-route-fim="@Model.Fim.ToString("yyyy-MM-dd")" class="btn btn-outline-secondary mb-3">Voltar as mensalidades</a>
+<form method="get" asp-action="CobrancasAsaas" class="row g-2 mb-3 align-items-end">
+<input type="hidden" name="beneficiarioId" value="@Model.BeneficiarioId" />
+<div class="col-sm-4"><label for="inicio-asaas" class="form-label">Vencimento inicial</label><input type="date" id="inicio-asaas" name="inicio" value="@Model.Inicio.ToString("yyyy-MM-dd")" class="form-control" required /></div>
+<div class="col-sm-4"><label for="fim-asaas" class="form-label">Vencimento final</label><input type="date" id="fim-asaas" name="fim" value="@Model.Fim.ToString("yyyy-MM-dd")" class="form-control" required /></div>
+<div class="col-sm-4"><button type="submit" class="btn btn-primary">Consultar</button></div>
+</form>
+@if(Model.Erro is not null){<div class="alert alert-warning" role="alert">@Model.Erro</div>}
+else if(Model.Cobrancas.Count == 0){<p>Nenhum vinculo Asaas cadastrado para este titular e periodo.</p>}
+else{
+<p class="text-muted">@Model.Cobrancas.Count vinculo(s) encontrado(s) no banco local.</p>
+<div class="table-responsive"><table class="table table-striped align-middle">
+<thead><tr><th>Contrato / parcela</th><th>Vencimento</th><th>Valor</th><th>Meio</th><th>Estado do vinculo</th><th>Baixa local</th><th>Identificadores de auditoria</th></tr></thead><tbody>
+@foreach(var x in Model.Cobrancas){
+<tr><td>@x.NumeroContrato / @x.Parcela</td><td>@x.Vencimento.ToString("dd/MM/yyyy")</td><td>@x.Valor.ToString("C",cultura)</td><td>@x.Meio</td>
+<td>@x.Estado</td><td>@(x.Estornado ? "Estornada" : x.Confirmado ? "Confirmada" : "Sem confirmacao")
+@if(x.ConfirmadoEmUtc.HasValue){<div class="small">Confirmada: @x.ConfirmadoEmUtc.Value.ToString("dd/MM/yyyy HH:mm") UTC</div>}
+@if(x.EstornadoEmUtc.HasValue){<div class="small">Estornada: @x.EstornadoEmUtc.Value.ToString("dd/MM/yyyy HH:mm") UTC</div>}
+</td><td class="small text-break"><div>Referencia: @x.ReferenciaExterna</div><div>Cobranca: @(x.CobrancaAsaasId ?? "Nao vinculada")</div>
+@if(x.EventoConfirmacaoId is not null){<div>Evento confirmacao: @x.EventoConfirmacaoId</div>}
+@if(x.EventoEstornoId is not null){<div>Evento estorno: @x.EventoEstornoId</div>}
+</td></tr>
+}
+</tbody></table></div>
+}

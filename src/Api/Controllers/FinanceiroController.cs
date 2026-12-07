@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using PVHSAUDE.Application.AppService;
 using PVHSAUDE.Application.ViewModels;
 using PVHSAUDE.Domain.Enuns;
+using PVHSAUDE.Api.Services;
 
 namespace PVHSAUDE.Api.Controllers;
 
@@ -14,6 +15,20 @@ public sealed class FinanceiroController(ContratoFinanceiroService contratos,
     MensalidadeFinanceiraService mensalidades, ConsultaMensalidadeService consulta,
     PagamentoFinanceiroService pagamentos, ConsultaInadimplenciaService inadimplencia) : ServiceController
 {
+    [HttpGet("asaas/cobrancas")]
+    public async Task<IActionResult> ConsultarCobrancasAsaas(
+        [FromQuery] Guid beneficiarioId, [FromQuery] DateTime inicio, [FromQuery] DateTime fim,
+        [FromServices] AsaasConsultaAdministrativaService service, CancellationToken ct)
+    {
+        if (!AcessoFinanceiro.PodeExecutar(User, OperacaoFinanceira.ConsultarRelatorios)) return Forbid();
+        if (!ModelState.IsValid || beneficiarioId == Guid.Empty || inicio == default ||
+            fim == default || fim.Date < inicio.Date || (fim.Date - inicio.Date).TotalDays > 366)
+            return BadRequest("Filtros de consulta invalidos.");
+        try { return Ok(await service.ConsultarAsync(beneficiarioId, inicio, fim, ct)); }
+        catch (ArgumentException) { return BadRequest("Filtros de consulta invalidos."); }
+        catch (InvalidOperationException) { return Conflict("Consulta excede 500 cobrancas; reduza o periodo."); }
+    }
+
     [HttpGet("beneficiarios/selecao")]
     public async Task<IActionResult> SelecionarBeneficiarios(
         [FromServices] PVHSAUDE.Domain.Interfaces.Repository.IEntityRepository<PVHSAUDE.Domain.Entities.Beneficiario> beneficiarios,

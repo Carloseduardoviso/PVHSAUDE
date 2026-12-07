@@ -4,6 +4,9 @@
 <p class="text-muted">Os valores apresentados podem incluir pagamentos administrativos e baixas conciliadas do Asaas. O registro manual de PIX ou boleto nao confirma uma transacao no Asaas; antes de registrar, confira o recebimento para evitar duplicidade.</p>
 @if(TempData["Sucesso"] is string sucesso){<div class="alert alert-success" role="status">@sucesso</div>}
 <a asp-action="Index" class="btn btn-outline-secondary mb-3">Voltar ao painel</a>
+@if(ViewBag.BeneficiarioId is Guid idAsaas && idAsaas != Guid.Empty && PVHSAUDE.Application.ViewModels.AcessoFinanceiro.PodeExecutar(User, PVHSAUDE.Application.ViewModels.OperacaoFinanceira.ConsultarRelatorios)){
+<a asp-action="CobrancasAsaas" asp-route-beneficiarioId="@idAsaas" asp-route-inicio="@ViewBag.Inicio" asp-route-fim="@ViewBag.Fim" class="btn btn-outline-primary mb-3">Consultar vinculos Asaas</a>
+}
 <form method="get" class="row g-3 mb-4 align-items-end">
 <input type="hidden" name="beneficiarioId" value="@ViewBag.BeneficiarioId"/>
 <div class="col-md-3"><label for="inicio">Vencimento inicial</label><input type="date" id="inicio" name="inicio" value="@ViewBag.Inicio" class="form-control" required/></div>

@@ -2,6 +2,10 @@ using PVHSAUDE.Application.AppService;
 namespace Web.Services;
 public sealed class FinanceiroApiClient(HttpClient http)
 {
+    public Task<List<AsaasCobrancaAdminVm>?> ConsultarCobrancasAsaasAsync(
+        Guid beneficiarioId, DateTime inicio, DateTime fim, CancellationToken ct)
+        => http.GetFromJsonAsync<List<AsaasCobrancaAdminVm>>(
+            $"api/financeiro/asaas/cobrancas?beneficiarioId={beneficiarioId}&inicio={inicio:yyyy-MM-dd}&fim={fim:yyyy-MM-dd}", ct);
     public async Task<List<BeneficiarioSelecaoFinanceiraVm>> BeneficiariosAsync(CancellationToken ct)
         => await http.GetFromJsonAsync<List<BeneficiarioSelecaoFinanceiraVm>>("api/financeiro/beneficiarios/selecao", ct) ?? [];
     public Task<IndicadoresFinanceirosVm?> IndicadoresAsync(DateTime inicio, DateTime fim, CancellationToken ct)
@@ -55,6 +59,13 @@ public sealed class FinanceiroApiClient(HttpClient http)
         r.EnsureSuccessStatusCode();
     }
 }
+
+public sealed record AsaasCobrancaAdminVm(
+    Guid Id, Guid MensalidadeId, int Parcela, string NumeroContrato,
+    string? CobrancaAsaasId, string ReferenciaExterna, string Estado,
+    string Meio, decimal Valor, DateTime Vencimento,
+    bool Confirmado, DateTime? ConfirmadoEmUtc, bool Estornado,
+    DateTime? EstornadoEmUtc, string? EventoConfirmacaoId, string? EventoEstornoId);
 
 public sealed record ContratoAdminVm(Guid Id, string Numero, Guid BeneficiarioId, Guid PlanoId,
     decimal Valor, PVHSAUDE.Domain.Enuns.Periodicidade Periodicidade, DateTime DataContratacao,

@@ -95,6 +95,8 @@ builder.Services.AddScoped<AsaasWebhookInbox>();
 builder.Services.AddScoped<AsaasWebhookConciliador>();
 // Livro de baixas Sandbox, sem endpoint publico, worker ou alteracao do financeiro manual.
 builder.Services.AddScoped<AsaasBaixaFinanceiraService>();
+// Consulta administrativa local, somente leitura, filtrada por beneficiario.
+builder.Services.AddScoped<AsaasConsultaAdministrativaService>();
 // Worker Sandbox com opt-in independente; inativo se nao houver chave/flags.
 builder.Services.AddHostedService<AsaasSandboxConciliacaoWorker>();
 builder.Services.AddMemoryCache();
