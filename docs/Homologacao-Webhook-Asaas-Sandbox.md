@@ -113,3 +113,11 @@
 - Build Release de `tests/AsaasWebhook.Homologacao/AsaasWebhook.Homologacao.csproj` aprovado: 0 erros, 0 avisos. `-ExigirPronto` testado e bloqueou corretamente o ambiente incompleto.
 - No computador 080001325ADPLAN a porta 5089 esta livre e o projeto existe, mas continuam faltando User Secrets do Asaas Sandbox e token local do receptor. Nao houve autenticacao real, nem recebimento de evento remoto.
 - Sem criacao de cobrancas, alteracao de webhooks remotos, execucao de worker ou banco principal. Arquivos Graphify locais preservados e nao incluidos no commit.
+
+## Etapa 01.38 — Homologacao local isolada no computador alternativo (07/12/2026)
+
+- No computador 080001325ADPLAN, com User Secrets Asaas Sandbox ainda ausentes, foi gerado token exclusivo do receptor com ACL local protegida por `scripts/Configurar-Webhook-Asaas-Homologacao.ps1 -PrepararBanco`. Criado e migrado SOMENTE o LocalDB `PVHSAUDE_AsaasWebhook_RecepcaoIsolada_Conta02` (47 migrations), inicialmente com inbox vazia.
+- Confirmado que o receptor permanece DESLIGADO por padrao; iniciou temporariamente apenas em `http://127.0.0.1:5089`. GET `/health` confirmou `sandbox-only` e `financeiro=disabled`.
+- Evento inteiramente sintetico local: POST sem token retornou HTTP 401; envio com token e reentrega retornaram HTTP 200/200. SQL isolado confirmou exatamente um registro `AsaasEventoWebhook` com `ProcessadoEmUtc IS NULL`, sem baixa financeira.
+- Receptor ENCERRADO e porta 5089 livre apos a verificacao. Nenhum tunel HTTPS, webhook remoto cadastrado ou chamada autenticada ao Asaas foi utilizado. API principal, worker, banco principal, cobrancas e producao nao foram acionados.
+- A etapa real continua pendente de chave Asaas Sandbox autorizada neste perfil, email de alerta autorizado e endpoint HTTPS valido durante janela supervisionada. O arquivo local de token nao deve ser compartilhado nem versionado. Arquivos Graphify preservados.
