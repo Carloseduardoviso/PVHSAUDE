@@ -62,3 +62,11 @@
 - Teste de sintaxe PowerShell aprovado. O script nao foi executado contra o Asaas, porque a maquina alternativa nao possui o ID local do webhook nem os segredos do perfil original. Isso e intencional: nao copiar credenciais entre maquinas.
 - O cadastro real segue pendente do email autorizado, HTTPS ativo e janela supervisionada. Nao foi ativado webhook, nem efetuada baixa financeira, nem alterado banco principal ou producao.
 - Para concluir a homologacao real: cadastrar webhook Sandbox com email autorizado e URL ativa, conferir estado no painel, ativar somente durante ensaio, verificar entrega do Asaas na inbox SQL isolada, desativar no painel, rodar a auditoria com `-ExigirInativo` e so entao encerrar o tunel.
+
+## Etapa 01.31 — Auditoria GET sem identificador local (07/12/2026)
+
+- O script `scripts/Auditar-Ciclo-Webhook-Asaas-Sandbox.ps1` agora pode auditar todos os webhooks da conta Sandbox quando o ID local nao existe. Quando ha ID, continua exigindo correspondencia exata antes de verificar o cadastro correspondente.
+- O parametro `-ExigirInativo` falha se houver webhook ativo no escopo examinado. A saida restringe-se a ID, flags de estado e host, sem expor API Key, tokens, e-mail ou dados financeiros. Nao executa alteracoes remotas.
+- Sintaxe PowerShell e `git diff --check` aprovados. Este computador `080001325ADPLAN` nao possui o arquivo de User Secrets do Asaas nem ID de webhook; portanto, nao foi feita consulta autenticada a API Sandbox e nao e possivel atestar o estado atual da conta a partir desta maquina.
+- A copia principal do projeto neste computador continua com alteracoes locais nao relacionadas, preservadas. A etapa foi realizada no worktree isolado, a partir da revisao remota mais recente.
+- Ainda pendente: executar a auditoria GET em ambiente com credenciais Sandbox autorizadas, cadastrar webhook com email aprovado e HTTPS ativo, testar entrega real em receptor isolado e desativar no fim. Banco principal, worker e operacoes financeiras permanecem fora do escopo.
