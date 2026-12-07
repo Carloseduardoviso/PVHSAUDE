@@ -1,5 +1,6 @@
 param(
     [switch]$ExigirPronto,
+    [switch]$ReceptorEmExecucao,
     [string]$BaseUrl,
     [string]$EmailAlerta
 )
@@ -7,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $ready = $true
 $preflight = Join-Path $PSScriptRoot 'Verificar-Prontidao-Webhook-Asaas-Sandbox.ps1'
 try {
-    & $preflight -ExigirPronto
+    & $preflight -ExigirPronto -ReceptorEmExecucao:$ReceptorEmExecucao
     Write-Host 'PASS: pre-requisitos locais confirmados.'
 } catch {
     Write-Warning 'Pre-requisitos locais incompletos; homologacao externa bloqueada.'

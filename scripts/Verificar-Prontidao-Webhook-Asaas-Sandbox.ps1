@@ -1,4 +1,4 @@
-param([switch]$ExigirPronto)
+param([switch]$ExigirPronto, [switch]$ReceptorEmExecucao)
 $ErrorActionPreference = 'Stop'
 $project = Join-Path $PSScriptRoot '..\src\Api\PVHSAUDE.Api.csproj'
 if (-not (Test-Path -LiteralPath $project)) { throw 'Projeto API nao localizado.' }
@@ -16,7 +16,18 @@ if (-not (Test-Path -LiteralPath $receiverProject)) {
 } else { Write-Host 'PASS: projeto do receptor isolado localizado.' }
 $listener = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() |
     Where-Object { $_.Port -eq 5089 -and $_.Address.ToString() -in @('127.0.0.1','0.0.0.0','::','::1') }
-if (@($listener).Count -gt 0) {
+if ($ReceptorEmExecucao) {
+    $connections = @(Get-NetTCPConnection -LocalPort 5089 -State Listen -ErrorAction SilentlyContinue)
+    $validListener = $connections.Count -eq 1 -and $connections[0].LocalAddress -eq '127.0.0.1'
+    if ($validListener) {
+        $owner = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $connections[0].OwningProcess)
+        $expectedBinary = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\tests\AsaasWebhook.Homologacao\bin\Release\net10.0\AsaasWebhook.Homologacao.exe'))
+        $actualBinary = if ($owner) { [IO.Path]::GetFullPath([string]$owner.ExecutablePath) } else { '' }
+        $validListener = $owner -and $actualBinary -ieq $expectedBinary -and $owner.CommandLine -match '(?:^|\s)--listen(?:\s|$)'
+    }
+    if ($validListener) { Write-Host 'PASS: receptor isolado verificado em 127.0.0.1:5089 (processo e caminho aprovados).' }
+    else { Write-Warning 'Porta 5089 nao corresponde ao receptor isolado autorizado.'; $ready = $false }
+} elseif (@($listener).Count -gt 0) {
     Write-Warning 'Porta 5089 em uso: conferir o processo antes de iniciar o receptor isolado.'
     $ready = $false
 } else { Write-Host 'PASS: porta 5089 disponivel para o receptor local.' }
