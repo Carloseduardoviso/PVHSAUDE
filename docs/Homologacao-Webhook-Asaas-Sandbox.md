@@ -85,3 +85,10 @@
 - Cada webhook precisa apresentar `id`, `url`, `enabled` e `interrupted` com estados booleanos validos. Resposta incompleta interrompe a auditoria em vez de presumir desativacao.
 - Verificacao de sintaxe PowerShell e `git diff --check` aprovadas. Sem consulta real ao Asaas nesta maquina pela ausencia de credenciais autorizadas; execucao autenticada continua pendente.
 - A main foi sincronizada anteriormente; mudancas desta etapa se limitam ao script e a documentacao. Arquivos gerados pelo Graphify mantidos intactos. Nenhum pagamento, worker, webhooks remotos ou banco principal alterados.
+
+## Etapa 01.34 — Testes isolados da auditoria de encerramento (07/12/2026)
+
+- Criado `scripts/Testar-Auditoria-Webhooks-Asaas-Sandbox.ps1` para executar a auditoria original em ambiente temporario com User Secrets ficticios e `Invoke-RestMethod` substituido por mock local, sem chamadas externas.
+- A suite cobre 9 cenarios: conta vazia, webhook inativo, ativo em outro cadastro, pagina vazia inconsistente, marcador ausente, marcador invalido, estado `enabled` ausente, estado `interrupted` ausente e cadastro ativo na segunda pagina.
+- Os 9 cenarios passaram em PowerShell 5.1. O teste nao consulta a API Asaas; o estado real da conta Sandbox continua sem confirmacao neste computador.
+- Nenhum webhook real foi criado ou alterado, e o banco principal, pagamentos, worker e producao permaneceram intocados. Arquivos gerados pelo Graphify foram preservados fora deste commit.
