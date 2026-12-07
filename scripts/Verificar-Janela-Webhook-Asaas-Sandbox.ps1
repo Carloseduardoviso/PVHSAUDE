@@ -13,10 +13,23 @@ try {
     Write-Warning 'Pre-requisitos locais incompletos; homologacao externa bloqueada.'
     $ready = $false
 }
-if (-not (Get-Command cloudflared -ErrorAction SilentlyContinue)) {
-    Write-Warning 'cloudflared indisponivel neste computador.'
+$cloudflared = Get-Command cloudflared -ErrorAction SilentlyContinue
+if (-not $cloudflared) {
+    $localBinary = Join-Path $env:LOCALAPPDATA 'PVHSAUDE\tools\cloudflared.exe'
+    if (Test-Path -LiteralPath $localBinary) {
+        $signature = Get-AuthenticodeSignature -LiteralPath $localBinary
+        if ($signature.Status -eq 'Valid' -and
+            $signature.SignerCertificate.Subject -match 'O="?Cloudflare, Inc\.') {
+            $cloudflared = $localBinary
+        } else {
+            Write-Warning 'cloudflared local sem assinatura valida da Cloudflare.'
+        }
+    }
+}
+if (-not $cloudflared) {
+    Write-Warning 'cloudflared indisponivel ou nao verificado neste computador.'
     $ready = $false
-} else { Write-Host 'PASS: cloudflared localizado.' }
+} else { Write-Host 'PASS: cloudflared localizado e disponivel para janela supervisionada.' }
 if ([string]::IsNullOrWhiteSpace($BaseUrl) -or $BaseUrl -cnotmatch '^https://[a-z0-9-]+[.]trycloudflare[.]com$') {
     Write-Warning 'BaseUrl HTTPS do tunel nao informada ou fora do formato permitido.'
     $ready = $false
