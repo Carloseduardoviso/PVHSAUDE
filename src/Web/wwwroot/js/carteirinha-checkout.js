@@ -95,13 +95,16 @@
             ? 'Pagamento confirmado. A emissão da carteirinha depende da validação cadastral.'
             : 'Solicitação registrada. A confirmação depende do Asaas e não ocorre ao abrir o link.';
         limparInstrucaoAnterior();
-        if (result.meio === 'PIX' && result.pixCopiaCola && result.pixQrCodeBase64 &&
-            result.pixCopiaCola.length <= 4096 && result.pixQrCodeBase64.length <= 100000 &&
-            /^[A-Za-z0-9+/]+={0,2}$/.test(result.pixQrCodeBase64)) {
+        if (result.meio === 'PIX' && typeof result.pixCopiaCola === 'string' &&
+            result.pixCopiaCola.length > 0 && result.pixCopiaCola.length <= 4096) {
             pixCode.value = result.pixCopiaCola;
-            qr.src = 'data:image/png;base64,' + result.pixQrCodeBase64;
-            qr.hidden = false;
             pix.hidden = false;
+            if (typeof result.pixQrCodeBase64 === 'string' &&
+                result.pixQrCodeBase64.length > 0 && result.pixQrCodeBase64.length <= 100000 &&
+                /^[A-Za-z0-9+/]+={0,2}$/.test(result.pixQrCodeBase64)) {
+                qr.src = 'data:image/png;base64,' + result.pixQrCodeBase64;
+                qr.hidden = false;
+            }
         }
         if (result.meio === 'BOLETO' && result.linhaDigitavel &&
             /^[\d. -]{1,100}$/.test(result.linhaDigitavel)) {

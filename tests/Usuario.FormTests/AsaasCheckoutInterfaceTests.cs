@@ -44,6 +44,10 @@ internal static class AsaasCheckoutInterfaceTests
         Check(view.Contains("A cobrança é gerada somente após a revisão e confirmação") &&
               view.Contains("As instruções PIX, boleto ou cartão serão exibidas apenas se a cobrança oficial for gerada"),
               "Fluxo explicita que escolher meio nao emite cobranca");
+        Check(jsPublico.Contains("pix.hidden = false;") &&
+              jsPublico.Contains("typeof result.pixCopiaCola === 'string'") &&
+              jsPublico.Contains("typeof result.pixQrCodeBase64 === 'string'"),
+              "PIX Copia e Cola pode aparecer sem exigir imagem QR valida");
         Check(jsPublico.Contains("function limparInstrucaoAnterior()") &&
               jsPublico.Contains("input.addEventListener('change'") &&
               jsPublico.Contains("limparInstrucaoAnterior();"),

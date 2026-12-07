@@ -151,9 +151,17 @@ internal static class AsaasCheckoutPublicoTests
                 "Imagem PIX invalida fica oculta");
             handler.InvalidInstruction = false;
             handler.Base64NaoPng = true;
-            Check((await service.ConsultarAsync(token, default))?.PixQrCodeBase64 is null,
-                "Base64 sem assinatura PNG nao e apresentado como QR Code");
+            var pixSemPng = await service.ConsultarAsync(token, default);
+            Check(pixSemPng?.PixQrCodeBase64 is null &&
+                pixSemPng?.PixCopiaCola == "000201PIX-SANDBOX-TESTE",
+                "Imagem PNG invalida oculta QR, mas preserva PIX Copia e Cola oficial");
             handler.Base64NaoPng = false;
+            handler.SemImagemPix = true;
+            var pixSemImagem = await service.ConsultarAsync(token, default);
+            Check(pixSemImagem?.PixQrCodeBase64 is null &&
+                pixSemImagem?.PixCopiaCola == "000201PIX-SANDBOX-TESTE",
+                "PIX sem imagem remota ainda disponibiliza o codigo de pagamento");
+            handler.SemImagemPix = false;
             handler.PaymentStatus = "RECEIVED";
             var recebido = await service.ConsultarAsync(token, default);
             Check(recebido?.PixCopiaCola is null && recebido?.UrlPagamento is null,
@@ -213,6 +221,7 @@ internal static class AsaasCheckoutPublicoTests
         public string PaymentStatus { get; set; } = "PENDING";
         public bool InvalidInstruction { get; set; }
         public bool Base64NaoPng { get; set; }
+        public bool SemImagemPix { get; set; }
         private string? paymentMethod;
         private bool clientExists;
         private bool paymentExists;
@@ -237,6 +246,7 @@ internal static class AsaasCheckoutPublicoTests
             else if (request.RequestUri.AbsolutePath.EndsWith("/payments/pay_teste/pixQrCode"))
             {
                 json = InvalidInstruction ? "{\"payload\":\"INVALID\",\"encodedImage\":\"nao-base64\"}"
+                    : SemImagemPix ? "{\"payload\":\"000201PIX-SANDBOX-TESTE\"}"
                     : "{\"payload\":\"000201PIX-SANDBOX-TESTE\",\"encodedImage\":\"" +
                         Convert.ToBase64String(Base64NaoPng ? new byte[24] : Convert.FromBase64String(
                             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==")) + "\"}";

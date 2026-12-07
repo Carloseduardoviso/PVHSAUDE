@@ -124,19 +124,22 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
         {
             string? codigo = raiz.TryGetProperty("payload", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
             string? imagem = raiz.TryGetProperty("encodedImage", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString() : null;
-            if (codigo?.Length is not (> 0 and <= 4096) || imagem?.Length is not (> 0 and <= 100000))
+            if (codigo?.Length is not (> 0 and <= 4096))
                 return (null, null, null);
+            // O payload PIX validado pode ser copiado mesmo sem imagem fornecida pelo Asaas.
+            // Nunca construir QR ou renderizar Base64 invalido como PNG.
+            if (imagem?.Length is not (> 0 and <= 100000))
+                return (codigo, null, null);
             try
             {
                 var bytes = Convert.FromBase64String(imagem);
-                // Nao exibir bytes arbitrarios como PNG, nem imagens vazias ou exageradas.
                 ReadOnlySpan<byte> assinaturaPng = stackalloc byte[] { 137, 80, 78, 71, 13, 10, 26, 10 };
                 if (bytes.Length < 33 || bytes.Length > 75000 ||
                     !bytes.AsSpan().StartsWith(assinaturaPng) ||
                     !bytes.AsSpan(12, 4).SequenceEqual("IHDR"u8))
-                    return (null, null, null);
+                    return (codigo, null, null);
             }
-            catch (FormatException) { return (null, null, null); }
+            catch (FormatException) { return (codigo, null, null); }
             return (codigo, imagem, null);
         }
         string? linha = raiz.TryGetProperty("identificationField", out var f) && f.ValueKind == JsonValueKind.String
