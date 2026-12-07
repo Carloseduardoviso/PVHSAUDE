@@ -106,3 +106,10 @@
 - Criado `scripts/Verificar-Prontidao-Webhook-Asaas-Sandbox.ps1` somente leitura: descobre o UserSecretsId no csproj, verifica presenca/prefixo da chave Sandbox e bloqueios financeiros, valida formato do token do receptor e informa a presenca do ID local. Nunca imprime segredos e nao chama a rede. `-ExigirPronto` falha quando faltam pre-requisitos.
 - A validacao executada na maquina 080001325ADPLAN encontrou User Secrets e token do receptor ausentes, com ID local ausente; portanto **nao houve autenticacao real nem homologacao de entrega Asaas nesta etapa**.
 - Sintaxe PowerShell e `git diff --check` aprovados. Graphify local preservado e nenhuma modificacao em producao, banco principal, cobrancas ou webhooks remotos.
+
+## Etapa 01.37 — Preflight do receptor isolado antes da homologacao (07/12/2026)
+
+- `scripts/Verificar-Prontidao-Webhook-Asaas-Sandbox.ps1` agora verifica a existencia do projeto do receptor isolado e se a porta 5089 esta disponivel, sem iniciar processo ou alterar banco.
+- Build Release de `tests/AsaasWebhook.Homologacao/AsaasWebhook.Homologacao.csproj` aprovado: 0 erros, 0 avisos. `-ExigirPronto` testado e bloqueou corretamente o ambiente incompleto.
+- No computador 080001325ADPLAN a porta 5089 esta livre e o projeto existe, mas continuam faltando User Secrets do Asaas Sandbox e token local do receptor. Nao houve autenticacao real, nem recebimento de evento remoto.
+- Sem criacao de cobrancas, alteracao de webhooks remotos, execucao de worker ou banco principal. Arquivos Graphify locais preservados e nao incluidos no commit.

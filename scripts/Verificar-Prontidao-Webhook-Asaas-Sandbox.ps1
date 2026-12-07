@@ -8,7 +8,18 @@ if ([string]::IsNullOrWhiteSpace($id)) { throw 'UserSecretsId nao encontrado no 
 $secrets = Join-Path $env:APPDATA ('Microsoft\UserSecrets\' + $id + '\secrets.json')
 $tokenFile = Join-Path $env:LOCALAPPDATA 'PVHSAUDE\AsaasSandbox\webhook-receiver.token'
 $webhookId = Join-Path $env:LOCALAPPDATA 'PVHSAUDE\AsaasSandbox\webhook-homologacao-id.txt'
+$receiverProject = Join-Path $PSScriptRoot '..\tests\AsaasWebhook.Homologacao\AsaasWebhook.Homologacao.csproj'
 $ready = $true
+if (-not (Test-Path -LiteralPath $receiverProject)) {
+    Write-Warning 'Projeto do receptor isolado nao localizado.'
+    $ready = $false
+} else { Write-Host 'PASS: projeto do receptor isolado localizado.' }
+$listener = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() |
+    Where-Object { $_.Port -eq 5089 -and $_.Address.ToString() -in @('127.0.0.1','0.0.0.0','::','::1') }
+if (@($listener).Count -gt 0) {
+    Write-Warning 'Porta 5089 em uso: conferir o processo antes de iniciar o receptor isolado.'
+    $ready = $false
+} else { Write-Host 'PASS: porta 5089 disponivel para o receptor local.' }
 if (-not (Test-Path -LiteralPath $secrets)) {
     Write-Warning 'User Secrets do Asaas ausentes neste perfil.'
     $ready = $false
