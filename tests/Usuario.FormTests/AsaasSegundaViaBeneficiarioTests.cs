@@ -80,6 +80,10 @@ internal static class AsaasSegundaViaBeneficiarioTests
             Check(await service.ConsultarAsync(conta.Id, parcela.Id, default) is null,
                 "Cliente Asaas divergente fica bloqueado");
             fake.Customer = "cus_familia_a";
+            fake.BillingType = "CREDIT_CARD";
+            Check(await service.ConsultarAsync(conta.Id, parcela.Id, default) is null,
+                "Segunda via rejeita modalidade diferente da reserva PIX");
+            fake.BillingType = "PIX";
             fake.Value = 101m;
             Check(await service.ConsultarAsync(conta.Id, parcela.Id, default) is null,
                 "Valor de cobranca divergente fica bloqueado");
@@ -107,6 +111,7 @@ internal static class AsaasSegundaViaBeneficiarioTests
         public int Calls { get; private set; }
         public int Posts { get; private set; }
         public string Status { get; set; } = "PENDING";
+        public string BillingType { get; set; } = "PIX";
         public string Customer { get; set; } = "cus_familia_a";
         public decimal Value { get; set; } = 100m;
         public string Url { get; set; } = "https://sandbox.asaas.com/i/teste";
@@ -119,7 +124,8 @@ internal static class AsaasSegundaViaBeneficiarioTests
                 ? JsonSerializer.Serialize(new { payload = "PIX-CODIGO-TESTE", encodedImage = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==" })
                 : path.EndsWith("/payments")
                     ? JsonSerializer.Serialize(new { data = new[] { new { id = "pay_familia_a", externalReference = reference,
-                        status = Status, value = Value, customer = Customer, invoiceUrl = Url } }, hasMore = false })
+                        status = Status, value = Value, customer = Customer, billingType = BillingType,
+                        invoiceUrl = Url } }, hasMore = false })
                     : throw new Exception("HTTP inesperado: " + path);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             { Content = new StringContent(json, Encoding.UTF8, "application/json") });

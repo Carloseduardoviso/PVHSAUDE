@@ -64,12 +64,14 @@ internal static class AsaasConciliacaoTests
             catch (InvalidOperationException) { Console.WriteLine("PASS: Conciliacao inativa bloqueada"); }
             Check(fake.Requests == 0, "Conciliacao desabilitada nao chama API");
 
-            void Responder(decimal valor, string pagador, string cobrancaId = "pay_conciliacao") =>
+            void Responder(decimal valor, string pagador, string cobrancaId = "pay_conciliacao",
+                string meio = "PIX") =>
                 fake.Enqueue("{\"data\":[{\"id\":\"" + cobrancaId +
                     "\",\"externalReference\":\"" + vinculoCobranca.ReferenciaExterna +
                     "\",\"status\":\"RECEIVED\",\"value\":" +
                     valor.ToString(System.Globalization.CultureInfo.InvariantCulture) +
-                    ",\"customer\":\"" + pagador + "\"}],\"hasMore\":false}");
+                    ",\"customer\":\"" + pagador + "\",\"billingType\":\"" + meio +
+                    "\"}],\"hasMore\":false}");
 
             Responder(1m, "cus_conciliacao");
             Check(!await conciliador.ConciliarAsync(evento.EventoId, default),
@@ -85,6 +87,9 @@ internal static class AsaasConciliacaoTests
             Check(!await conciliador.ConciliarAsync(evento.EventoId, default),
                 "Identificador remoto diferente nao confirma evento");
 
+            Responder(49.90m, "cus_conciliacao", meio: "BOLETO");
+            Check(!await conciliador.ConciliarAsync(evento.EventoId, default),
+                "Conciliacao de webhook rejeita meio Asaas divergente da reserva");
             Responder(49.90m, "cus_conciliacao");
             Check(await conciliador.ConciliarAsync(evento.EventoId, default),
                 "Evento valido conciliado com API e SQL");
@@ -94,7 +99,7 @@ internal static class AsaasConciliacaoTests
                 "Conciliacao nao registra baixa financeira sem origem auditavel");
             Check(!await conciliador.ConciliarAsync(evento.EventoId, default),
                 "Evento conciliado nao e processado novamente");
-            Check(fake.Requests == 4, "Evento repetido nao consulta novamente o Asaas");
+            Check(fake.Requests == 5, "Evento repetido nao consulta novamente o Asaas");
         }
         finally { await db.Database.EnsureDeletedAsync(); }
     }

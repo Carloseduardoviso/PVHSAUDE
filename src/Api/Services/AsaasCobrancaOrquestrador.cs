@@ -146,8 +146,9 @@ public sealed class AsaasCobrancaOrquestrador(
         {
             // Consulta por externalReference so autoriza vinculo se o valor e cliente corresponderem.
             if (encontrada.Valor != registro.Valor ||
-                !string.Equals(encontrada.ClienteId, clienteAsaasId, StringComparison.Ordinal))
-                throw new InvalidOperationException("Divergencia de valor ou pagador Asaas. Conciliacao manual obrigatoria.");
+                !string.Equals(encontrada.ClienteId, clienteAsaasId, StringComparison.Ordinal) ||
+                (encontrada.Meio is not null && encontrada.Meio != registro.Meio))
+                throw new InvalidOperationException("Divergencia de valor, pagador ou meio Asaas. Conciliacao manual obrigatoria.");
             await reservas.VincularAsync(solicitacaoId, encontrada.Id, ct);
             return encontrada;
         }
@@ -156,6 +157,8 @@ public sealed class AsaasCobrancaOrquestrador(
         // Snapshot Pendente; no banco ja existe marca duravel de resultado incerto.
         // Falha de rede ou erro de persistencia deixa apenas reconciliacao habilitada.
         var criada = await asaas.CriarCobrancaAsync(registro, clienteAsaasId, ct);
+        if (criada.Meio is not null && criada.Meio != registro.Meio)
+            throw new InvalidOperationException("Meio Asaas diverge da reserva; conciliacao manual obrigatoria.");
         await reservas.VincularAsync(solicitacaoId, criada.Id, ct);
         return criada;
     }

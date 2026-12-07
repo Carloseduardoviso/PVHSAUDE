@@ -125,7 +125,8 @@ public sealed class AsaasCheckoutPublicoService(
             var cliente = await db.AsaasClientes.AsNoTracking()
                 .SingleOrDefaultAsync(x => x.IntencaoVendaId == acesso.IntencaoVendaId, ct);
             if (remoto is not null && remoto.Id == cobranca.CobrancaAsaasId &&
-                remoto.Valor == cobranca.Valor && remoto.ClienteId == cliente?.ClienteAsaasId)
+                remoto.Valor == cobranca.Valor && remoto.ClienteId == cliente?.ClienteAsaasId &&
+                (remoto.Meio is null || remoto.Meio == cobranca.Meio))
             {
                 // Cobranca recebida, cancelada ou adesao ja liquidada nao deve expor link reutilizavel.
                 if (pedido.Status == StatusIntencaoVenda.AguardandoPagamento &&

@@ -69,6 +69,13 @@ internal static class AsaasCheckoutMeiosTests
                     Check(resultado.LinhaDigitavel is null && resultado.PixCopiaCola is null &&
                         resultado.PixQrCodeBase64 is null,
                         "Cartao usa checkout hospedado sem coletar dados ou exibir QR");
+                fake.BillingTypeOverride = meio == "BOLETO" ? "PIX" : "BOLETO";
+                var consultaDivergente = await checkout.ConsultarAsync(token, default);
+                Check(consultaDivergente?.UrlPagamento is null &&
+                    consultaDivergente?.LinhaDigitavel is null &&
+                    consultaDivergente?.PixCopiaCola is null,
+                    meio + " esconde fatura quando modalidade do Asaas diverge da reserva");
+                fake.BillingTypeOverride = null;
                 var repetida = await checkout.EmitirAsync(token, meio, default);
                 Check(repetida?.UrlPagamento == resultado?.UrlPagamento &&
                     fake.Calls.Count(x => x.Method == "POST") == 2 &&

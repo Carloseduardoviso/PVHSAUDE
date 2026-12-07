@@ -172,6 +172,11 @@ internal static class AsaasCheckoutPublicoTests
                 (await service.ConsultarAsync(token, default))?.PixCopiaCola is null,
                 "Consulta com pagador divergente oculta o link e instrucoes");
             handler.Payer = "cus_teste";
+            handler.BillingTypeOverride = "BOLETO";
+            var meioDivergente = await service.ConsultarAsync(token, default);
+            Check(meioDivergente?.UrlPagamento is null && meioDivergente?.PixQrCodeBase64 is null,
+                "Meio remoto divergente oculta link e instrucao PIX");
+            handler.BillingTypeOverride = null;
             var consultaBoleto = await new AsaasSandboxOperacoesClient(http, Config(true))
                 .ConsultarInstrucaoPagamentoAsync("pay_teste", "BOLETO", default);
             Check(consultaBoleto.LinhaDigitavel?.StartsWith("12345") == true &&
@@ -194,6 +199,7 @@ internal static class AsaasCheckoutPublicoTests
         public List<Call> Calls { get; } = [];
         public string Url { get; set; } = "https://sandbox.asaas.com/i/pagamento-teste";
         public string Payer { get; set; } = "cus_teste";
+        public string? BillingTypeOverride { get; set; }
         public string PaymentStatus { get; set; } = "PENDING";
         public bool InvalidInstruction { get; set; }
         public bool Base64NaoPng { get; set; }
@@ -249,7 +255,7 @@ internal static class AsaasCheckoutPublicoTests
         }
         private string Payment() => JsonSerializer.Serialize(new {
             id="pay_teste", externalReference=paymentRef, status=PaymentStatus,
-            value=99.90m, customer=Payer, invoiceUrl=Url
+            value=99.90m, customer=Payer, billingType=BillingTypeOverride ?? paymentMethod, invoiceUrl=Url
         });
     }
 }

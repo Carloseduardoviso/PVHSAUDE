@@ -71,11 +71,13 @@ internal static class AsaasBaixaTests
             catch (InvalidOperationException) { Console.WriteLine("PASS: Escrita de baixa exige opt-in"); }
             Check(falso.Chamadas == 0, "Operacao bloqueada nao acessa o Asaas");
 
-            void Responder(string status, decimal valor = 69.90m, string customer = "cus_baixa") =>
+            void Responder(string status, decimal valor = 69.90m, string customer = "cus_baixa",
+                string meio = "PIX") =>
                 falso.Enqueue("{\"data\":[{\"id\":\"pay_baixa\",\"externalReference\":\"" +
                     cobranca.ReferenciaExterna + "\",\"status\":\"" + status +
                     "\",\"value\":" + valor.ToString(System.Globalization.CultureInfo.InvariantCulture) +
-                    ",\"customer\":\"" + customer + "\"}],\"hasMore\":false}");
+                    ",\"customer\":\"" + customer + "\",\"billingType\":\"" + meio +
+                    "\"}],\"hasMore\":false}");
 
             Responder("PENDING");
             Check(!await servico.AplicarAsync(confirmado.EventoId, default),
@@ -86,6 +88,9 @@ internal static class AsaasBaixaTests
             Responder("RECEIVED", 69.90m, "cus_invalido");
             Check(!await servico.AplicarAsync(confirmado.EventoId, default),
                 "Pagador divergente nao gera baixa");
+            Responder("RECEIVED", meio: "CREDIT_CARD");
+            Check(!await servico.AplicarAsync(confirmado.EventoId, default),
+                "Baixa financeira bloqueia cobranca com modalidade remota divergente");
             Responder("RECEIVED");
             Check(await servico.AplicarAsync(confirmado.EventoId, default),
                 "Confirmacao gera baixa unica");

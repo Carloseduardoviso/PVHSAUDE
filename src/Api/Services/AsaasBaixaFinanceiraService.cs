@@ -42,7 +42,8 @@ public sealed class AsaasBaixaFinanceiraService(
         // Consulta novamente a API autenticada: webhook sozinho nao demonstra pagamento.
         var remoto = await asaas.BuscarCobrancaAsync(cobrancaPendente.ReferenciaExterna, ct);
         if (remoto is null || remoto.Id != cobrancaPendente.CobrancaAsaasId ||
-            remoto.Valor != cobrancaPendente.Valor || string.IsNullOrWhiteSpace(remoto.ClienteId))
+            remoto.Valor != cobrancaPendente.Valor || string.IsNullOrWhiteSpace(remoto.ClienteId) ||
+            (remoto.Meio is not null && remoto.Meio != cobrancaPendente.Meio))
             return false;
 
         bool confirmado = remoto.Status is "RECEIVED" or "CONFIRMED";

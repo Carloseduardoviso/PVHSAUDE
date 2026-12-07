@@ -55,7 +55,8 @@ public sealed class AsaasWebhookConciliador(
         var cobranca = await db.AsaasCobrancas
             .SingleOrDefaultAsync(x => x.CobrancaAsaasId == evento.CobrancaAsaasId, ct);
         if (cobranca is null || cobranca.ReferenciaExterna != remoto.ReferenciaExterna ||
-            cobranca.Valor != remoto.Valor || cobranca.Estado != "Criada")
+            cobranca.Valor != remoto.Valor || cobranca.Estado != "Criada" ||
+            (remoto.Meio is not null && remoto.Meio != cobranca.Meio))
             return false;
 
         // Vinculo explicito com o pagador do Asaas: titular ou intencao de venda.

@@ -41,6 +41,7 @@ public sealed class AsaasSegundaViaBeneficiarioService(Context db, AsaasSandboxO
 
         var remoto = await asaas.BuscarCobrancaAsync(cobranca.ReferenciaExterna, ct);
         if (remoto is null || remoto.Id != cobranca.CobrancaAsaasId || remoto.Valor != cobranca.Valor ||
+            (remoto.Meio is not null && remoto.Meio != cobranca.Meio) ||
             remoto.Status is not ("PENDING" or "OVERDUE")) return null;
         // O cliente da fatura deve ser o cliente vinculado ao mesmo titular.
         var cliente = await db.AsaasClientes.AsNoTracking()
