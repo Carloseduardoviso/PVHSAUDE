@@ -99,6 +99,8 @@ builder.Services.AddScoped<AsaasBaixaFinanceiraService>();
 builder.Services.AddScoped<AsaasConsultaAdministrativaService>();
 // Area autenticada: historico financeiro restrito ao titular/dependente do JWT.
 builder.Services.AddScoped<FinanceiroBeneficiarioConsultaService>();
+// Segunda via exclusiva de cobrancas ja existentes. GET + opt-in Sandbox independente.
+builder.Services.AddScoped<AsaasSegundaViaBeneficiarioService>();
 // Worker Sandbox com opt-in independente; inativo se nao houver chave/flags.
 builder.Services.AddHostedService<AsaasSandboxConciliacaoWorker>();
 builder.Services.AddMemoryCache();

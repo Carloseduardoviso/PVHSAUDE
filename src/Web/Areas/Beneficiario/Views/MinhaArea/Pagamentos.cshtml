@@ -19,14 +19,18 @@
         {
             <div class="table-responsive">
                 <table class="table table-striped align-middle">
-                    <thead><tr><th>Contrato / parcela</th><th>Vencimento</th><th>Valor</th><th>Recebido</th><th>Saldo</th><th>Situacao</th><th>Asaas</th></tr></thead>
+                    <thead><tr><th>Contrato / parcela</th><th>Vencimento</th><th>Valor</th><th>Recebido</th><th>Saldo</th><th>Situacao</th><th>Asaas / segunda via</th></tr></thead>
                     <tbody>
                     @foreach (var item in financeiro.Mensalidades)
                     {
                         <tr><td>@item.Contrato / @item.Parcela</td><td>@item.Vencimento.ToString("dd/MM/yyyy")</td>
                             <td>@item.Valor.ToString("C", cultura)</td><td>@item.Recebido.ToString("C", cultura)</td>
                             <td>@item.Saldo.ToString("C", cultura)</td><td>@item.Situacao</td>
-                            <td>@(item.CobrancaAsaasVinculada ? "Vinculo registrado" : "Nao vinculada")</td></tr>
+                            <td>
+                            @if (item.CobrancaAsaasVinculada && item.Saldo > 0 && item.Situacao is "Pendente" or "Vencido")
+                            { <a asp-action="SegundaVia" asp-route-mensalidadeId="@item.Id" class="btn btn-sm btn-outline-primary">Consultar segunda via Sandbox</a> }
+                            else { <span>@(item.CobrancaAsaasVinculada ? "Vinculo registrado" : "Nao vinculada")</span> }
+                            </td></tr>
                     }
                     </tbody>
                 </table>

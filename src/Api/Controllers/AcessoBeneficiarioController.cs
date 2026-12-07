@@ -92,6 +92,17 @@ public class AcessoBeneficiarioController(IPortalAcessoService service, IConfirm
         return resultado is null ? Forbid() : Ok(resultado);
     }
 
+    [HttpGet("financeiro/mensalidades/{mensalidadeId:guid}/segunda-via"), Authorize(Roles = "Beneficiario")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> SegundaViaAsaas(Guid mensalidadeId,
+        [FromServices] PVHSAUDE.Api.Services.AsaasSegundaViaBeneficiarioService segundaVia,
+        CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var usuarioId)) return Unauthorized();
+        var resultado = await segundaVia.ConsultarAsync(usuarioId, mensalidadeId, ct);
+        return resultado is null ? NotFound() : Ok(resultado);
+    }
+
     [HttpGet("carteirinha/token"), Authorize(Roles = "Beneficiario")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public Task<IActionResult> TokenCarteirinha([FromServices] PVHSAUDE.Api.Services.CarteirinhaToken tokens, [FromServices] PVHSAUDE.Application.AppService.ElegibilidadeCarteirinhaService elegibilidade, CancellationToken ct) => Executar(async () =>

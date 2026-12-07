@@ -1,0 +1,55 @@
+@model Web.Services.AsaasSegundaViaBeneficiarioVm
+@{
+    ViewData["Title"] = "Segunda via Asaas - Sandbox";
+    var cultura = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    var url = Model.UrlPagamento;
+    var seguro = Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+        uri!.Scheme == Uri.UriSchemeHttps && uri.Host == "sandbox.asaas.com" &&
+        uri.Port == 443 && string.IsNullOrEmpty(uri.UserInfo);
+}
+<div class="beneficiario-area">
+    <h1>Segunda via da mensalidade</h1>
+    <div class="beneficiario-card">
+        <p><strong>Ambiente Asaas Sandbox - somente testes.</strong> Nenhum pagamento real sera efetuado.</p>
+        <p><strong>Valor:</strong> @Model.Valor.ToString("C", cultura)</p>
+        <p><strong>Situacao:</strong> @Model.Status</p>
+        <p><strong>Meio de pagamento:</strong> @Model.Meio</p>
+        @if (Model.Meio == "PIX" && !string.IsNullOrWhiteSpace(Model.PixCopiaCola))
+        {
+            <h2>PIX Copia e Cola</h2>
+            @if (!string.IsNullOrWhiteSpace(Model.PixQrCodeBase64))
+            { <img src="data:image/png;base64,@Model.PixQrCodeBase64" alt="QR Code PIX Asaas Sandbox" width="240" height="240" style="max-width:100%;height:auto" /> }
+            <label for="segunda-via-pix">Codigo PIX</label>
+            <textarea id="segunda-via-pix" class="form-control" rows="3" readonly>@Model.PixCopiaCola</textarea>
+            <button type="button" class="btn btn-outline-primary mt-2" data-copy="segunda-via-pix">Copiar PIX</button>
+        }
+        @if (Model.Meio == "BOLETO" && !string.IsNullOrWhiteSpace(Model.LinhaDigitavel))
+        {
+            <h2>Boleto bancario</h2>
+            <label for="segunda-via-boleto">Linha digitavel</label>
+            <textarea id="segunda-via-boleto" class="form-control" rows="2" readonly>@Model.LinhaDigitavel</textarea>
+            <button type="button" class="btn btn-outline-primary mt-2" data-copy="segunda-via-boleto">Copiar linha digitavel</button>
+        }
+        @if (seguro)
+        { <p class="mt-3"><a class="btn btn-primary" href="@url" target="_blank" rel="noopener noreferrer">Abrir cobranca oficial Asaas Sandbox</a></p> }
+        <p id="segunda-via-copy-status" role="status" aria-live="polite"></p>
+        <p class="text-muted small">Essa consulta nao cria cobranças, nao comprova quitacao e nao altera a carteirinha. Cartao de credito e processado somente pelo checkout seguro do Asaas.</p>
+        <a asp-action="Pagamentos">Voltar ao financeiro</a>
+    </div>
+</div>
+@section Scripts {
+<script>
+(() => {
+    const status = document.getElementById('segunda-via-copy-status');
+    document.querySelectorAll('[data-copy]').forEach(button => button.addEventListener('click', async () => {
+        const field = document.getElementById(button.dataset.copy);
+        if (!field) return;
+        try {
+            if (!navigator.clipboard || !window.isSecureContext) throw new Error('Copie manualmente');
+            await navigator.clipboard.writeText(field.value);
+            status.textContent = 'Codigo copiado.';
+        } catch { field.select(); status.textContent = 'Selecione e copie o codigo manualmente.'; }
+    }));
+})();
+</script>
+}

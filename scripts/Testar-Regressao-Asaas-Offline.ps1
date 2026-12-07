@@ -16,7 +16,7 @@ try {
         if (-not $?) { throw ('Mock falhou: ' + $name) }
     }
     $project = Join-Path $repo 'tests\Usuario.FormTests\Usuario.FormTests.csproj'
-    $suites = @('--asaas','--asaas-sql','--asaas-webhook','--asaas-conciliacao','--asaas-baixa','--asaas-worker','--asaas-checkout-publico','--asaas-checkout-sql','--asaas-probe','--asaas-admin-consulta','--asaas-diagnostico','--financeiro-beneficiario-sql')
+    $suites = @('--asaas','--asaas-sql','--asaas-webhook','--asaas-conciliacao','--asaas-baixa','--asaas-worker','--asaas-checkout-publico','--asaas-checkout-sql','--asaas-probe','--asaas-admin-consulta','--asaas-diagnostico','--financeiro-beneficiario-sql','--asaas-segunda-via')
     $total = 0
     foreach ($suite in $suites) {
         Write-Host ('Executando suite offline: ' + $suite)

@@ -28,6 +28,28 @@ public class MinhaAreaController(AcessoBeneficiarioApiClient acessos) : Controll
         }
         catch (HttpRequestException) { ViewBag.ErroFinanceiro = "Historico indisponivel no momento."; return resultado; }
     }
+    [HttpGet]
+    public async Task<IActionResult> SegundaVia(Guid mensalidadeId, CancellationToken ct)
+    {
+        if (mensalidadeId == Guid.Empty) return NotFound();
+        try
+        {
+            var resultado = await acessos.SegundaViaAsaasAsync(mensalidadeId, ct);
+            if (resultado is null) return NotFound();
+            return View(resultado);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return NotFound();
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.SignOutAsync(HttpContext, BeneficiarioAuthentication.Scheme);
+            return RedirectToAction("Login", "BeneficiarioConta", new { sessaoEncerrada = true });
+        }
+        catch (HttpRequestException) { return View("Indisponivel"); }
+    }
+
     public Task<IActionResult> Dependentes(CancellationToken ct) => Pagina(nameof(Dependentes), ct);
     public Task<IActionResult> Carteirinha(CancellationToken ct) => Pagina(nameof(Carteirinha), ct);
 
