@@ -1,6 +1,7 @@
 @model List<PVHSAUDE.Application.AppService.MensalidadeConsultaVm>
 @{ ViewData["Title"]="Mensalidades"; var cultura=System.Globalization.CultureInfo.GetCultureInfo("pt-BR"); }
 <h1 class="h3">Mensalidades</h1>
+<p class="text-muted">Os valores apresentados podem incluir pagamentos administrativos e baixas conciliadas do Asaas. O registro manual de PIX ou boleto nao confirma uma transacao no Asaas; antes de registrar, confira o recebimento para evitar duplicidade.</p>
 @if(TempData["Sucesso"] is string sucesso){<div class="alert alert-success" role="status">@sucesso</div>}
 <a asp-action="Index" class="btn btn-outline-secondary mb-3">Voltar ao painel</a>
 <form method="get" class="row g-3 mb-4 align-items-end">

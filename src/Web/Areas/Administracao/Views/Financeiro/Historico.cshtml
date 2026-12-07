@@ -1,6 +1,7 @@
 @model PVHSAUDE.Application.AppService.HistoricoFinanceiroVm
 @{ ViewData["Title"]="Historico financeiro"; var cultura=System.Globalization.CultureInfo.GetCultureInfo("pt-BR"); }
 <h1 class="h3">Historico financeiro</h1>
+<div class="alert alert-info" role="note">Os estornos e cancelamentos desta area alteram registros financeiros internos. <strong>Nao solicitam estorno, reembolso ou cancelamento no Asaas ou na instituicao bancaria.</strong> Verifique os vinculos com o Asaas antes de executar qualquer operacao manual.</div>
 @if(TempData["Sucesso"] is string sucesso){<div class="alert alert-success" role="status">@sucesso</div>}
 @if(TempData["Erro"] is string erro){<div class="alert alert-warning" role="alert">@erro</div>}
 <a asp-action="Index" class="btn btn-outline-secondary mb-3">Voltar</a>

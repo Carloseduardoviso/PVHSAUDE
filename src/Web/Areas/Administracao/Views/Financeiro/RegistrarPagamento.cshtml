@@ -1,6 +1,11 @@
 ﻿@model Web.Services.PagamentoManualFormVm
 @{ ViewData["Title"] = "Registrar pagamento"; var parcela = ViewBag.Parcela as PVHSAUDE.Application.AppService.MensalidadeConsultaVm; var cultura = System.Globalization.CultureInfo.GetCultureInfo("pt-BR"); }
 <h1 class="h3">Registrar pagamento manual</h1>
+<div class="alert alert-warning" role="alert">
+<strong>Registro administrativo, sem comprovacao automatica.</strong>
+Esta operacao informa um recebimento externo ao sistema. Selecionar PIX ou Boleto nao consulta o Asaas, nao verifica o pagamento no banco e nao cria cobranca.
+Antes de registrar, confira o comprovante e o extrato por um canal autorizado. Pagamentos confirmados pelo Asaas devem ser conciliados pela integracao, sem registro manual duplicado.
+</div>
 <a asp-action="Mensalidades" asp-route-inicio="@Model.Inicio.ToString("yyyy-MM-dd")"
    asp-route-fim="@Model.Fim.ToString("yyyy-MM-dd")" asp-route-beneficiarioId="@Model.BeneficiarioId"
    class="btn btn-outline-secondary mb-3">Voltar as mensalidades</a>
