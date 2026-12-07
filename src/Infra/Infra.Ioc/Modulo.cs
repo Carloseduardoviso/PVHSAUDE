@@ -32,6 +32,7 @@ namespace PVHSAUDE.Infra.Ioc
             services.AddScoped<PVHSAUDE.Application.AppService.HistoricoFinanceiroService>();
             services.AddScoped<PVHSAUDE.Application.AppService.IndicadoresFinanceirosService>();
             services.AddScoped<PVHSAUDE.Application.Interface.IProvedorCobrancaExterna, PVHSAUDE.Application.Interface.ProvedorCobrancaDesabilitado>();
+            services.AddScoped<PVHSAUDE.Application.Interface.IMensageriaWhatsApp, PVHSAUDE.Application.Interface.MensageriaWhatsAppDesabilitada>();
             services.AddScoped<PVHSAUDE.Application.AppService.PagamentoFinanceiroService>();
             services.AddScoped<PVHSAUDE.Application.AppService.AutenticacaoCredenciadoService>();
             services.AddScoped<PVHSAUDE.Application.AppService.AutorizacaoCredenciadoService>();

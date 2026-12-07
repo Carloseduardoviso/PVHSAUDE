@@ -20,3 +20,10 @@ Data: 07/12/2026. Este plano substitui a prioridade de pequenas melhorias de cad
 
 - A redefinicao de senha via codigo de recuperacao tambem invalida verificacoes de confirmacao anteriores na mesma transacao. Testes de `--area-beneficiario` e build Release aprovados com zero erros e avisos; nenhuma nova forma de autocadastro foi ativada.
 - A prioridade daqui em diante e **Asaas + envio de mensagens WhatsApp**. Segredos, numero/consentimento e provedor de envio devem ser confirmados antes de habilitar chamadas externas.
+
+## Etapa 01.46 — Base de mensageria financeira WhatsApp (07/12/2026)
+
+- Adicionados `IMensageriaWhatsApp`, `IntencaoMensagemWhatsApp` e `EventoNotificacaoFinanceira` para cobranca criada, vencimento proximo, pagamento confirmado e pagamento estornado. A intencao armazena referencia financeira, destinatario, sinalizacao de consentimento e template, mas nao autoriza nem realiza envio.
+- `MensageriaWhatsAppDesabilitada` e o unico provedor registrado por padrao na DI da Application. Toda tentativa de envio falha de forma explicita; nao existe cliente HTTP WhatsApp, configuracao de tokens, worker ou job habilitado.
+- Testes `--mensageria-whatsapp`: 6 verificacoes aprovadas (resolucao DI e cinco tentativas bloqueadas, inclusive sem consentimento). Build Release da solucao aprovado com 0 erros e 0 avisos. Nenhuma API externa chamada, banco alterado ou mensagem enviada.
+- Proxima frente: outbox transacional persistente com idempotencia por evento/destinatario e validacao de consentimento antes da selecao de qualquer provedor oficial. Webhook bruto do Asaas nunca deve acionar mensagem diretamente; permitir notificacao somente apos conciliacao e transicao financeira confirmada.
