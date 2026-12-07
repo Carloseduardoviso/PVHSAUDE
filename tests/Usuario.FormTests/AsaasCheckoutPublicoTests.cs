@@ -158,6 +158,10 @@ internal static class AsaasCheckoutPublicoTests
             var recebido = await service.ConsultarAsync(token, default);
             Check(recebido?.PixCopiaCola is null && recebido?.UrlPagamento is null,
                 "Cobranca recebida nao exibe instrucoes PIX nem link reutilizavel");
+            var emitidoAposRecebimento = await service.EmitirAsync(token, "PIX", default);
+            Check(emitidoAposRecebimento?.UrlPagamento is null &&
+                emitidoAposRecebimento?.PixCopiaCola is null,
+                "Emissao repetida nao oferece link de cobranca ja recebida");
             handler.PaymentStatus = "PENDING";
             Check(await db.AsaasBaixas.CountAsync() == 0 &&
                 (await db.IntencoesVenda.AsNoTracking().SingleAsync()).Status ==
@@ -167,6 +171,12 @@ internal static class AsaasCheckoutPublicoTests
             Check((await service.ConsultarAsync(token, default))?.UrlPagamento is null,
                 "URL de dominio nao autorizado nao e exibida");
             handler.Url = "https://sandbox.asaas.com/i/pagamento-teste";
+            handler.BillingTypeOverride = "BOLETO";
+            var emitidoDivergente = await service.EmitirAsync(token, "PIX", default);
+            Check(emitidoDivergente?.UrlPagamento is null &&
+                emitidoDivergente?.PixQrCodeBase64 is null,
+                "Emissao repetida nao oferece fatura com modalidade Asaas divergente");
+            handler.BillingTypeOverride = null;
             handler.Payer = "cus_divergente";
             Check((await service.ConsultarAsync(token, default))?.UrlPagamento is null &&
                 (await service.ConsultarAsync(token, default))?.PixCopiaCola is null,

@@ -169,3 +169,10 @@ Proxima fase 01.50: executar diagnostico de leitura e homologacao supervisonada 
 - Testes adicionados nos cenarios PIX, BOLETO, CREDIT_CARD, segunda via, webhook e baixa com simulacoes de resposta de modalidade incorreta. A validacao extra e aplicada quando a API Asaas fornece `billingType`; ausencia do campo nao e tratada como comprovante da modalidade.
 - Todos os testes usam LocalDB temporario e HTTP fake. **Nao** foi executado POST real Asaas, simulacao de pagamento externo, ativacao de webhook, chave, producao ou liberacao de carteirinha.
 - **Resultado validado da 01.67:** build Release 0 erros/0 avisos; checkout PIX 30 checks, boleto/cartao 12, segunda via 15, conciliacao webhook 13, baixa 19. Regressao offline total **16 suites, 259 PASS** e 14+5 mocks de webhook; exit 0. Nenhuma chave consultada nem POST/GET externo enviado durante estes testes.
+
+## Etapa 01.68 — Resposta de emissao exige consulta Asaas autenticada (07/12/2026)
+
+- O endpoint `AsaasCheckoutPublicoService.EmitirAsync` nao pode mais devolver a URL de cobranca obtida diretamente do POST nem cair em caminho alternativo que mostre link sem validar a situacao remota. Apos a reserva/emissao, o retorno passa **exclusivamente** por `ConsultarAsync`, que executa GET e valida identificador, cliente, valor, modalidade, status de cobranca e dominio HTTPS do Sandbox.
+- Mesmo em reentrada idempotente, resposta do Asaas como `RECEIVED`, `CONFIRMED`, cancelada ou com meio divergente nao exibe link, Pix Copia e Cola, QR ou boleto reutilizavel.
+- Dois novos testes asseguram que reemissao nao revela fatura paga ou modalidade remota divergente; a suite de checkout publico passou com 32 verificacoes. Build Release: 0 erros e 0 avisos; regressao Asaas offline completa: **16 suites, 261 PASS** e 14+5 cenarios mock de webhook. Nenhuma chamada remota ao Asaas e nenhuma credencial consultada.
+- Continua pendente homologacao externa expressamente autorizada do Sandbox, webhook HTTPS real e liberacao da carteirinha apenas por conciliacao financeira e avaliacao cadastral. Producao, pagamentos reais e WhatsApp permanecem desabilitados.

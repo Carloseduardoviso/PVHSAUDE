@@ -159,26 +159,12 @@ public sealed class AsaasCheckoutPublicoService(
         var acesso = await db.AcessosPublicosIntencao.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TokenHash == hash && x.ExpiraEmUtc > DateTime.UtcNow, ct);
         if (acesso is null) return null;
-        var resposta = await checkout.PrepararCobrancaAsync(acesso.IntencaoVendaId,
+        await checkout.PrepararCobrancaAsync(acesso.IntencaoVendaId,
             meio, DateTime.UtcNow.Date.AddDays(5), ct);
-        var pedido = await db.IntencoesVenda.AsNoTracking()
-            .SingleAsync(x => x.Id == acesso.IntencaoVendaId, ct);
-        var url = EnderecoSeguro(resposta?.UrlFatura);
-        // Reentrada pode trazer apenas ID de cobranca: recuperar URL via GET.
-        if (url is null && resposta is not null)
-        {
-            var atual = await db.AsaasCobrancas.AsNoTracking()
-                .SingleAsync(x => x.IntencaoVendaId == acesso.IntencaoVendaId, ct);
-            var remoto = await asaas.BuscarCobrancaAsync(atual.ReferenciaExterna, ct);
-            var cliente = await db.AsaasClientes.AsNoTracking()
-                .SingleOrDefaultAsync(x => x.IntencaoVendaId == acesso.IntencaoVendaId, ct);
-            if (remoto is not null && remoto.Id == atual.CobrancaAsaasId &&
-                remoto.Valor == atual.Valor && remoto.ClienteId == cliente?.ClienteAsaasId)
-                url = EnderecoSeguro(remoto.UrlFatura);
-        }
-        // Reutiliza a mesma consulta autenticada para instrucoes da cobranca ja existente.
-        var situacao = await ConsultarAsync(token, ct);
-        return situacao ?? new CheckoutPublicoSituacao(pedido.Status.ToString(), pedido.ValorTotal, url);
+        // Somente ConsultarAsync autoriza apresentar instrucoes ou URL ao navegador.
+        // Ela reconfirma via GET o ID, pagador, valor, modalidade, status e dominio.
+        // Em erro/ausencia de confirmacao, nunca reutilizar URL recebida pelo POST.
+        return await ConsultarAsync(token, ct);
     }
 
     private static string? EnderecoSeguro(string? endereco)
