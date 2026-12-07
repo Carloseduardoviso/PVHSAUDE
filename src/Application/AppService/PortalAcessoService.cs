@@ -15,7 +15,8 @@ public class PortalAcessoService(
     IUnitOfWork work,
     IPasswordHasher<Usuario> hasher,
     IEntityRepository<RecuperacaoSenhaBeneficiario>? recuperacoes = null,
-    IEntityRepository<EmpresaBeneficiada>? empresasBeneficiadas = null) : IPortalAcessoService
+    IEntityRepository<EmpresaBeneficiada>? empresasBeneficiadas = null,
+    IEntityRepository<VerificacaoAcessoBeneficiario>? verificacoes = null) : IPortalAcessoService
 {
     public async Task RegistrarAsync(CadastroAcessoBeneficiarioVm model, CancellationToken ct)
     {
@@ -76,6 +77,7 @@ public class PortalAcessoService(
 
         conta.SenhaHash = hasher.HashPassword(conta, model.NovaSenha);
         conta.VersaoCredencial = Guid.NewGuid();
+        await InvalidarConfirmacoesPendentesAsync(conta.Id, ct);
         if (recuperacoes is not null)
         {
             var pendentes = await recuperacoes.ListarAsync(x => x.UsuarioId == conta.Id && x.ConsumidoEmUtc == null, ct);
@@ -120,6 +122,7 @@ public class PortalAcessoService(
         {
             conta.Ativo = !bloquear;
             conta.VersaoCredencial = Guid.NewGuid();
+            if (bloquear) await InvalidarConfirmacoesPendentesAsync(conta.Id, ct);
             if (bloquear && recuperacoes is not null)
             {
                 var pendentes = await recuperacoes.ListarAsync(
@@ -181,6 +184,7 @@ public class PortalAcessoService(
         var senha = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         conta.SenhaHash = hasher.HashPassword(conta, senha);
         conta.VersaoCredencial = Guid.NewGuid();
+        await InvalidarConfirmacoesPendentesAsync(conta.Id, ct);
         if (recuperacoes is not null)
         {
             var pendentes = await recuperacoes.ListarAsync(
@@ -229,6 +233,17 @@ public class PortalAcessoService(
             !ehTitular, dependente?.GrauParentesco, dependente is null ? null : Dependente.Valor,
             TipoPessoa: beneficiario.TipoPessoa, EmpresaNome: empresa?.NomeFantasia,
             EmpresaImagemUrl: empresa?.ImagemUrl);
+    }
+
+    private async Task InvalidarConfirmacoesPendentesAsync(Guid usuarioId, CancellationToken ct)
+    {
+        if (verificacoes is null) return;
+        var pendentes = await verificacoes.ListarAsync(x => x.UsuarioId == usuarioId && x.ConsumidoEmUtc == null, ct);
+        foreach (var resumo in pendentes)
+        {
+            var codigo = await verificacoes.ObterAsync(x => x.Id == resumo.Id, ct);
+            codigo?.Consumir(DateTime.UtcNow);
+        }
     }
 
     private static string Digitos(string value) => new(value.Where(char.IsDigit).ToArray());

@@ -24,7 +24,8 @@ internal static class AreaBeneficiarioTests
         var planos = new MemoryRepository<Plano>();
         var hasher = new PasswordHasher<Usuario>();
         var recuperacoes = new MemoryRepository<RecuperacaoSenhaBeneficiario>();
-        var service = new PortalAcessoService(usuarios, beneficiarios, planos, new MemoryWork(), hasher, recuperacoes);
+        var verificacoes = new MemoryRepository<VerificacaoAcessoBeneficiario>();
+        var service = new PortalAcessoService(usuarios, beneficiarios, planos, new MemoryWork(), hasher, recuperacoes, null, verificacoes);
         var plano = new Plano("Família", null, 49.90m, Periodicidade.Mensal, null);
         var intencao = new IntencaoVenda("Ana Silva", "ana@example.com", "69999999999", "12345678901",
             plano.Id, plano.Nome, 49.90m, 2, "Endereço", "Bruno; Maria");
@@ -74,12 +75,17 @@ internal static class AreaBeneficiarioTests
         Check(hasher.VerifyHashedPassword(conta, conta.SenhaHash, "senha-segura-123") == PasswordVerificationResult.Failed &&
               hasher.VerifyHashedPassword(conta, conta.SenhaHash, credencialTitular.SenhaTemporaria) != PasswordVerificationResult.Failed,
             "senha escolhida no cadastro pendente é substituída por credencial administrativa");
+        var confirmacaoAtivacao = new VerificacaoAcessoBeneficiario(conta.Id, titular.Id, "ana@example.com",
+            "hash-confirmacao-ativacao", DateTime.UtcNow, TimeSpan.FromMinutes(10));
+        verificacoes.Adicionar(confirmacaoAtivacao);
         var versaoAntesAtivacao = conta.VersaoCredencial;
         await service.AtivarCredencialAsync(new AtivacaoCredencialBeneficiarioVm(
             titular.Cpf, credencialTitular.SenhaTemporaria, "NovaSenhaPrimeiroAcesso123!"), CancellationToken.None);
         Check(hasher.VerifyHashedPassword(conta, conta.SenhaHash, "NovaSenhaPrimeiroAcesso123!") != PasswordVerificationResult.Failed &&
               conta.VersaoCredencial != versaoAntesAtivacao,
             "primeiro acesso troca a credencial administrativa e revoga sessões anteriores");
+        Check(confirmacaoAtivacao.ConsumidoEmUtc is not null && !confirmacaoAtivacao.PodeValidar(DateTime.UtcNow),
+            "primeiro acesso invalida confirmacao antiga pendente");
         try
         {
             await service.AtivarCredencialAsync(new AtivacaoCredencialBeneficiarioVm(
@@ -98,12 +104,17 @@ internal static class AreaBeneficiarioTests
         catch (ServiceException ex) when (ex.Error == ServiceError.Validation) { }
         Check(usuarios.Items.Count == 1, "ativação não cria conta nova sem autorização");
         credencialTitular = credencialTitular with { SenhaTemporaria = "NovaSenhaPrimeiroAcesso123!" };        var versaoAntesBloqueio = conta.VersaoCredencial;
+        var confirmacaoBloqueio = new VerificacaoAcessoBeneficiario(conta.Id, titular.Id, "ana@example.com",
+            "hash-confirmacao-bloqueio", DateTime.UtcNow, TimeSpan.FromMinutes(10));
+        verificacoes.Adicionar(confirmacaoBloqueio);
         var codigoPendente = new RecuperacaoSenhaBeneficiario(conta.Id, titular.Id, "ana@example.com",
             "hash-ficticio", DateTime.UtcNow, TimeSpan.FromMinutes(10));
         recuperacoes.Adicionar(codigoPendente);
         await service.DefinirBloqueioAsync(conta.Id, true, CancellationToken.None);
         Check(codigoPendente.ConsumidoEmUtc is not null && !codigoPendente.PodeValidar(DateTime.UtcNow),
             "bloqueio administrativo invalida codigos de recuperacao pendentes");
+        Check(confirmacaoBloqueio.ConsumidoEmUtc is not null && !confirmacaoBloqueio.PodeValidar(DateTime.UtcNow),
+            "bloqueio administrativo invalida codigos de confirmacao pendentes");
         try
         {
             await service.EmitirAcessoAsync(titular.Cpf, CancellationToken.None);
@@ -125,10 +136,15 @@ internal static class AreaBeneficiarioTests
         var codigoReemissao = new RecuperacaoSenhaBeneficiario(conta.Id, titular.Id, "ana@example.com",
             "hash-reemissao", DateTime.UtcNow, TimeSpan.FromMinutes(10));
         recuperacoes.Adicionar(codigoReemissao);
+        var confirmacaoReemissao = new VerificacaoAcessoBeneficiario(conta.Id, titular.Id, "ana@example.com",
+            "hash-confirmacao-reemissao", DateTime.UtcNow, TimeSpan.FromMinutes(10));
+        verificacoes.Adicionar(confirmacaoReemissao);
         var versaoAntesReemissao = conta.VersaoCredencial;
         var novaCredencial = await service.EmitirAcessoAsync(titular.Cpf, CancellationToken.None);
         Check(codigoReemissao.ConsumidoEmUtc is not null && !codigoReemissao.PodeValidar(DateTime.UtcNow),
             "reemissao administrativa invalida codigos de recuperacao pendentes");
+        Check(confirmacaoReemissao.ConsumidoEmUtc is not null && !confirmacaoReemissao.PodeValidar(DateTime.UtcNow),
+            "reemissao administrativa invalida codigos de confirmacao pendentes");
         Check(conta.VersaoCredencial != versaoAntesReemissao &&
               hasher.VerifyHashedPassword(conta, conta.SenhaHash, novaCredencial.SenhaTemporaria) != PasswordVerificationResult.Failed,
             "reemissao rotaciona credencial e aplica nova senha");
