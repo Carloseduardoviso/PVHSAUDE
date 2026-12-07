@@ -129,3 +129,11 @@
 - Criado `scripts/Testar-Preflight-Cadastro-Webhook-Asaas-Sandbox.ps1` com 5 testes inteiramente simulados: chave invalida, bloqueios financeiros ausentes, listagem incompleta, paginacao e webhook preexistente. Todos passaram sem requisicao remota, POST ou dados reais.
 - Os 14 testes anteriores da auditoria tambem passaram. Validacoes de sintaxe PowerShell e `git diff --check` aprovadas.
 - Neste computador nao ha User Secrets Asaas Sandbox nem email de alerta autorizado ou tunel HTTPS ativo; por isso nenhum webhook remoto foi cadastrado, ativado ou testado com evento real. Receptor permanece desligado, Graphify local preservado e financeiro real desabilitado.
+
+## Etapa 01.40 — Checklist de janela supervisionada do Asaas Sandbox (07/12/2026)
+
+- Criado `scripts/Verificar-Janela-Webhook-Asaas-Sandbox.ps1`: exige preflight local aprovado, presenca de `cloudflared`, URL temporaria HTTPS no formato permitido e e-mail de alerta com formato valido. O script nao acessa a rede, nao inicia receptor ou tunel, nao altera webhooks e nao exibe segredos.
+- `-ExigirPronto` interrompe a execucao quando qualquer requisito local estiver ausente. Mesmo com URL e email de exemplo sintaticamente validos, a janela foi recusada por nao haver User Secrets Asaas Sandbox e `cloudflared` neste computador.
+- Parser PowerShell e `git diff --check` aprovados. Estado confirmado: receptor desligado, token local protegido, porta 5089 livre; nenhuma criacao/ativacao de webhook ou operacao financeira foi efetuada.
+- Para homologacao externa: configurar chave Sandbox autorizada no perfil correto, aprovar email de alerta, dispor de tunel HTTPS valido e ativo, executar preflight, validar endpoint e acompanhar ativacao/desativacao no painel. A verificacao de formato so valida sintaxe, nao prova autorizacao do email nem conectividade HTTPS.
+- Alteracoes locais geradas pelo Graphify preservadas fora do commit.
