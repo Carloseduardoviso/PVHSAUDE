@@ -1,8 +1,9 @@
-# Executar no PowerShell LOCAL do DESKTOP-MI73RHO.
+# Executar no PowerShell LOCAL do computador autorizado.
 # A chave so e lida neste computador; nunca e passada por argumento da linha de comando.
 $ErrorActionPreference = 'Stop'
-$projeto = 'C:\Users\Carlos Eduardo\source\repos\PVHSAUDE\src\Api\PVHSAUDE.Api.csproj'
-if (-not (Test-Path $projeto)) { throw 'Projeto PVHSAUDE nao encontrado.' }
+$projeto = Join-Path $PSScriptRoot '..\src\Api\PVHSAUDE.Api.csproj'
+if (-not (Test-Path -LiteralPath $projeto)) { throw 'Projeto PVHSAUDE nao encontrado ao lado dos scripts.' }
+$projeto = (Resolve-Path -LiteralPath $projeto).Path
 $secure = Read-Host 'Cole a NOVA chave do Asaas Sandbox (nao sera exibida)' -AsSecureString
 $valor = [System.Net.NetworkCredential]::new('', $secure).Password
 if (-not $valor.StartsWith('$aact_hmlg_')) {

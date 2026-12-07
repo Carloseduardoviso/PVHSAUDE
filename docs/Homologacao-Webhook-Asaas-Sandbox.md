@@ -99,3 +99,10 @@
 - Novos casos: webhook inativo com fila interrompida (contabilizacao sem reativacao), `enabled` como texto, URL ausente, ID ausente e falha de rede simulada.
 - Resultado: **14/14 cenarios passaram** em PowerShell 5.1, sem consultas reais ao Asaas. O teste autenticado com credenciais autorizadas continua pendente neste computador.
 - Nenhuma alteracao remota de webhook, operacao financeira, worker ou banco principal. Arquivos Graphify locais preservados.
+
+## Etapa 01.36 — Diagnostico local de prontidao sem expor credenciais (07/12/2026)
+
+- `scripts/Configurar-Chave-Asaas-Sandbox.ps1` passou a localizar o projeto API relativamente ao proprio script, sem depender do caminho do perfil de outro computador. Continua exigindo entrada interativa protegida e configurando escritas, baixas financeiras e worker como desabilitados.
+- Criado `scripts/Verificar-Prontidao-Webhook-Asaas-Sandbox.ps1` somente leitura: descobre o UserSecretsId no csproj, verifica presenca/prefixo da chave Sandbox e bloqueios financeiros, valida formato do token do receptor e informa a presenca do ID local. Nunca imprime segredos e nao chama a rede. `-ExigirPronto` falha quando faltam pre-requisitos.
+- A validacao executada na maquina 080001325ADPLAN encontrou User Secrets e token do receptor ausentes, com ID local ausente; portanto **nao houve autenticacao real nem homologacao de entrega Asaas nesta etapa**.
+- Sintaxe PowerShell e `git diff --check` aprovados. Graphify local preservado e nenhuma modificacao em producao, banco principal, cobrancas ou webhooks remotos.

@@ -1,0 +1,42 @@
+param([switch]$ExigirPronto)
+$ErrorActionPreference = 'Stop'
+$project = Join-Path $PSScriptRoot '..\src\Api\PVHSAUDE.Api.csproj'
+if (-not (Test-Path -LiteralPath $project)) { throw 'Projeto API nao localizado.' }
+$xml = [xml](Get-Content -LiteralPath $project -Raw)
+$id = @($xml.Project.PropertyGroup | ForEach-Object { $_.UserSecretsId } | Where-Object { $_ }) | Select-Object -First 1
+if ([string]::IsNullOrWhiteSpace($id)) { throw 'UserSecretsId nao encontrado no projeto API.' }
+$secrets = Join-Path $env:APPDATA ('Microsoft\UserSecrets\' + $id + '\secrets.json')
+$tokenFile = Join-Path $env:LOCALAPPDATA 'PVHSAUDE\AsaasSandbox\webhook-receiver.token'
+$webhookId = Join-Path $env:LOCALAPPDATA 'PVHSAUDE\AsaasSandbox\webhook-homologacao-id.txt'
+$ready = $true
+if (-not (Test-Path -LiteralPath $secrets)) {
+    Write-Warning 'User Secrets do Asaas ausentes neste perfil.'
+    $ready = $false
+} else {
+    $settings = Get-Content -LiteralPath $secrets -Raw | ConvertFrom-Json
+    $key = $settings.PSObject.Properties['Asaas:ApiKey']
+    if ($null -eq $key -or -not ([string]$key.Value).StartsWith('$aact_hmlg_')) {
+        Write-Warning 'Nao foi identificada chave Asaas Sandbox valida pelo prefixo.'
+        $ready = $false
+    } else { Write-Host 'PASS: chave com prefixo Sandbox presente (conteudo oculto).' }
+    foreach ($setting in @('Asaas:SandboxWritesEnabled','Asaas:SandboxFinancialPostingEnabled','Asaas:SandboxWorkerEnabled')) {
+        $prop = $settings.PSObject.Properties[$setting]
+        if ($null -ne $prop -and ([string]$prop.Value).ToLowerInvariant() -eq 'false') {
+            Write-Host ('PASS: ' + $setting + '=false')
+        } else {
+            Write-Warning ($setting + ' nao esta explicitamente desabilitado neste perfil.')
+            $ready = $false
+        }
+    }
+}
+if (Test-Path -LiteralPath $tokenFile) {
+    $token = [IO.File]::ReadAllText($tokenFile).Trim()
+    if ($token.Length -ge 32 -and $token.Length -le 255 -and $token -notmatch '\s') {
+        Write-Host 'PASS: token local do receptor presente (conteudo oculto).'
+    } else { Write-Warning 'Token do receptor com formato invalido.'; $ready = $false }
+} else { Write-Warning 'Token local do receptor nao encontrado.'; $ready = $false }
+if (Test-Path -LiteralPath $webhookId) { Write-Host 'INFO: ID local de webhook encontrado (conteudo oculto).' }
+else { Write-Host 'INFO: ID local nao encontrado; auditoria GET pode consultar a conta inteira.' }
+if ($ready) { Write-Host 'PASS: arquivos locais preparados; ainda e necessario validar API e endpoint HTTPS durante a janela autorizada.' }
+else { Write-Host 'PENDENTE: pre-requisitos locais incompletos; nenhuma consulta de rede executada.' }
+if ($ExigirPronto -and -not $ready) { throw 'Prontidao local nao aprovada.' }
