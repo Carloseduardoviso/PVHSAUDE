@@ -138,9 +138,14 @@ internal static class AsaasCheckoutPublicoTests
             Check((await service.ConsultarAsync(token, default))?.PixQrCodeBase64 is null,
                 "Imagem PIX invalida fica oculta");
             handler.InvalidInstruction = false;
+            handler.Base64NaoPng = true;
+            Check((await service.ConsultarAsync(token, default))?.PixQrCodeBase64 is null,
+                "Base64 sem assinatura PNG nao e apresentado como QR Code");
+            handler.Base64NaoPng = false;
             handler.PaymentStatus = "RECEIVED";
-            Check((await service.ConsultarAsync(token, default))?.PixCopiaCola is null,
-                "Cobranca recebida nao exibe instrucoes PIX reutilizaveis");
+            var recebido = await service.ConsultarAsync(token, default);
+            Check(recebido?.PixCopiaCola is null && recebido?.UrlPagamento is null,
+                "Cobranca recebida nao exibe instrucoes PIX nem link reutilizavel");
             handler.PaymentStatus = "PENDING";
             Check(await db.AsaasBaixas.CountAsync() == 0 &&
                 (await db.IntencoesVenda.AsNoTracking().SingleAsync()).Status ==
@@ -179,6 +184,7 @@ internal static class AsaasCheckoutPublicoTests
         public string Payer { get; set; } = "cus_teste";
         public string PaymentStatus { get; set; } = "PENDING";
         public bool InvalidInstruction { get; set; }
+        public bool Base64NaoPng { get; set; }
         private string? paymentMethod;
         private bool clientExists;
         private bool paymentExists;
@@ -203,7 +209,9 @@ internal static class AsaasCheckoutPublicoTests
             else if (request.RequestUri.AbsolutePath.EndsWith("/payments/pay_teste/pixQrCode"))
             {
                 json = InvalidInstruction ? "{\"payload\":\"INVALID\",\"encodedImage\":\"nao-base64\"}"
-                    : "{\"payload\":\"000201PIX-SANDBOX-TESTE\",\"encodedImage\":\"" + Convert.ToBase64String(new byte[] {137,80,78,71}) + "\"}";
+                    : "{\"payload\":\"000201PIX-SANDBOX-TESTE\",\"encodedImage\":\"" +
+                        Convert.ToBase64String(Base64NaoPng ? new byte[24] : Convert.FromBase64String(
+                            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==")) + "\"}";
             }
             else if (request.RequestUri.AbsolutePath.EndsWith("/payments/pay_teste/identificationField"))
             {

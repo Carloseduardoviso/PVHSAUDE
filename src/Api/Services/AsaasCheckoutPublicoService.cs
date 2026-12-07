@@ -124,9 +124,11 @@ public sealed class AsaasCheckoutPublicoService(
             if (remoto is not null && remoto.Id == cobranca.CobrancaAsaasId &&
                 remoto.Valor == cobranca.Valor && remoto.ClienteId == cliente?.ClienteAsaasId)
             {
-                url = EnderecoSeguro(remoto.UrlFatura);
-                if (url is not null && pedido.Status == StatusIntencaoVenda.AguardandoPagamento &&
-                    remoto.Status is ("PENDING" or "OVERDUE") && cobranca.Meio is ("PIX" or "BOLETO"))
+                // Cobranca recebida, cancelada ou adesao ja liquidada nao deve expor link reutilizavel.
+                if (pedido.Status == StatusIntencaoVenda.AguardandoPagamento &&
+                    remoto.Status is ("PENDING" or "OVERDUE"))
+                    url = EnderecoSeguro(remoto.UrlFatura);
+                if (url is not null && cobranca.Meio is ("PIX" or "BOLETO"))
                 {
                     try
                     {

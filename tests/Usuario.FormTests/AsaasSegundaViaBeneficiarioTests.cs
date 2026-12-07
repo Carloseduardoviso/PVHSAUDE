@@ -116,7 +116,7 @@ internal static class AsaasSegundaViaBeneficiarioTests
             if (request.Method != HttpMethod.Get) Posts++;
             var path = request.RequestUri!.AbsolutePath;
             string json = path.EndsWith("/pixQrCode")
-                ? JsonSerializer.Serialize(new { payload = "PIX-CODIGO-TESTE", encodedImage = Convert.ToBase64String(new byte[] {137,80,78,71}) })
+                ? JsonSerializer.Serialize(new { payload = "PIX-CODIGO-TESTE", encodedImage = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==" })
                 : path.EndsWith("/payments")
                     ? JsonSerializer.Serialize(new { data = new[] { new { id = "pay_familia_a", externalReference = reference,
                         status = Status, value = Value, customer = Customer, invoiceUrl = Url } }, hasMore = false })
