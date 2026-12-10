@@ -10,12 +10,18 @@ public class CredenciadoService(IEntityRepository<Credenciado> repository, IEnti
     IUnitOfWork work, IMapper mapper, IImagemStorage storage, IEntityRepository<CredenciadoImagem> imagens,
     IEntityRepository<Beneficiario> beneficiarios, IEntityRepository<Desconto>? descontos = null) : ICredenciadoService
 {
-    public async Task<List<CredenciadoRespostaVm>> ListarAsync(CancellationToken ct) =>
-        mapper.Map<List<CredenciadoRespostaVm>>((await repository.ListarAsync(null, ct, x => x.Especialidades, x => x.Procedimentos, x => x.Imagens)).OrderBy(x => x.NomeFantasia));
-    private async Task<Credenciado> Encontrar(Guid id, CancellationToken ct) =>
-        await repository.ObterAsync(x => x.Id == id, ct, x => x.Especialidades, x => x.Procedimentos, x => x.Imagens) ?? throw new ServiceException(ServiceError.NotFound);
+    public async Task<List<CredenciadoRespostaVm>> ListarAsync(CancellationToken ct)
+    {
+        var registros = await repository.ListarAsync(null, ct, x => x.Especialidades, x => x.Procedimentos, x => x.Imagens, x => x.MenuCredenciamento!);
+        return mapper.Map<List<CredenciadoRespostaVm>>((registros ?? []).OrderBy(x => x.NomeFantasia)) ?? [];
+    }
+    private async Task<Credenciado> Encontrar(Guid id, CancellationToken ct)
+    {
+        var entity = await repository.ObterAsync(x => x.Id == id, ct, x => x.Especialidades, x => x.Procedimentos, x => x.Imagens, x => x.MenuCredenciamento!);
+        return entity ?? throw new ServiceException(ServiceError.NotFound);
+    }
     public async Task<CredenciadoRespostaVm> ObterAsync(Guid id, CancellationToken ct) =>
-        mapper.Map<CredenciadoRespostaVm>(await Encontrar(id, ct));
+        mapper.Map<CredenciadoRespostaVm>(await Encontrar(id, ct)) ?? throw new ServiceException(ServiceError.Invalid, "Não foi possível mapear o credenciamento.");
     private async Task Validar(Guid? id, CredenciadoEntradaVm vm, CancellationToken ct)
     {
         if (vm.Tipo == PVHSAUDE.Domain.Enuns.TipoCredenciado.EmpresaBeneficiada)
@@ -32,6 +38,7 @@ public class CredenciadoService(IEntityRepository<Credenciado> repository, IEnti
     {
         await Validar(null, vm, ct);
         var entity = mapper.Map<Credenciado>(mapper.Map<CredenciadoVm>(vm));
+        entity.DefinirMenuCredenciamento(vm.MenuCredenciamentoId);
         repository.Adicionar(entity);
         Sincronizar(entity, vm);
         await work.SalvarAsync(ct);
@@ -42,6 +49,7 @@ public class CredenciadoService(IEntityRepository<Credenciado> repository, IEnti
         var entity = await Encontrar(id, ct);
         await Validar(id, vm, ct);
         mapper.Map(mapper.Map<CredenciadoVm>(vm), entity);
+        entity.DefinirMenuCredenciamento(vm.MenuCredenciamentoId);
         Sincronizar(entity, vm);
         await work.SalvarAsync(ct);
     }

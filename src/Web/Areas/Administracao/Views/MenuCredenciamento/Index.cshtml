@@ -1,0 +1,20 @@
+@model IReadOnlyCollection<PVHSAUDE.Application.ViewModels.MenuCredenciamentoRespostaVm>
+@{ ViewData["Title"] = "Menus de credenciamento"; }
+<h1 class="h3 mb-4">Menus de credenciamento</h1>
+@if (TempData["Success"] is string success) { <div class="alert alert-success">@success</div> }
+@if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
+<form asp-action="Salvar" method="post" class="card card-body mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-5"><label class="form-label">Nome</label><input name="Nome" class="form-control" maxlength="120" required /></div>
+        <div class="col-md-4"><label class="form-label">Menu pai (opcional)</label><select name="MenuPaiId" class="form-select"><option value="">Menu independente</option>@foreach (var item in Model) { <option value="@item.Id">@item.Nome</option> }</select></div>
+        <div class="col-md-2"><label class="form-label">Ordem</label><input name="Ordem" type="number" class="form-control" value="0" min="0" /></div>
+        <div class="col-md-1"><button class="btn btn-success w-100">Criar</button></div>
+    </div>
+</form>
+<div class="list-group">
+@foreach (var menu in Model) {
+    <div class="list-group-item"><strong>@menu.Nome</strong> <span class="badge text-bg-@(menu.Ativo ? "success" : "secondary")">@(menu.Ativo ? "Ativo" : "Inativo")</span>
+        @if (menu.Submenus is not null) { <div class="ms-4 mt-2">@foreach (var sub in menu.Submenus) { <div class="border-bottom py-1">↳ @sub.Nome</div> }</div> }
+    </div>
+}
+</div>

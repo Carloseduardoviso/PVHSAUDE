@@ -17,6 +17,8 @@ public class Credenciado
     public string? Uf { get; private set; }
     public string? Observacoes { get; private set; }
     public TipoCredenciado Tipo { get; private set; }
+    public Guid? MenuCredenciamentoId { get; private set; }
+    public MenuCredenciamento? MenuCredenciamento { get; private set; }
     public StatusCredenciamento StatusCredenciamento { get; private set; }
     public string? ImagemUrl { get; private set; }
     public ICollection<CredenciadoImagem> Imagens { get; private set; } = new List<CredenciadoImagem>();
@@ -30,6 +32,7 @@ public class Credenciado
     public void DefinirDesconto(Guid descontoId) { DescontoId = descontoId; PlanoId = null; }
     private Credenciado() { }
     public void DefinirImagem(string? imagemUrl) => ImagemUrl = imagemUrl;
+    public void DefinirMenuCredenciamento(Guid? menuId) => MenuCredenciamentoId = menuId;
     public CredenciadoImagem AdicionarImagem(string url, DateTime? criadoEm = null)
     {
         var imagem = new CredenciadoImagem(Id, url, criadoEm);

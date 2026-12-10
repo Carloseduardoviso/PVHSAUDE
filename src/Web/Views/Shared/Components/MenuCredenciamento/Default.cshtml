@@ -1,0 +1,18 @@
+@model IReadOnlyCollection<PVHSAUDE.Application.ViewModels.MenuCredenciamentoRespostaVm>
+@if (Model.Count > 0)
+{
+    <li class="nav-item"><a class="nav-link" asp-controller="Home" asp-action="Credenciadas">Rede credenciada</a></li>
+    @foreach (var menu in Model)
+    {
+        if (menu.Submenus is { Count: > 0 })
+        {
+            <li class="nav-item dropdown"><a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">@menu.Nome</a><ul class="dropdown-menu">
+                @foreach (var submenu in menu.Submenus) { <li><a class="dropdown-item" asp-controller="Home" asp-action="Credenciadas" asp-route-menuId="@submenu.Id">@submenu.Nome</a></li> }
+            </ul></li>
+        }
+        else
+        {
+            <li class="nav-item"><a class="nav-link" asp-controller="Home" asp-action="Credenciadas" asp-route-menuId="@menu.Id">@menu.Nome</a></li>
+        }
+    }
+}

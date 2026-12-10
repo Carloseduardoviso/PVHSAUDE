@@ -36,6 +36,8 @@ public class CredenciadoVm
     public string? Observacoes { get; set; }
     [Required(ErrorMessage = "Selecione o menu."), EnumDataType(typeof(TipoCredenciado)), Display(Name = "Menus")]
     public TipoCredenciado? Tipo { get; set; }
+    [Display(Name = "Menu de credenciamento")]
+    public Guid? MenuCredenciamentoId { get; set; }
     [Required, EnumDataType(typeof(StatusCredenciamento)), Display(Name = "Situação")]
     public StatusCredenciamento? StatusCredenciamento { get; set; } = PVHSAUDE.Domain.Enuns.StatusCredenciamento.Pendente;
 }

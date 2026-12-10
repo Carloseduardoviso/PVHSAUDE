@@ -61,6 +61,13 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AmbienteAsaas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("Sandbox");
+
                     b.Property<Guid>("AsaasCobrancaVinculoId")
                         .HasColumnType("uniqueidentifier");
 
@@ -124,6 +131,8 @@ namespace PVHSAUDE.Infra.Data.Migrations
 
                     b.ToTable("AsaasBaixaFinanceira", null, t =>
                         {
+                            t.HasCheckConstraint("CK_AsaasBaixa_Ambiente", "[AmbienteAsaas] IN ('Sandbox','Production')");
+
                             t.HasCheckConstraint("CK_AsaasBaixa_Estorno", "([EstornadoEmUtc] IS NULL AND [EventoEstornoId] IS NULL) OR ([EstornadoEmUtc] IS NOT NULL AND [EventoEstornoId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_AsaasBaixa_Origem", "([MensalidadeId] IS NOT NULL AND [IntencaoVendaId] IS NULL) OR ([MensalidadeId] IS NULL AND [IntencaoVendaId] IS NOT NULL)");
@@ -138,6 +147,13 @@ namespace PVHSAUDE.Infra.Data.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AmbienteAsaas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("Sandbox");
 
                     b.Property<Guid?>("BeneficiarioId")
                         .HasColumnType("uniqueidentifier");
@@ -174,6 +190,8 @@ namespace PVHSAUDE.Infra.Data.Migrations
 
                     b.ToTable("AsaasClienteVinculo", null, t =>
                         {
+                            t.HasCheckConstraint("CK_AsaasCliente_Ambiente", "[AmbienteAsaas] IN ('Sandbox','Production')");
+
                             t.HasCheckConstraint("CK_AsaasCliente_Responsavel", "([BeneficiarioId] IS NOT NULL AND [IntencaoVendaId] IS NULL) OR ([BeneficiarioId] IS NULL AND [IntencaoVendaId] IS NOT NULL)");
                         });
 
@@ -184,6 +202,13 @@ namespace PVHSAUDE.Infra.Data.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AmbienteAsaas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("Sandbox");
 
                     b.Property<DateTime?>("AtualizadoEmUtc")
                         .HasColumnType("datetime2");
@@ -248,6 +273,8 @@ namespace PVHSAUDE.Infra.Data.Migrations
 
                     b.ToTable("AsaasCobrancaVinculo", null, t =>
                         {
+                            t.HasCheckConstraint("CK_AsaasCobranca_Ambiente", "[AmbienteAsaas] IN ('Sandbox','Production')");
+
                             t.HasCheckConstraint("CK_AsaasCobranca_Origem", "([MensalidadeId] IS NOT NULL AND [IntencaoVendaId] IS NULL) OR ([MensalidadeId] IS NULL AND [IntencaoVendaId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_AsaasCobranca_Valor", "[Valor] > 0");
@@ -261,6 +288,13 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.Property<string>("EventoId")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("AmbienteAsaas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("Sandbox");
 
                     b.Property<string>("CobrancaAsaasId")
                         .IsRequired()
@@ -284,7 +318,10 @@ namespace PVHSAUDE.Infra.Data.Migrations
 
                     b.HasIndex("ProcessadoEmUtc");
 
-                    b.ToTable("AsaasEventoWebhook", (string)null);
+                    b.ToTable("AsaasEventoWebhook", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AsaasEvento_Ambiente", "[AmbienteAsaas] IN ('Sandbox','Production')");
+                        });
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
@@ -573,6 +610,9 @@ namespace PVHSAUDE.Infra.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<Guid?>("MenuCredenciamentoId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("NomeFantasia")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -614,6 +654,8 @@ namespace PVHSAUDE.Infra.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("DescontoId");
+
+                    b.HasIndex("MenuCredenciamentoId");
 
                     b.HasIndex("PlanoId");
 
@@ -1119,6 +1161,42 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.MenuCredenciamento", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("AtualizadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("MenuPaiId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MenuPaiId", "Nome")
+                        .IsUnique()
+                        .HasFilter("[MenuPaiId] IS NOT NULL");
+
+                    b.ToTable("MenuCredenciamento", (string)null);
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.Pagamento", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1503,12 +1581,19 @@ namespace PVHSAUDE.Infra.Data.Migrations
                         .HasForeignKey("DescontoId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("PVHSAUDE.Domain.Entities.MenuCredenciamento", "MenuCredenciamento")
+                        .WithMany()
+                        .HasForeignKey("MenuCredenciamentoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("PVHSAUDE.Domain.Entities.Plano", "Plano")
                         .WithMany()
                         .HasForeignKey("PlanoId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Desconto");
+
+                    b.Navigation("MenuCredenciamento");
 
                     b.Navigation("Plano");
                 });
@@ -1637,6 +1722,16 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.Navigation("Contrato");
                 });
 
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.MenuCredenciamento", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.MenuCredenciamento", "MenuPai")
+                        .WithMany("Submenus")
+                        .HasForeignKey("MenuPaiId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("MenuPai");
+                });
+
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.Pagamento", b =>
                 {
                     b.HasOne("PVHSAUDE.Domain.Entities.Usuario", null)
@@ -1726,6 +1821,11 @@ namespace PVHSAUDE.Infra.Data.Migrations
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.Especialidade", b =>
                 {
                     b.Navigation("Credenciados");
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.MenuCredenciamento", b =>
+                {
+                    b.Navigation("Submenus");
                 });
 
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.Procedimento", b =>

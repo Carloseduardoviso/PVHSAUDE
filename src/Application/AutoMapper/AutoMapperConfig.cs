@@ -28,7 +28,8 @@ public class AutoMapperConfig : Profile
         CreateMap<Credenciado, CredenciadoRespostaVm>()
             .ForCtorParam("EspecialidadeIds", o => o.MapFrom(e => e.Especialidades.Select(x => x.EspecialidadeId).ToList()))
             .ForCtorParam("ProcedimentoIds", o => o.MapFrom(e => e.Procedimentos.Select(x => x.ProcedimentoId).ToList()))
-            .ForCtorParam("ImagemUrls", o => o.MapFrom(e => ImagemUrls(e)));
+            .ForCtorParam("ImagemUrls", o => o.MapFrom(e => ImagemUrls(e)))
+            .ForCtorParam("MenuCredenciamentoNome", o => o.MapFrom(e => e.MenuCredenciamento == null ? null : e.MenuCredenciamento.Nome));
         CreateMap<Credenciado, EmpresaPlanoVm>()
             .ForCtorParam("CredenciadoId", o => o.MapFrom(e => e.Id))
             .ForCtorParam("PlanoId", o => o.MapFrom(e => e.Plano!.Id))

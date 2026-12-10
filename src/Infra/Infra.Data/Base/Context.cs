@@ -27,6 +27,7 @@ namespace Infra.Data.Base
         public DbSet<CredenciadoEspecialidade> CredenciadoEspecialidades { get; set; } = null!;
         public DbSet<CredenciadoProcedimento> CredenciadoProcedimentos { get; set; } = null!;
         public DbSet<Credenciado> Credenciados { get; set; } = null!;
+        public DbSet<MenuCredenciamento> MenusCredenciamento { get; set; } = null!;
         public DbSet<CredenciadoImagem> CredenciadoImagens { get; set; } = null!;
         public DbSet<Plano> Planos { get; set; } = null!;
         public DbSet<Contrato> Contratos { get; set; } = null!;

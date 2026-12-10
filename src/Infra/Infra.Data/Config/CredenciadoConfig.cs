@@ -9,6 +9,7 @@ public class CredenciadoConfig : IEntityTypeConfiguration<Credenciado>
         builder.ToTable("Credenciado");
         builder.HasOne(x => x.Plano).WithMany().HasForeignKey(x => x.PlanoId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Desconto).WithMany().HasForeignKey(x => x.DescontoId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.MenuCredenciamento).WithMany().HasForeignKey(x => x.MenuCredenciamentoId).OnDelete(DeleteBehavior.Restrict);
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.DataCadastro).IsRequired().HasDefaultValueSql("GETUTCDATE()");

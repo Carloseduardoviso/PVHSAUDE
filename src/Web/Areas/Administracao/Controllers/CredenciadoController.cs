@@ -6,7 +6,7 @@ using Web.Services;
 namespace PVHSAUDE.Web.Areas.Administracao.Controllers;
 
 [Area("Administracao")]
-public class CredenciadoController(CredenciadoApiClient credenciados, DescontoApiClient descontos, PlanoApiClient planos) : Controller
+public class CredenciadoController(CredenciadoApiClient credenciados, DescontoApiClient descontos, PlanoApiClient planos, MenuCredenciamentoApiClient menus) : Controller
 {
     public async Task<IActionResult> Index(string? nomeFantasia, DateTime? dataCadastro, CancellationToken ct)
     {
@@ -27,6 +27,8 @@ public class CredenciadoController(CredenciadoApiClient credenciados, DescontoAp
         ViewBag.Planos = (await planos.ListarAsync(ct)).Select(x => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem(x.Nome + " - " + x.Valor.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")), x.Id.ToString())).ToList();
         ViewBag.Especialidades = await credenciados.EspecialidadesAsync(ct);
         ViewBag.Procedimentos = await credenciados.ProcedimentosAsync(ct);
+        var arvore = await menus.ListarAsync(true, ct);
+        ViewBag.MenusCredenciamento = arvore.SelectMany(x => new[] { new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem(x.Nome, x.Id.ToString()) }.Concat((x.Submenus ?? []).Select(s => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem("↳ " + s.Nome, s.Id.ToString())))).ToList();
     }
     [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Create(CancellationToken ct) { await Catalogos(ct); return View(new CredenciadoVm()); }
