@@ -50,5 +50,21 @@ try {
     $output=& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $verificador -ArquivoSql $sql -ArquivoManifesto $manifesto -ExigirPronto 2>&1|Out-String
     if($LASTEXITCODE -ne 2){throw 'FAIL: insert indevido aceito'}
     Write-Host 'PASS: SQL de insercao automatica de marcador rejeitado'
-    Write-Host 'PASS: 13 cenarios offline. Nenhuma consulta SQL ou chamada HTTP realizada.'
+    foreach($mutacao in @(
+        @{nome='Atualizacao financeira indevida';sql='UPDATE [AsaasBaixaFinanceira] SET [Id]=1;'},
+        @{nome='Exclusao financeira indevida';sql='DELETE FROM [AsaasEventoWebhook];'},
+        @{nome='Criacao de tabela nao autorizada';sql='CREATE TABLE [PagamentoExtra] ([Id] int);'},
+        @{nome='Truncamento indevido';sql='TRUNCATE TABLE [AsaasCobrancaVinculo];'},
+        @{nome='Execucao SQL dinamico indevido';sql="EXEC(N'UPDATE [AsaasBaixaFinanceira] SET [Id]=1');"},
+        @{nome='Alteracao em tabela nao autorizada';sql='ALTER TABLE [Credenciado] ADD [CampoTeste] int NULL;'}
+    )) {
+        [IO.File]::WriteAllText($sql,([IO.File]::ReadAllText($original)+"`n"+$mutacao.sql))
+        $dados=@{}+$base
+        $dados.sqlSha256=(Get-FileHash -LiteralPath $sql -Algorithm SHA256).Hash
+        $dados|ConvertTo-Json|Set-Content -LiteralPath $manifesto -Encoding UTF8
+        $output=& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $verificador -ArquivoSql $sql -ArquivoManifesto $manifesto -ExigirPronto 2>&1|Out-String
+        if($LASTEXITCODE -ne 2){throw ('FAIL: SQL inesperado aceito: '+$mutacao.nome)}
+        Write-Host ('PASS: '+$mutacao.nome)
+    }
+    Write-Host 'PASS: 19 cenarios offline. Nenhuma consulta SQL ou chamada HTTP realizada.'
 } finally {Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue}

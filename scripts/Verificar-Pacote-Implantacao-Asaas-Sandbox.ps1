@@ -38,6 +38,47 @@ Gate ($sql -match 'ALTER\s+TABLE\s+\[AsaasClienteVinculo\]' -and
       $sql -match 'ALTER\s+TABLE\s+\[AsaasCobrancaVinculo\]' -and
       $sql -match 'ALTER\s+TABLE\s+\[AsaasEventoWebhook\]' -and
       $sql -match 'ALTER\s+TABLE\s+\[AsaasBaixaFinanceira\]') 'Quatro entidades financeiras Asaas abrangidas'
+# O SQL do pacote revisado deve permanecer estritamente dentro das operacoes
+# esperadas. Hash e aprovacao nao substituem revisao do DBA.
+$semComentarios = [regex]::Replace($sql,'(?m)^\s*--[^\r\n]*','')
+$semStrings = [regex]::Replace($semComentarios,"N?'(?:''|[^'])*'","''")
+$operacoes = [regex]::Matches($semStrings,
+    '(?i)\b(?:ALTER\s+TABLE|CREATE\s+TABLE|DROP\s+TABLE|TRUNCATE\s+TABLE|DELETE\s+FROM|UPDATE|MERGE|EXEC(?:UTE)?|INSERT\s+INTO|CREATE\s+DATABASE|DROP\s+DATABASE|BACKUP\s+DATABASE)\b')
+$alteracoesEsperadas = @('AsaasEventoWebhook','AsaasCobrancaVinculo',
+    'AsaasClienteVinculo','AsaasBaixaFinanceira')
+$alteracoes = @([regex]::Matches($semStrings,'(?i)\bALTER\s+TABLE\s+\[([^\]]+)\]') |
+    ForEach-Object { $_.Groups[1].Value })
+$alteracoesValidas = $alteracoes.Count -eq 4
+foreach ($t in $alteracoesEsperadas) {
+    if (@($alteracoes | Where-Object { $_ -ceq $t }).Count -ne 1) {
+        $alteracoesValidas = $false
+    }
+}
+# Os 4 comandos EXEC existentes encapsulam as 4 constraints autorizadas.
+# A regex removeu o conteudo de strings: conferir cada EXEC original por whitelist.
+$execReal = @([regex]::Matches($semComentarios,'(?i)\bEXEC\s*\(\s*N\x27ALTER\s+TABLE\s+\[([^\]]+)\]\s+ADD\s+CONSTRAINT\s+\[([^\]]+)\]'))
+$constraints = @{
+    'AsaasEventoWebhook' = 'CK_AsaasEvento_Ambiente'
+    'AsaasCobrancaVinculo' = 'CK_AsaasCobranca_Ambiente'
+    'AsaasClienteVinculo' = 'CK_AsaasCliente_Ambiente'
+    'AsaasBaixaFinanceira' = 'CK_AsaasBaixa_Ambiente'
+}
+$execValidos = $execReal.Count -eq 4
+foreach ($t in $constraints.Keys) {
+    if (@($execReal | Where-Object {
+        $_.Groups[1].Value -ceq $t -and $_.Groups[2].Value -ceq $constraints[$t]
+    }).Count -ne 1) { $execValidos = $false }
+}
+$insertions = @([regex]::Matches($semStrings,'(?i)\bINSERT\s+INTO\s+\[([^\]]+)\]') |
+    ForEach-Object { $_.Groups[1].Value })
+$createTables = @([regex]::Matches($semStrings,'(?i)\bCREATE\s+TABLE\s+\[([^\]]+)\]') |
+    ForEach-Object { $_.Groups[1].Value })
+$operacoesAceitas = $alteracoesValidas -and $execValidos -and
+    $insertions.Count -eq 1 -and $insertions[0] -ceq '__EFMigrationsHistory' -and
+    $createTables.Count -eq 1 -and $createTables[0] -ceq 'AsaasAmbienteBanco' -and
+    $operacoes.Count -eq 10
+Gate $operacoesAceitas 'Operacoes de escrita restritas ao pacote Asaas e ao historico EF'
+
 if ($ArquivoManifesto) {
     try {
         $manifesto = Get-Content -LiteralPath $ArquivoManifesto -Raw | ConvertFrom-Json
