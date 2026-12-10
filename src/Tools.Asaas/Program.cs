@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Globalization;
 
+if (args.Length == 2 && args[0] == "regressao-offline")
+    return await RegressionSuite.RunAsync(args[1]) ? 0 : 1;
 if (args.Length == 1 && args[0] == "testar-webhook")
     return SandboxWebhookTests.Run() ? 0 : 1;
 if (args.Length == 1 && args[0] == "testar-configuracao")
