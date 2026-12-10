@@ -159,6 +159,24 @@ using (var response = await client.PostAsync("/Conta/Login", new FormUrlEncodedC
     Check(response.StatusCode == HttpStatusCode.OK && html.Contains("Informe sua senha."),
         "Senha obrigatória é exibida em português.");
 }
+// Encerrar a sessao administrativa criada nos testes anteriores para validar
+// os perfis restritos com um cliente sem autenticacao preexistente.
+using (var logoutBeforeRestricted = await client.PostAsync("/Conta/Sair", new FormUrlEncodedContent(new Dictionary<string,string> {
+    ["__RequestVerificationToken"] = await Token("/Administracao")
+})))
+    Check(logoutBeforeRestricted.StatusCode == HttpStatusCode.Redirect,
+        "Sessao anterior encerrada antes dos testes de perfis restritos.");
+foreach (var restrictedRole in new[] { Role.Beneficiario, Role.Credenciado })
+{
+    using var rejected = await Login(restrictedRole);
+    var rejectedHtml = WebUtility.HtmlDecode(await rejected.Content.ReadAsStringAsync());
+    Check(rejected.StatusCode == HttpStatusCode.OK && rejectedHtml.Contains("E-mail ou senha inválidos."),
+        "Perfil " + restrictedRole + " nao acessa o login administrativo.");
+    using var forbiddenArea = await client.GetAsync("/Administracao/Usuario");
+    Check(forbiddenArea.StatusCode == HttpStatusCode.Redirect &&
+          forbiddenArea.Headers.Location!.OriginalString.Contains("/Conta/Login", StringComparison.OrdinalIgnoreCase),
+        "Perfil " + restrictedRole + " nao cria sessao administrativa.");
+}
 foreach (var role in new[] { Role.Comum, Role.Gestor, Role.Administrador })
 {
     using var login = await Login(role);

@@ -21,7 +21,7 @@ public class ContaController(UsuarioApiClient usuarios) : Controller
         try
         {
             var login = await usuarios.LoginAsync(model, ct);
-            if (login is null || login.Usuario.Role == Role.Beneficiario) { ModelState.AddModelError("", "E-mail ou senha inválidos."); return View(model); }
+            if (login is null || login.Usuario.Role is Role.Beneficiario or Role.Credenciado) { ModelState.AddModelError("", "E-mail ou senha inválidos."); return View(model); }
             var claims = new[] {
                 new Claim(ClaimTypes.NameIdentifier, login.Usuario.UsuarioId.ToString()),
                 new Claim(ClaimTypes.Name, login.Usuario.NomeCompleto!),
