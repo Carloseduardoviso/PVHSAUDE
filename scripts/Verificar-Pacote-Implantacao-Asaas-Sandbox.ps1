@@ -16,7 +16,20 @@ function Gate([bool]$ok, [string]$descricao) {
 }
 Write-Host 'PVHSAUDE - Preflight de pacote SQL Asaas (offline; sem execucao SQL)'
 Gate (Test-Path -LiteralPath $ArquivoSql -PathType Leaf) 'SQL idempotente de revisao disponivel'
-$sql = if (Test-Path -LiteralPath $ArquivoSql -PathType Leaf) {
+# O pacote aprovado deve coincidir byte a byte com o SQL controlado no repositorio.
+# Impede substituir a migration por outra de aparencia semelhante e atualizar
+# apenas o hash do manifesto. Nao substitui a revisao humana do DBA.
+$arquivoReferencia = Join-Path $repo 'docs\sql\AsaasAmbienteSegregacao-REVISAR-NAO-EXECUTAR.sql'
+$referenciaExiste = Test-Path -LiteralPath $arquivoReferencia -PathType Leaf
+$arquivoExiste = Test-Path -LiteralPath $ArquivoSql -PathType Leaf
+$referenciaIntegra = $false
+if ($arquivoExiste -and $referenciaExiste) {
+    $hashAtual = (Get-FileHash -LiteralPath $ArquivoSql -Algorithm SHA256).Hash
+    $hashReferencia = (Get-FileHash -LiteralPath $arquivoReferencia -Algorithm SHA256).Hash
+    $referenciaIntegra = [string]::Equals($hashAtual,$hashReferencia,[StringComparison]::Ordinal)
+}
+Gate $referenciaIntegra 'SQL identico ao artefato de referencia versionado no repositorio'
+$sql = if ($arquivoExiste) {
     [IO.File]::ReadAllText($ArquivoSql)
 } else { '' }
 Gate ($sql -match '(?i)\bBEGIN\s+TRANSACTION\s*;' -and

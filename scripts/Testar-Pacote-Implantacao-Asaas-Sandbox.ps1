@@ -66,5 +66,26 @@ try {
         if($LASTEXITCODE -ne 2){throw ('FAIL: SQL inesperado aceito: '+$mutacao.nome)}
         Write-Host ('PASS: '+$mutacao.nome)
     }
-    Write-Host 'PASS: 19 cenarios offline. Nenhuma consulta SQL ou chamada HTTP realizada.'
+    # A whitelist original pode aceitar variacoes de valores e comentarios.
+    # Um novo hash no manifesto nao autoriza alterar o pacote versionado.
+    foreach($mutacao in @(
+        @{nome='Alteracao sutil de campo';substituir="nvarchar(16)";por="nvarchar(15)"},
+        @{nome='Mudanca de valor padrao';substituir="DEFAULT N'Sandbox'";por="DEFAULT N'Production'"},
+        @{nome='Operacao inserida em comentario';substituir='BEGIN TRANSACTION;';por="BEGIN TRANSACTION;`n-- ALTER TABLE [Credenciado]"},
+        @{nome='Fim de linha divergente';substituir='BEGIN TRANSACTION;';por="BEGIN TRANSACTION; "}
+    )) {
+        $conteudo=[IO.File]::ReadAllText($original)
+        if(-not $conteudo.Contains($mutacao.substituir)){throw ('Fixture nao encontrado: '+$mutacao.nome)}
+        $conteudo=$conteudo.Replace($mutacao.substituir,$mutacao.por)
+        [IO.File]::WriteAllText($sql,$conteudo)
+        $dados=@{}+$base
+        $dados.sqlSha256=(Get-FileHash -LiteralPath $sql -Algorithm SHA256).Hash
+        $dados|ConvertTo-Json|Set-Content -LiteralPath $manifesto -Encoding UTF8
+        $output=& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $verificador -ArquivoSql $sql -ArquivoManifesto $manifesto -ExigirPronto 2>&1|Out-String
+        if($LASTEXITCODE -ne 2 -or $output -notmatch 'SQL identico ao artefato') {
+            throw ('FAIL: pacote nao identico foi aceito: '+$mutacao.nome)
+        }
+        Write-Host ('PASS: '+$mutacao.nome)
+    }
+    Write-Host 'PASS: 23 cenarios offline. Nenhuma consulta SQL ou chamada HTTP realizada.'
 } finally {Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue}
