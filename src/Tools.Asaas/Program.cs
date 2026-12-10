@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Globalization;
 
+if (args.Length == 1 && args[0] == "testar-configuracao")
+    return SandboxConfigurationTests.Run() ? 0 : 1;
 if (args.Length == 1 && args[0] == "testar-diagnosticos")
     return await AsaasSandboxDiagnosticsTests.RunAsync() ? 0 : 1;
 if (args.Length == 1 && args[0] == "testar-auditoria-sql")
@@ -11,6 +13,22 @@ if (args.Length == 1 && args[0] == "testar-identidade")
     return AccountIdentityTests.Run() ? 0 : 1;
 if (args.Length == 2 && args[0] == "testar-pacote")
     return PackageValidatorTests.Run(args[1]) ? 0 : 1;
+if (args.Length == 2 && args[0] == "verificar-configuracao")
+{
+    try
+    {
+        using var file = JsonDocument.Parse(File.ReadAllBytes(args[1]));
+        var ok = SandboxConfigurationPolicy.IsReady(file.RootElement);
+        Console.WriteLine(ok ? "PASS: configuracao Sandbox pronta (nao equivale a homologacao externa)." :
+            "BLOQUEADO: configuracao Sandbox incompleta ou insegura.");
+        return ok ? 0 : 2;
+    }
+    catch (Exception)
+    {
+        Console.WriteLine("BLOQUEADO: nao foi possivel validar a configuracao.");
+        return 2;
+    }
+}
 if (args.Length == 3 && args[0] == "diagnosticar-sandbox")
 {
     try
