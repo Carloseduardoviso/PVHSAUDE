@@ -29,7 +29,8 @@ function Get-Setting([string]$name) {
         if ($null -eq $node -or $null -eq $node.PSObject.Properties[$part]) { return $null }
         $node = $node.PSObject.Properties[$part].Value
     }
-    return if ($null -eq $node) { $null } else { [string]$node }
+    if ($null -eq $node) { return $null }
+    return [string]$node
 }
 $script:failures = 0
 function Test-Gate([bool]$ok, [string]$descricao) {
@@ -69,12 +70,14 @@ $tokenOk = -not [string]::IsNullOrWhiteSpace($token) -and $token.Length -ge 32 -
 Test-Gate $tokenOk 'Token exclusivo de webhook da API configurado (nao e API Key)'
 if ($VerificarMarcadorSql) {
     $connection = Get-Setting 'ConnectionStrings:DefaultConnection'
-    if (-not $validDatabase -or -not $validAccount -or [string]::IsNullOrWhiteSpace($connection)) {
+    if (-not $enabled -or $ambiente -cne 'Sandbox' -or
+        -not $validDatabase -or -not $validAccount -or [string]::IsNullOrWhiteSpace($connection)) {
         Test-Gate $false 'SQL: configuracao e identidades incompletas; consulta nao executada'
     } else {
         try {
             $builder = [System.Data.SqlClient.SqlConnectionStringBuilder]::new($connection)
             if ($builder.InitialCatalog -eq 'PVHSAUDE' -or
+                $builder.InitialCatalog -match '(?i)prod' -or
                 $builder.InitialCatalog -notmatch '(?i)asaas|sandbox|homolog') {
                 throw 'Banco sem identificacao de homologacao: nenhuma conexao executada.'
             }
