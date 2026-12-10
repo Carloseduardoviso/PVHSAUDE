@@ -47,6 +47,28 @@ if ($ArquivoManifesto) {
               $manifesto.inventarioLegadoAprovado -eq $true -and
               $manifesto.aprovacaoDba -eq $true -and
               $manifesto.janelaAprovada -eq $true) 'Manifesto de aprovacao com todos os gates presentes'
+        $nomeAlvo = [string]$manifesto.bancoDestino
+        $nomeBackup = [string]$manifesto.backupBancoOrigem
+        $identidadeBanco = [Guid]::Empty
+        $identidadeConta = [Guid]::Empty
+        $nomeSeguro = $nomeAlvo -cmatch '^[A-Za-z0-9_]{8,128}$' -and
+            $nomeAlvo -match '(?i)(asaas.*(sandbox|homolog)|(sandbox|homolog).*asaas)' -and
+            $nomeAlvo -notmatch '(?i)prod|principal|legacy|legado'
+        Gate ($nomeSeguro -and $nomeBackup -ceq $nomeAlvo -and
+              [Guid]::TryParse([string]$manifesto.databaseIdentity,[ref]$identidadeBanco) -and
+              [Guid]::TryParse([string]$manifesto.accountIdentity,[ref]$identidadeConta) -and
+              $identidadeBanco -ne [Guid]::Empty -and
+              $identidadeConta -ne [Guid]::Empty -and
+              $identidadeBanco -ne $identidadeConta) 'Banco, backup e identidades persistentes vinculados ao mesmo Sandbox'
+        $backupHash = [string]$manifesto.backupSha256
+        $backupData = [string]$manifesto.backupVerificadoEmUtc
+        $backupOperador = [string]$manifesto.backupVerificadoPor
+        $backupValido = $backupHash -cmatch '^[0-9A-Fa-f]{64}$' -and
+            $backupOperador -cmatch '^[A-Za-z0-9_.-]{3,80}$' -and
+            $backupData -cmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$'
+        Gate $backupValido 'Evidencia de backup identificada por hash, instante UTC e responsavel'
+        $aprovacao = [string]$manifesto.aprovacaoId
+        Gate ($aprovacao -cmatch '^[A-Za-z0-9_.-]{4,80}$') 'Aprovacao rastreavel identificada sem dados pessoais'
         $hash = (Get-FileHash -LiteralPath $ArquivoSql -Algorithm SHA256).Hash
         Gate ([string]::Equals([string]$manifesto.sqlSha256,$hash,[StringComparison]::OrdinalIgnoreCase)) 'Hash SHA256 do SQL corresponde ao manifesto'
     } catch {

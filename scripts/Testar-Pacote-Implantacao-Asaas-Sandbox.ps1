@@ -13,7 +13,12 @@ try {
     $base=@{
         ambiente='Sandbox';bancoAprovado=$true;backupVerificado=$true;
         inventarioLegadoAprovado=$true;aprovacaoDba=$true;janelaAprovada=$true;
-        sqlSha256=$hash
+        sqlSha256=$hash;
+        bancoDestino='PVH_Asaas_Sandbox_Homolog'; backupBancoOrigem='PVH_Asaas_Sandbox_Homolog';
+        databaseIdentity='c0df456a-35ea-444d-a06a-7516a452b5d9';
+        accountIdentity='a7ed1548-19c0-430d-9875-16bce9ef55c6';
+        backupSha256=('A'*64);backupVerificadoEmUtc='2026-12-10T12:00:00Z';
+        backupVerificadoPor='DBA-Teste';aprovacaoId='ASAAS-TESTE-1234'
     }
     $cases=@(
         @{nome='SQL estatico valido';override=@{};esperado=0},
@@ -21,7 +26,13 @@ try {
         @{nome='Sem aprovacao do DBA';override=@{aprovacaoDba=$false};esperado=2},
         @{nome='Sem inventario do legado';override=@{inventarioLegadoAprovado=$false};esperado=2},
         @{nome='Ambiente de producao recusado';override=@{ambiente='Production'};esperado=2},
-        @{nome='Hash divergente recusado';override=@{sqlSha256='0'*64};esperado=2}
+        @{nome='Hash divergente recusado';override=@{sqlSha256='0'*64};esperado=2},
+        @{nome='Banco e backup diferentes recusados';override=@{backupBancoOrigem='Outro_Banco'};esperado=2},
+        @{nome='Banco sem identificacao de homologacao recusado';override=@{bancoDestino='PVHSAUDE'};esperado=2},
+        @{nome='Identidade de banco e conta iguais recusada';override=@{accountIdentity='c0df456a-35ea-444d-a06a-7516a452b5d9'};esperado=2},
+        @{nome='Backup sem hash recusado';override=@{backupSha256=''};esperado=2},
+        @{nome='Backup sem operador recusado';override=@{backupVerificadoPor=''};esperado=2},
+        @{nome='Sem aprovacao rastreavel recusado';override=@{aprovacaoId=''};esperado=2}
     )
     foreach($caso in $cases) {
         $dados=@{}+$base
@@ -39,5 +50,5 @@ try {
     $output=& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $verificador -ArquivoSql $sql -ArquivoManifesto $manifesto -ExigirPronto 2>&1|Out-String
     if($LASTEXITCODE -ne 2){throw 'FAIL: insert indevido aceito'}
     Write-Host 'PASS: SQL de insercao automatica de marcador rejeitado'
-    Write-Host 'PASS: 7 cenarios offline. Nenhuma consulta SQL ou chamada HTTP realizada.'
+    Write-Host 'PASS: 13 cenarios offline. Nenhuma consulta SQL ou chamada HTTP realizada.'
 } finally {Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue}
