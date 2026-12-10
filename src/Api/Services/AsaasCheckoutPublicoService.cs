@@ -131,7 +131,9 @@ public sealed class AsaasCheckoutPublicoService(
                 // Cobranca recebida, cancelada ou adesao ja liquidada nao deve expor link reutilizavel.
                 if (pedido.Status == StatusIntencaoVenda.AguardandoPagamento &&
                     remoto.Status is ("PENDING" or "OVERDUE"))
-                    url = EnderecoSeguro(remoto.UrlFatura);
+                    url = cobranca.Meio == "CREDIT_CARD"
+                        ? AsaasCartaoFaturaPolicy.UrlSandboxSegura(remoto.UrlFatura)
+                        : EnderecoSeguro(remoto.UrlFatura);
                 if (url is not null && cobranca.Meio is ("PIX" or "BOLETO"))
                 {
                     try

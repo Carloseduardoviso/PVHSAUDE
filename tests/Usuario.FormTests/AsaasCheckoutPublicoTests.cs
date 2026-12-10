@@ -257,6 +257,7 @@ internal static class AsaasCheckoutPublicoTests
         public bool PixCrcInvalido { get; set; }
         public string? ExpiracaoPix { get; set; }
         public string LinhaDigitavel { get; set; } = "00190000090275928800021932978170187890000005000";
+        public string? UltimaCobrancaPostJson { get; private set; }
         private string? paymentMethod;
         private bool clientExists;
         private bool paymentExists;
@@ -299,6 +300,7 @@ internal static class AsaasCheckoutPublicoTests
                 if (request.Method == HttpMethod.Post)
                 {
                     using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+                    UltimaCobrancaPostJson = body.RootElement.GetRawText();
                     paymentRef = body.RootElement.GetProperty("externalReference").GetString()!;
                     paymentMethod = body.RootElement.GetProperty("billingType").GetString();
                     paymentExists = true;

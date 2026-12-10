@@ -102,3 +102,13 @@ Proxima etapa: 01.74. Nao habilitar operacoes Production antes do isolamento per
 - Etapa **implementada no codigo local e validada offline**; homologacao em conta Asaas Sandbox real e verificacao do recebimento por webhook continuam pendentes. Nao foi aplicado `database update` no banco operacional e nao habilitar Production.
 - Proxima etapa 01.80 — Cartao de credito via checkout hospedado do Asaas: conferir protecoes de redirecionamento e nao coletar dados de cartao no PVH Saude.
 - Referencias: https://docs.asaas.com/docs/cobrancas-via-boleto e https://docs.asaas.com/reference/obter-linha-digitavel-do-boleto .
+
+## Etapa 01.80 — Cartao de credito via Fatura Asaas (10/12/2026)
+
+- Fluxo escolhido e preservado: cobranca `POST /v3/payments` com `billingType=CREDIT_CARD`, referencia externa estavel e cliente vinculado; pagador informa dados de cartao **somente na Fatura hospedada pelo Asaas**, via `invoiceUrl`. PVH Saude nao possui form para numero, CVV ou vencimento. Este fluxo **nao utiliza o produto separado Asaas Checkout /v3/checkouts**; os eventos financeiros sao de cobranca, e nao `CHECKOUT_PAID`.
+- Novo `AsaasCartaoFaturaPolicy`: para cartão no Sandbox aceita apenas `https://sandbox.asaas.com/i/{identificador}`, sem usuario/senha, fragmento, query, caminho extra, escape codificado, porta nao padrao ou dominio alternativo. Em `AsaasCheckoutPublicoService` e `AsaasSegundaViaBeneficiarioService`, o link de cartao e checado antes de chegar ao navegador. O JavaScript `carteirinha-checkout.js` aplica checagem adicional.
+- Testes `--asaas-meios` verificam 11 URLs inseguras bloqueadas, `invoiceUrl` valida aceita, `POST` de cartao com `billingType=CREDIT_CARD` sem `creditCard`, `creditCardHolderInfo`, `creditCardToken` ou parcelamento e sem aprovacao financeira ao abrir a fatura. Tambem mantidos testes de idempotencia e de meio remoto divergente.
+- Validacao local: `node --check` sem erros; `dotnet build tests/Usuario.FormTests/Usuario.FormTests.csproj -c Release`: **0 erros, 0 avisos**; suites `--asaas-meios`, `--asaas-checkout-publico`, `--asaas-segunda-via` e `--asaas`: **PASS**, `CARD_TESTS_OK`.
+- Importante: a restricao de formato `/i/{identificador}` foi definida para o padrao conhecido do projeto e do exemplo simulado. **Confirmar a forma exata de `invoiceUrl` na conta Asaas Sandbox antes de homologar**, para nao bloquear eventual rota legitima diferente.
+- Etapa 01.80 concluida no codigo e testes offline; aguardam homologacao real Sandbox, webhook, conciliacao e aceite Production. Nenhuma cobranca real, migracao de banco operacional ou liberacao de producao foi realizada. Proxima etapa: 01.81 — Webhooks autenticados e segregados.
+- Referencia: https://docs.asaas.com/docs/cobrancas-via-cartao-de-credito

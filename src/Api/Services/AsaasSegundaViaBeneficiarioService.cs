@@ -48,7 +48,9 @@ public sealed class AsaasSegundaViaBeneficiarioService(Context db, AsaasSandboxO
         var cliente = await db.AsaasClientes.AsNoTracking()
             .SingleOrDefaultAsync(x => x.BeneficiarioId == mensalidade.Contrato.BeneficiarioId, ct);
         if (cliente?.ClienteAsaasId is null || remoto.ClienteId != cliente.ClienteAsaasId) return null;
-        var url = UrlSandboxSegura(remoto.UrlFatura);
+        var url = cobranca.Meio == "CREDIT_CARD"
+            ? AsaasCartaoFaturaPolicy.UrlSandboxSegura(remoto.UrlFatura)
+            : UrlSandboxSegura(remoto.UrlFatura);
         if (url is null) return null;
         string? pix = null, qr = null, boleto = null;
         if (cobranca.Meio is "PIX" or "BOLETO")

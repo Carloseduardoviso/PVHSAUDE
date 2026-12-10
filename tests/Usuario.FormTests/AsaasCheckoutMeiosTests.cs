@@ -17,6 +17,25 @@ internal static class AsaasCheckoutMeiosTests
 
     public static async Task Run()
     {
+        const string urlCartao = "https://sandbox.asaas.com/i/pagamento-teste";
+        Check(AsaasCartaoFaturaPolicy.UrlSandboxSegura(urlCartao) == urlCartao,
+            "Fatura hospedada Sandbox e aceita para cartao");
+        foreach (var urlInsegura in new[]
+        {
+            "http://sandbox.asaas.com/i/pagamento-teste",
+            "https://evil.example/i/pagamento-teste",
+            "https://sandbox.asaas.com.evil.example/i/pagamento-teste",
+            "https://sandbox.asaas.com@evil.example/i/pagamento-teste",
+            "https://sandbox.asaas.com/redirect?to=https://evil.example",
+            "https://sandbox.asaas.com/i/pagamento-teste?next=https://evil.example",
+            "https://sandbox.asaas.com/i/pagamento-teste#redirecionar",
+            "https://sandbox.asaas.com/i/../redirect",
+            "https://sandbox.asaas.com/i/pagamento%2Fteste",
+            "https://sandbox.asaas.com/i/curto".Replace("curto", "a"),
+            "https://sandbox.asaas.com/"
+        })
+            Check(AsaasCartaoFaturaPolicy.UrlSandboxSegura(urlInsegura) is null,
+                "Fatura de cartao insegura rejeitada");
         foreach (var meio in new[] { "BOLETO", "CREDIT_CARD" })
         {
             var banco = "PVHSAUDE_Meio_" + Guid.NewGuid().ToString("N")[..9];
@@ -89,9 +108,30 @@ internal static class AsaasCheckoutMeiosTests
                         "Linha digitavel original pode ser recuperada por GET");
                 }
                 else
+                {
                     Check(resultado.LinhaDigitavel is null && resultado.PixCopiaCola is null &&
                         resultado.PixQrCodeBase64 is null,
-                        "Cartao usa checkout hospedado sem coletar dados ou exibir QR");
+                        "Cartao usa fatura hospedada sem dados ou instrucoes PIX");
+                    using var corpo = System.Text.Json.JsonDocument.Parse(fake.UltimaCobrancaPostJson!);
+                    var campos = corpo.RootElement;
+                    Check(campos.GetProperty("billingType").GetString() == "CREDIT_CARD" &&
+                        campos.TryGetProperty("customer", out _) &&
+                        campos.TryGetProperty("externalReference", out _) &&
+                        !campos.TryGetProperty("creditCard", out _) &&
+                        !campos.TryGetProperty("creditCardHolderInfo", out _) &&
+                        !campos.TryGetProperty("creditCardToken", out _) &&
+                        !campos.TryGetProperty("installmentCount", out _),
+                        "POST de cartao nao transmite numero, CVV, portador nem token");
+                    fake.Url = "https://sandbox.asaas.com/i/pagamento-teste?next=https://evil.example";
+                    var faturaInsegura = await checkout.ConsultarAsync(token, default);
+                    Check(faturaInsegura?.UrlPagamento is null &&
+                        faturaInsegura?.PixCopiaCola is null &&
+                        faturaInsegura?.LinhaDigitavel is null,
+                        "Checkout de cartao oculta URL com redirecionamento nao autorizado");
+                    fake.Url = "https://sandbox.asaas.com/i/pagamento-teste";
+                    Check((await checkout.ConsultarAsync(token, default))?.UrlPagamento == fake.Url,
+                        "Fatura hospedada valida pode ser recuperada por GET");
+                }
                 fake.BillingTypeOverride = meio == "BOLETO" ? "PIX" : "BOLETO";
                 var consultaDivergente = await checkout.ConsultarAsync(token, default);
                 Check(consultaDivergente?.UrlPagamento is null &&

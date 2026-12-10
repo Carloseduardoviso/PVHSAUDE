@@ -113,8 +113,13 @@
         }
         if (result.urlPagamento) {
             const url = new URL(result.urlPagamento);
+            const faturaCartao = result.meio !== 'CREDIT_CARD' ||
+                (url.pathname.startsWith('/i/') &&
+                    /^[A-Za-z0-9_-]{4,256}$/.test(url.pathname.slice(3)) &&
+                    !url.search && !url.hash);
             if (url.protocol === 'https:' && url.hostname === 'sandbox.asaas.com' &&
-                !url.username && !url.password && (url.port === '' || url.port === '443')) {
+                !url.username && !url.password && (url.port === '' || url.port === '443') &&
+                faturaCartao) {
                 link.href = url.href;
                 link.hidden = false;
             }
