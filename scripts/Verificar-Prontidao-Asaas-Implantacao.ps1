@@ -60,6 +60,9 @@ $validAccount = [Guid]::TryParse((Get-Setting 'Asaas:Sandbox:AccountIdentity'), 
     $accountIdentity -ne [Guid]::Empty
 Test-Gate $validDatabase 'GUID de identidade do banco configurado'
 Test-Gate $validAccount 'GUID interno de identidade da conta Sandbox configurado'
+$remoteAccountId = Get-Setting 'Asaas:Sandbox:RemoteAccountId'
+Test-Gate (-not [string]::IsNullOrWhiteSpace($remoteAccountId) -and
+    $remoteAccountId -cmatch '^[a-zA-Z0-9_-]{4,150}$') 'Identificador remoto da conta Sandbox configurado para confronto com GET autenticado'
 foreach ($flag in @('SandboxWritesEnabled','SandboxFinancialPostingEnabled','SandboxWorkerEnabled')) {
     Test-Gate ((Get-Setting ('Asaas:' + $flag)) -eq 'false') ($flag + ' explicitamente desabilitado')
 }
