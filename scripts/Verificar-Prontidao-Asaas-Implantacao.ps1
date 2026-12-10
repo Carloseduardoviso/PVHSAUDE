@@ -89,12 +89,13 @@ if ($VerificarMarcadorSql) {
                 $sql.Open()
                 $command = $sql.CreateCommand()
                 $command.CommandTimeout = 10
-                $command.CommandText = 'SELECT [AmbienteAsaas], [DatabaseIdentity], [ContaAsaasIdentidade] FROM [dbo].[AsaasAmbienteBanco] WHERE [Id]=1'
+                $command.CommandText = 'SELECT [Id], [AmbienteAsaas], [DatabaseIdentity], [ContaAsaasIdentidade] FROM [dbo].[AsaasAmbienteBanco]'
                 $reader = $command.ExecuteReader()
                 try {
-                    $match = $reader.Read() -and $reader.GetString(0) -ceq 'Sandbox' -and
-                        $reader.GetGuid(1) -eq $databaseIdentity -and
-                        $reader.GetGuid(2) -eq $accountIdentity -and -not $reader.Read()
+                    $match = $reader.Read() -and $reader.GetInt32(0) -eq 1 -and
+                        $reader.GetString(1) -ceq 'Sandbox' -and
+                        $reader.GetGuid(2) -eq $databaseIdentity -and
+                        $reader.GetGuid(3) -eq $accountIdentity -and -not $reader.Read()
                 } finally { $reader.Dispose() }
                 Test-Gate $match 'Marcador persistente SQL coincide com ambiente, banco e conta'
             } finally { $sql.Dispose() }

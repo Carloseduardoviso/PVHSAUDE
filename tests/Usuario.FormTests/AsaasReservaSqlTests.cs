@@ -51,6 +51,19 @@ internal static class AsaasReservaSqlTests
                 $"INSERT INTO dbo.AsaasAmbienteBanco (Id, AmbienteAsaas, DatabaseIdentity, ContaAsaasIdentidade) VALUES ({1}, {"Sandbox"}, {identidadeBanco}, {identidadeConta})");
             await AsaasDatabaseGuard.VerificarAsync(ConfiguracaoBanco(identidadeBanco, identidadeConta));
             Check(true, "Banco temporario com identidade correta autorizado");
+            await db.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE dbo.AsaasAmbienteBanco NOCHECK CONSTRAINT CK_AsaasAmbienteBanco_Id");
+            await db.Database.ExecuteSqlRawAsync(
+                "INSERT INTO dbo.AsaasAmbienteBanco (Id, AmbienteAsaas, DatabaseIdentity, ContaAsaasIdentidade) " +
+                "SELECT 2, AmbienteAsaas, DatabaseIdentity, ContaAsaasIdentidade FROM dbo.AsaasAmbienteBanco WHERE Id = 1");
+            await Rejeitar(() => AsaasDatabaseGuard.VerificarAsync(
+                ConfiguracaoBanco(identidadeBanco, identidadeConta)),
+                "SQL recusa banco com segundo marcador mesmo que o principal seja correto");
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM dbo.AsaasAmbienteBanco WHERE Id = 2");
+            await db.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE dbo.AsaasAmbienteBanco WITH CHECK CHECK CONSTRAINT CK_AsaasAmbienteBanco_Id");
+            await AsaasDatabaseGuard.VerificarAsync(ConfiguracaoBanco(identidadeBanco, identidadeConta));
+            Check(true, "SQL aceita marcador unico apos restaurar constraint");
             await Rejeitar(() => AsaasDatabaseGuard.VerificarAsync(
                 ConfiguracaoBanco(Guid.NewGuid(), identidadeConta)),
                 "Identidade divergente do banco SQL rejeitada");

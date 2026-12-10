@@ -37,12 +37,14 @@ public static class AsaasDatabaseGuard
             await using var sql = new SqlConnection(connection);
             await sql.OpenAsync(ct);
             await using var command = new SqlCommand(
-                "SELECT [AmbienteAsaas], [DatabaseIdentity], [ContaAsaasIdentidade] FROM [dbo].[AsaasAmbienteBanco] WHERE [Id] = 1",
+                "SELECT [Id], [AmbienteAsaas], [DatabaseIdentity], [ContaAsaasIdentidade] FROM [dbo].[AsaasAmbienteBanco]",
                 sql) { CommandTimeout = 10 };
             await using var reader = await command.ExecuteReaderAsync(ct);
             if (!await reader.ReadAsync(ct) ||
-                !Corresponde(reader.GetString(0), reader.GetGuid(1), reader.GetGuid(2),
-                    ambiente, identidade, conta))
+                reader.GetInt32(0) != 1 ||
+                !Corresponde(reader.GetString(1), reader.GetGuid(2), reader.GetGuid(3),
+                    ambiente, identidade, conta) ||
+                await reader.ReadAsync(ct))
                 throw new InvalidOperationException("Banco Asaas nao corresponde a conta/ambiente autorizados.");
         }
         catch (SqlException)
