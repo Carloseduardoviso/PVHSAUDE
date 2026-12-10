@@ -79,6 +79,14 @@ internal static class AsaasWebhookTests
             var excessivo = "{\"id\":\"" + new string('a', 34000) + "\"}";
             Check(await Postar(segredo, excessivo) is StatusCodeResult { StatusCode: 413 },
                 "Payload acima de 32 KiB recebe 413 mesmo sem Content-Length");
+            var payloadProducao = payload.Replace("\"payment\":{", "\"environment\":\"Production\",\"payment\":{");
+            Check(await Postar(segredo, payloadProducao) is BadRequestResult,
+                "Webhook declara ambiente Production e e rejeitado antes do SQL");
+            var pagamentoProducao = payload.Replace("\"pay_ensaio\"", "\"pay_ensaio\",\"environment\":\"Production\"");
+            Check(await Postar(segredo, pagamentoProducao) is BadRequestResult,
+                "Pagamento de outro ambiente e rejeitado antes do SQL");
+            Check(!await db.AsaasEventos.AnyAsync(),
+                "Eventos com ambiente divergente nao sao persistidos");
             Check(await Postar(segredo, payload) is OkResult, "Evento autenticado retorna 200");
             Check(await Postar(segredo, payload) is OkResult, "Reentrega de evento retorna 200");
             Check(await db.AsaasEventos.CountAsync() == 1, "Webhook duplicado grava apenas uma vez");

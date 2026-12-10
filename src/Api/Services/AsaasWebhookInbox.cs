@@ -44,6 +44,16 @@ public sealed class AsaasWebhookInbox(Context db, IConfiguration config)
             pagamento.ValueKind != JsonValueKind.Object)
             throw new ArgumentException("Evento sem pagamento.", nameof(payload));
         var cobrancaId = LerString(pagamento, "id", 100);
+        // Campos opcionais de ambiente nunca autorizam troca da instancia.
+        // A origem real e verificada por credencial e GET autenticado.
+        if (payload.TryGetProperty("environment", out var ambienteRecebido) &&
+            (ambienteRecebido.ValueKind != JsonValueKind.String ||
+             ambienteRecebido.GetString() != AsaasEnvironmentPolicy.Sandbox))
+            throw new ArgumentException("Ambiente de webhook divergente.", nameof(payload));
+        if (pagamento.TryGetProperty("environment", out var ambientePagamento) &&
+            (ambientePagamento.ValueKind != JsonValueKind.String ||
+             ambientePagamento.GetString() != AsaasEnvironmentPolicy.Sandbox))
+            throw new ArgumentException("Ambiente do pagamento divergente.", nameof(payload));
 
         // Usar SQL com insert e chave primaria unica. Concorrencia entre
         // instancias e controlada pelo banco, nao apenas pelo EF.

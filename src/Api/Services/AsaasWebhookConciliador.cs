@@ -30,7 +30,8 @@ public sealed class AsaasWebhookConciliador(
         pendente.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         if (pendente.ProcessadoEmUtc.HasValue) return false;
         var referencia = await db.AsaasCobrancas.AsNoTracking()
-            .Where(x => x.CobrancaAsaasId == pendente.CobrancaAsaasId)
+            .Where(x => x.AmbienteAsaas == AsaasEnvironmentPolicy.Sandbox &&
+                        x.CobrancaAsaasId == pendente.CobrancaAsaasId)
             .Select(x => x.ReferenciaExterna)
             .SingleOrDefaultAsync(ct);
         if (referencia is null) return false; // Evento desconhecido: manter pendente.

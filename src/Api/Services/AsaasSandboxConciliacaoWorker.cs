@@ -57,13 +57,14 @@ public sealed class AsaasSandboxConciliacaoWorker(
         // Confirmacoes e estornos sao aplicados conforme status remoto autenticado.
         var eventos = await db.AsaasEventos.AsNoTracking()
             .Where(x =>
+                x.AmbienteAsaas == AsaasEnvironmentPolicy.Sandbox &&
                 (x.Tipo == "PAYMENT_RECEIVED" || x.Tipo == "PAYMENT_CONFIRMED" ||
                  x.Tipo == "PAYMENT_REFUNDED" || x.Tipo == "PAYMENT_REFUND_IN_PROGRESS") &&
                 (x.ProcessadoEmUtc == null ||
                  ((x.Tipo == "PAYMENT_RECEIVED" || x.Tipo == "PAYMENT_CONFIRMED") &&
-                   !db.AsaasBaixas.Any(b => b.CobrancaAsaasId == x.CobrancaAsaasId)) ||
+                   !db.AsaasBaixas.Any(b => b.AmbienteAsaas == AsaasEnvironmentPolicy.Sandbox && b.CobrancaAsaasId == x.CobrancaAsaasId)) ||
                  ((x.Tipo == "PAYMENT_REFUNDED" || x.Tipo == "PAYMENT_REFUND_IN_PROGRESS") &&
-                   db.AsaasBaixas.Any(b => b.CobrancaAsaasId == x.CobrancaAsaasId &&
+                   db.AsaasBaixas.Any(b => b.AmbienteAsaas == AsaasEnvironmentPolicy.Sandbox && b.CobrancaAsaasId == x.CobrancaAsaasId &&
                        b.EstornadoEmUtc == null))))
             .OrderBy(x => x.RecebidoEmUtc)
             .ThenBy(x => x.EventoId)
