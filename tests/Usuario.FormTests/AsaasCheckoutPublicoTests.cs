@@ -33,6 +33,12 @@ internal static class AsaasCheckoutPublicoTests
         {
             await db.Database.MigrateAsync();
             Check(db.Database.GetDbConnection().Database == name, "Checkout publico usa somente banco temporario");
+            // Exemplo EMV/BR Code publicado na referencia oficial do Asaas.
+            const string exemploAsaas = "00020101021226730014br.gov.bcb.pix2551pix-h.asaas.com/pixqrcode/cobv/pay_76575613967995145204000053039865802BR5905ASAAS6009Joinville61088922827162070503***63045E7A";
+            Check(AsaasPixPayloadValidator.Valido(exemploAsaas),
+                "BR Code dinamico de referencia oficial Asaas passa CRC/EMV");
+            Check(!AsaasPixPayloadValidator.Valido(exemploAsaas[..^4] + "FFFF"),
+                "CRC adulterado do exemplo oficial e rejeitado");
             var plano = new Plano("Plano publico", null, 99.90m, Periodicidade.Mensal, null);
             db.Planos.Add(plano);
             await db.SaveChangesAsync();
@@ -139,7 +145,7 @@ internal static class AsaasCheckoutPublicoTests
             var emitted = await service.EmitirAsync(token, "PIX", default);
             Check(emitted?.UrlPagamento == "https://sandbox.asaas.com/i/pagamento-teste",
                 "Checkout entrega apenas link seguro Sandbox");
-            Check(emitted?.Meio == "PIX" && emitted.PixCopiaCola == "000201PIX-SANDBOX-TESTE" &&
+            Check(emitted?.Meio == "PIX" && emitted.PixCopiaCola == "00020126300014br.gov.bcb.pix0108TESTE1235204000053039865802BR5908TESTEPIX6011PORTO VELHO62070503ABC63041869" &&
                 !string.IsNullOrWhiteSpace(emitted.PixQrCodeBase64), "PIX retorna instrucao do Sandbox oficial");
             Check(handler.Calls.Count(x => x.Method == "POST") == 2 &&
                 handler.Calls.Any(x => x.Method == "GET" && x.Path.EndsWith("/pixQrCode")),
@@ -149,19 +155,43 @@ internal static class AsaasCheckoutPublicoTests
                 handler.Calls.Count(x => x.Method == "POST") == 2,
                 "Consulta recupera URL sem repetir POST");
             handler.InvalidInstruction = true;
-            Check((await service.ConsultarAsync(token, default))?.PixQrCodeBase64 is null,
-                "Imagem PIX invalida fica oculta");
+            var instrucaoInvalida = await service.ConsultarAsync(token, default);
+            Check(instrucaoInvalida?.PixQrCodeBase64 is null &&
+                instrucaoInvalida?.PixCopiaCola is null,
+                "Payload PIX malformado nao e apresentado ao beneficiario");
             handler.InvalidInstruction = false;
+            handler.PixCrcInvalido = true;
+            var crcInvalido = await service.ConsultarAsync(token, default);
+            Check(crcInvalido?.PixQrCodeBase64 is null && crcInvalido?.PixCopiaCola is null,
+                "PIX com CRC adulterado nao e apresentado");
+            handler.PixCrcInvalido = false;
+            handler.ExpiracaoPix = DateTimeOffset.UtcNow.AddDays(-1).ToString("O");
+            var pixVencido = await service.ConsultarAsync(token, default);
+            Check(pixVencido?.PixCopiaCola is null && pixVencido?.PixQrCodeBase64 is null,
+                "PIX expirado nao e apresentado");
+            handler.ExpiracaoPix = DateTimeOffset.UtcNow.AddDays(1).ToString("O");
+            Check((await service.ConsultarAsync(token, default))?.PixCopiaCola is not null,
+                "PIX vigente com CRC valido e disponibilizado");
+            var zonaAsaas = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+            handler.ExpiracaoPix = TimeZoneInfo.ConvertTime(
+                DateTimeOffset.UtcNow.AddDays(-1), zonaAsaas).ToString("yyyy-MM-dd HH:mm:ss");
+            Check((await service.ConsultarAsync(token, default))?.PixCopiaCola is null,
+                "Formato de expiracao oficial sem fuso: PIX vencido ocultado");
+            handler.ExpiracaoPix = TimeZoneInfo.ConvertTime(
+                DateTimeOffset.UtcNow.AddDays(1), zonaAsaas).ToString("yyyy-MM-dd HH:mm:ss");
+            Check((await service.ConsultarAsync(token, default))?.PixCopiaCola is not null,
+                "Formato de expiracao oficial sem fuso: PIX vigente aceito");
+            handler.ExpiracaoPix = null;
             handler.Base64NaoPng = true;
             var pixSemPng = await service.ConsultarAsync(token, default);
             Check(pixSemPng?.PixQrCodeBase64 is null &&
-                pixSemPng?.PixCopiaCola == "000201PIX-SANDBOX-TESTE",
+                pixSemPng?.PixCopiaCola == "00020126300014br.gov.bcb.pix0108TESTE1235204000053039865802BR5908TESTEPIX6011PORTO VELHO62070503ABC63041869",
                 "Imagem PNG invalida oculta QR, mas preserva PIX Copia e Cola oficial");
             handler.Base64NaoPng = false;
             handler.SemImagemPix = true;
             var pixSemImagem = await service.ConsultarAsync(token, default);
             Check(pixSemImagem?.PixQrCodeBase64 is null &&
-                pixSemImagem?.PixCopiaCola == "000201PIX-SANDBOX-TESTE",
+                pixSemImagem?.PixCopiaCola == "00020126300014br.gov.bcb.pix0108TESTE1235204000053039865802BR5908TESTEPIX6011PORTO VELHO62070503ABC63041869",
                 "PIX sem imagem remota ainda disponibiliza o codigo de pagamento");
             handler.SemImagemPix = false;
             handler.PaymentStatus = "RECEIVED";
@@ -224,6 +254,8 @@ internal static class AsaasCheckoutPublicoTests
         public bool InvalidInstruction { get; set; }
         public bool Base64NaoPng { get; set; }
         public bool SemImagemPix { get; set; }
+        public bool PixCrcInvalido { get; set; }
+        public string? ExpiracaoPix { get; set; }
         private string? paymentMethod;
         private bool clientExists;
         private bool paymentExists;
@@ -248,10 +280,14 @@ internal static class AsaasCheckoutPublicoTests
             else if (request.RequestUri.AbsolutePath.EndsWith("/payments/pay_teste/pixQrCode"))
             {
                 json = InvalidInstruction ? "{\"payload\":\"INVALID\",\"encodedImage\":\"nao-base64\"}"
-                    : SemImagemPix ? "{\"payload\":\"000201PIX-SANDBOX-TESTE\"}"
-                    : "{\"payload\":\"000201PIX-SANDBOX-TESTE\",\"encodedImage\":\"" +
+                    : SemImagemPix ? "{\"payload\":\"00020126300014br.gov.bcb.pix0108TESTE1235204000053039865802BR5908TESTEPIX6011PORTO VELHO62070503ABC63041869\"}"
+                    : "{\"payload\":\"00020126300014br.gov.bcb.pix0108TESTE1235204000053039865802BR5908TESTEPIX6011PORTO VELHO62070503ABC63041869\",\"encodedImage\":\"" +
                         Convert.ToBase64String(Base64NaoPng ? new byte[24] : Convert.FromBase64String(
                             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==")) + "\"}";
+                if (PixCrcInvalido) json = json.Replace("63041869", "63041868", StringComparison.Ordinal);
+                if (ExpiracaoPix is not null)
+                    json = json.Insert(json.Length - 1, ",\"expirationDate\":" +
+                        JsonSerializer.Serialize(ExpiracaoPix));
             }
             else if (request.RequestUri.AbsolutePath.EndsWith("/payments/pay_teste/identificationField"))
             {

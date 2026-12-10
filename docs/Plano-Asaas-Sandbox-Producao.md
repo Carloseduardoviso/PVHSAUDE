@@ -1,0 +1,93 @@
+# Plano de finalizacao Asaas — Sandbox e Production
+
+## 01.73 — Auditoria de arquitetura (10/12/2026)
+- Clientes AsaasSandboxConsultaClient e AsaasSandboxOperacoesClient usam host Sandbox fixo.
+- Gates Sandbox espalhados por checkout publico, adesao, mensalidade, segunda via, orquestrador, inbox, conciliador, baixa, worker e Web.
+- As quatro entidades Asaas possuem indices sem discriminador de ambiente. Nao reutilizar registros Sandbox em Production.
+- Decisao proposta: deployments e bancos fisicamente separados, com identidade persistente de ambiente/conta validada antes de qualquer operacao Asaas. Nao permitir troca de ambiente em banco existente nem presumir origem de registros legados; inventariar e bloquear ambiguidades. Manter isolamento tambem nas consultas e no financeiro.
+- Credenciais externas ao Git, hosts fixos por ambiente, flags independentes e fail-closed. Nenhuma ativacao nesta etapa.
+
+## Cronograma
+- [x] 01.73 Auditoria de arquitetura e plano
+- [x] 01.74 Configuracao independente e testes negativos
+- [ ] 01.75 Isolamento persistente de ambiente/conta e migracoes revisadas
+- [ ] 01.76 Clientes HTTP por ambiente e validacao de links
+- [ ] 01.77 Vinculacao de clientes e idempotencia
+- [ ] 01.78 PIX
+- [ ] 01.79 Boleto
+- [ ] 01.80 Cartao via checkout hospedado
+- [ ] 01.81 Webhooks autenticados e segregados
+- [ ] 01.82 Conciliacao e baixa automatica
+- [ ] 01.83 Cancelamentos e estornos autorizados
+- [ ] 01.84 Monitoramento e auditoria
+- [ ] 01.85 Homologacao externa Sandbox ponta a ponta
+- [ ] 01.86 Regressao e seguranca
+- [ ] 01.87 Configuracao Production e gate de infraestrutura
+- [ ] 01.88 Homologacao controlada Production com autorizacao especifica
+- [ ] 01.89 Aceite final
+
+Proxima etapa: 01.74. Nao habilitar operacoes Production antes do isolamento persistente, aceite Sandbox, backup restaurado e autorizacao de implantacao. WhatsApp permanece pausado. Nenhuma chamada externa, migration ou alteracao financeira realizada na auditoria.
+
+## Etapa 01.74 — Configuracao separada e validacao fail-closed (10/12/2026)
+- Adicionada `src/Api/Services/AsaasEnvironmentPolicy.cs`: URLs oficiais fixas por ambiente, slots `Asaas:Sandbox:ApiKey` e `Asaas:Production:ApiKey`, verificacao de prefixos (`$aact_hmlg_` e `$aact_prod_`) e recusa de combinacoes inseguras. Slots novos sao de preparacao, sem mudar clientes HTTP Sandbox legados.
+- `src/Api/Program.cs` valida a secao Asaas na inicializacao, quando presente; falha antes de iniciar a API em configuracao inconsistente. O endpoint Production ainda nao e utilizado por nenhum cliente e nao executa HTTP.
+- Production com `Asaas:Enabled=true` permanece **explicitamente bloqueada** ate segregacao persistente, migracoes, testes e autorizacao. Flags de Sandbox e `Asaas:ApiKey` legado nao podem ser usados na instancia Production. Nenhuma configuracao e habilitada por padrao.
+- Testes isolados `--asaas-ambientes`: 15 PASS cobrindo endpoints fixos, ausencia de confianca cruzada, flags, divergencia de credenciais, valores de ambiente e bloqueio da Production ativa. Build da solucao e projeto de testes Release: 0 erros e 0 avisos.
+- Configurar segredos exclusivamente em armazenamento protegido separado por implantacao. O slot legado `Asaas:ApiKey` segue usado por clientes Sandbox e precisa ser migrado na 01.76 sem regressao. As chaves dos novos slots **nao** sao carregadas automaticamente pelos clientes atuais.
+- OBSERVACAO DE SEGURANCA: existe senha SMTP preenchida no arquivo de desenvolvimento versionado. Valor nao incluido neste relatorio; antes de producao, retirar do versionamento/rotacionar credencial e avaliar historico Git. Nao comitar novas credenciais.
+- Nao houve alteracao de banco, migracao, webhook, worker ativo, requisicao financeira ou ativacao de Production. Proxima etapa: 01.75 isolamento por ambiente e conta, incluindo plano de dados legados e verificacao transacional.
+- Fontes Asaas: https://docs.asaas.com/reference/comece-por-aqui e https://docs.asaas.com/docs/autentica%C3%A7%C3%A3o-1 .
+
+## Etapa 01.75 — Isolamento persistente, implementacao parcial (10/12/2026)
+
+- Entidades locais `AsaasClienteVinculo`, `AsaasCobrancaVinculo`, `AsaasEventoWebhook` e `AsaasBaixaFinanceira` recebem `AmbienteAsaas`. A migration `20261210201456_AsaasAmbienteSegregacao` acrescenta as quatro colunas e restricoes de dominio, com valor inicial Sandbox para o legado (historicamente exclusivo de homologacao). **Antes de aplicar em qualquer banco existente, revisar os registros legados; o valor padrao nao e comprovante de origem.**
+- A migration contem `AsaasAmbienteBanco`, tabela de identidade persistente singleton (Id=1), com AmbienteAsaas, DatabaseIdentity e ContaAsaasIdentidade. **Nao insere marcador automatico**. A identidade da conta neste momento e um identificador INTERNO vinculado a implantacao, nao prova de titularidade remota Asaas; a identidade remota precisa ser conferida na homologacao da API.
+- `AsaasDatabaseGuard.VerificarAsync` usa consulta SQL somente leitura e compara os tres valores. `src/Api/Program.cs` executa esse gate ANTES do `Database.MigrateAsync`, quando `Asaas:Enabled=true`. Banco sem marcador, divergente, inacessivel ou com ambiente errado impede iniciar a integracao. Produção continua bloqueada pelo gate 01.74.
+- Configuracoes esperadas para instancia Sandbox habilitada: `Asaas:DatabaseIdentity` e `Asaas:Sandbox:AccountIdentity` (GUIDs nao vazios), alem de todas as demais restricoes preexistentes. O marcador deve ser provisionado somente pelo operador autorizado DEPOIS de revisar backup, banco alvo, credenciais, conta Sandbox e schema.
+- Na revisao de migracoes ocorreu desenvolvimento PARALELO do modulo MenuCredenciamento, no mesmo repositório. Foram separadas as operacoes SQL das migrations `AsaasAmbienteSegregacao` e `MenusCredenciamento`. O SQL gerado offline mostrou duas migrations distintas. A migration `CredenciadoMenuDinamico` tambem pertence ao trabalho paralelo; nao a editar para concluir Asaas.
+- Validacoes: projeto de testes compilou com 0 erros (2 avisos no `CredenciadoService`, trabalho paralelo); `--asaas-ambientes` **23 PASS**, inclusive comparacao incorreta de banco/conta/ambiente; regressao 01.74 anterior: **16 suites/262 PASS** mais mocks offline. Nova suite `--asaas-sql` NAO concluiu: EF Core `PendingModelChangesWarning`, causado por modificacoes de modelo simultaneas ainda sem migration final. Nao suprimir o aviso.
+- Pendencias de aceite da 01.75: estabilizar as migrations do outro modulo, executar novamente migrations em banco LocalDB DESCARTAVEL e testes Asaas SQL/webhook; revisar backfill do legado e testar gate com marcador real em banco isolado, sem ativar operacoes externas.
+- Nao houve `database update` ou alteracao no banco principal, cobranca, webhook externo, worker, habilitacao Production, commit ou push nesta etapa. Nao executar API com `Asaas:Enabled=true` antes de provisionar a identidade no SQL sob aprovacao.
+- Proxima etapa de codigo apos validar isolamento: 01.76, clientes HTTP por ambiente e validacao de links. Producao permanece desabilitada.
+
+## Etapa 01.76 — Endpoints oficiais, clientes HTTP e transicao de credenciais (10/12/2026)
+
+- Confirmadas URLs oficiais em https://docs.asaas.com/reference/comece-por-aqui: Sandbox `https://api-sandbox.asaas.com/v3`; Production `https://api.asaas.com/v3`. Chaves e contas independentes.
+- `AsaasApiRequestPolicy.CriarUri` centraliza geracao das URIs de cada ambiente a partir de caminho relativo, exige HTTPS/host oficial e caminho sob `/v3/`; bloqueia caminhos absolutos, caminhos de fuga, fragmentos e enderecos maliciosos. A selecao do endpoint Production **nao** ativa seu uso HTTP.
+- `ExigirChaveSandbox`, `TemChaveSandbox` e `TemChaveHomologacaoSandbox` suportam a migracao controlada de `Asaas:ApiKey` para `Asaas:Sandbox:ApiKey`, sem compartilhar chaves com Production. Se ambos existirem e forem diferentes, interrompe operacao em vez de escolher arbitrariamente. Nova chave exclusiva Sandbox pode ser usada quando a instancia estiver homologada e a identidade SQL estiver verificada.
+- Clientes `AsaasSandboxConsultaClient` e `AsaasSandboxOperacoesClient` utilizam politica central de URI/credencial. Rotas existentes e `access_token` mantidos, sem alterar fluxo transacional ou executar chamadas externas.
+- Gates dos servicos de adesao, orquestracao, mensalidades, checkout publico, conciliacao, baixa e worker reconhecem o slot Sandbox separado sem abrir Production. Webhook rejeita token que seja igual a chave antiga **ou nova**.
+- A configuracao `Asaas:Environment=Production` com `Asaas:Enabled=true` continua intencionalmente BLOQUEADA. **Ainda nao foi criado cliente HTTP operacional Production**, cuja liberacao depende de fechar segregacao dos dados, homologacao Sandbox e trilha de autorizacao. Nao adicionar chave real em `appsettings`/Git.
+- Testes unitarios `--asaas-ambientes`: 39 PASS (inclui 7 rotas inseguras, dois hosts oficiais, chaves legadas e novas e rejeicoes cruzadas). `--asaas`: PASS da infraestrutura de cliente e controles transacionais. Testes separados em `--asaas-sql` e `--asaas-webhook` verificam isolamento e deduplicacao em LocalDB descartavel.
+- Validacao do marcador SQL em `AsaasReservaSqlTests`: banco sem identidade rejeitado; identidade correta aceita; banco ou conta divergentes rejeitados. Nenhum banco operacional modificado.
+- Trabalho paralelo de menus no mesmo repositório permanece intacto; nao executar commit abrangente que inclua arquivos de outro modulo.
+- Proximo bloqueio de entrega Production: inventario de registros legados, assinatura do SQL aplicado, confirmacao de conta Asaas por API autorizada, webhook HTTPS externo e teste ponta a ponta PIX/boleto/cartao. Liberacao financeira real somente apos aceite especifico.
+
+## Verificacao consolidada — 10/12/2026
+
+- Regressoes anteriores repetidas com sucesso: `Testar-Regressao-Asaas-Offline.ps1 -PularCompilacao` => **16 suites, 266 verificacoes, 2 preflights mock, exit 0**. Essa execucao antecedeu os ultimos testes novos de slot e token.
+- Build Release da solucao e do projeto de testes: **0 erros, 0 avisos**; depois do build do projeto de testes, suites `--asaas-ambientes`, `--asaas` e `--asaas-webhook` aprovadas com `LATEST_TEST_ASSEMBLY_OK`. Incluem verificacao HTTP por `Asaas:Sandbox:ApiKey` e rejeicao do mesmo valor como token de webhook.
+- Novo teste em `AsaasReservaSqlTests` validou a tabela persistente `AsaasAmbienteBanco` em banco descartavel, rejeitando falta de marcador, banco divergente e conta divergente. Teste `--asaas-sql` passou com retorno 0.
+- Gerado o script idempotente APENAS da migration Asaas em `docs/sql/AsaasAmbienteSegregacao-REVISAR-NAO-EXECUTAR.sql`. **Nao executar** sem backup, inventario de legado e revisao de DBA. Nenhum migration update ou requisicao Asaas externo ocorreu.
+- A 01.75 tem implementacao/testes locais aprovados, mas permanece com aceite de implantacao pendente (legado, identidades reais e ambiente-alvo). A 01.76 tem clientes Sandbox e selecao de URI por ambiente implementados/testados, mas CLIENTE Production continua nao operacional ate as etapas de homologacao e liberacao.
+- Asaas Production e operacoes financeiras reais continuam desligadas. Nao realizar commit de mudancas do modulo paralelo de credenciamento inadvertidamente.
+
+## Etapa 01.77 — Reforco de vinculacao, idempotencia e ambiente (10/12/2026)
+
+- Reutilizada a infraestrutura ja existente de reservas transacionais `sp_getapplock`, referencias externas estaveis, consulta por `externalReference` antes de POST e estado `ReconciliacaoPendente` depois de tentativa incerta. Nao repetir POST apos timeout nem trocar cliente/cobranca remota vinculada.
+- Nas quatro entidades `AsaasClienteVinculo`, `AsaasCobrancaVinculo`, `AsaasEventoWebhook` e `AsaasBaixaFinanceira`, introduzido `ExigirAmbiente`. Servicos de adesao, reserva, conciliacao, baixas, consulta de segunda via e pagamentos de mensalidade rejeitam vinculos divergentes; consultas por pagador em conciliacao/baixa passam a exigir `AmbienteAsaas = Sandbox`.
+- Testes unitarios `--asaas` incluem rejeicao explicita de ambiente divergente em cliente, cobranca, evento e baixa, compilados com **0 erros e 0 avisos**. Passaram testes de ambiente, persistencia e mock HTTP sem requisicoes externas.
+- Regressao alvo: **7 suites PASS**: `--asaas-sql`, `--asaas-conciliacao`, `--asaas-baixa`, `--asaas-adesao`, `--asaas-webhook`, `--asaas-mensalidade-checkout` e `--asaas-segunda-via`. LocalDB descartavel e HTTP simulado, sem chamadas reais ou mudancas no banco de producao.
+- Status: **codigo da 01.77 implementado e testes locais aprovados**, ainda sem aceite de ambiente externo. Etapas de SQL/identidade e HTTPS de homologacao/Production pendentes. Nao habilitar operacoes reais e nao criar conta ou chave de producao automaticamente.
+- Proximo foco de desenvolvimento: 01.78 — finalizacao PIX no Sandbox, com homologacao ponta a ponta antes de habilitar Produção. Nenhuma migracao operacional, commit ou push executado nesta etapa por coexistirem alteracoes do modulo de credenciamento no mesmo working tree.
+
+## Etapa 01.78 — Reforco da exibicao e recuperacao de PIX Sandbox (10/12/2026)
+
+- O checkout de adesao e a segunda via ja recuperavam as instrucoes PIX da cobranca vinculada por `GET /v3/payments/{id}/pixQrCode`; esta etapa adiciona `AsaasPixPayloadValidator` ao cliente `AsaasSandboxOperacoesClient`, antes de retornar o texto ou a imagem para a interface. Apenas valida, nao cria PIX nem altera valores.
+- Valida a estrutura TLV EMV/BR Code, a indicacao `br.gov.bcb.pix` e o CRC-16/CCITT-FALSE completo. Recusa texto truncado, caracteres de controle, CRC divergente e instrucao malformada. Exemplo BR Code do contrato OpenAPI do Asaas testado. A imagem continua com validacao de assinatura PNG; payload valido pode ser apresentado sem imagem valida.
+- Verifica `expirationDate` quando retornado. Suporta data com fuso explicito, data simples e o formato documentado pelo Asaas `yyyy-MM-dd HH:mm:ss` sem fuso, interpretado como horario civil `America/Sao_Paulo` e nunca como fuso local do servidor. Datas nao reconhecidas ou ja expiradas ocultam texto e imagem. **Revalidar no Sandbox externo a timezone e a disponibilidade desse campo**.
+- O codigo da fatura e exibido apenas se vinculo, pagador, valor, status, modalidade e URL HTTPS oficial permanecerem consistentes. Consulta nao cria cobranca; evento/webhook sozinho nao confirma pagamento, e nenhuma carteira e liberada ao abrir uma fatura.
+- Atualizados os fixtures offline do checkout e da segunda via para BR Code valido com CRC. Testes negativos para payload malformado, CRC adulterado, data expirada em ISO e no formato sem fuso, data futura e imagem invalida.
+- Testes executados em LocalDB descartavel com HTTP simulado: build Release `Usuario.FormTests` com **0 erros e 0 avisos**; suites `--asaas-checkout-publico`, `--asaas-segunda-via` e `--asaas-meios` aprovadas, retorno 0. Nao foi realizada chamada externa nem movimentacao financeira. Outros testes completos do modulo permanecem disponiveis para a regressao final.
+- **Etapa 01.78 concluida somente no codigo local**, sem homologacao externa de PIX (criacao e pagamento Sandbox, webhook HTTPS, confirmacao e conciliacao). A ativacao financeira Production continua bloqueada; nenhum banco operacional recebeu migrations nesta etapa.
+- Proximo desenvolvimento: 01.79 — revisar codigo de boleto; 01.78 permanece com aceite de homologacao externo pendente. Referencia: https://docs.asaas.com/reference/obter-qr-code-para-pagamentos-via-pix

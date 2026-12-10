@@ -18,7 +18,6 @@ public sealed record AsaasCobrancaResumo(string Id, string ReferenciaExterna, st
 /// </summary>
 public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration config)
 {
-    private static readonly Uri BaseSandbox = new("https://api-sandbox.asaas.com/v3/");
 
     private string ExigirCredencial(bool escrita)
     {
@@ -27,10 +26,7 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
             throw new InvalidOperationException("Operacoes Asaas indisponiveis fora do Sandbox habilitado.");
         if (escrita && !config.GetValue<bool>("Asaas:SandboxWritesEnabled"))
             throw new InvalidOperationException("Criacao de registros Asaas Sandbox desabilitada.");
-        var chave = config["Asaas:ApiKey"];
-        if (string.IsNullOrWhiteSpace(chave))
-            throw new InvalidOperationException("Chave de API do Sandbox nao configurada.");
-        return chave;
+        return AsaasApiRequestPolicy.ExigirChaveSandbox(config);
     }
 
     private static string ReferenciaCliente(Guid vinculoId)
@@ -49,7 +45,7 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
 
     private HttpRequestMessage Preparar(HttpMethod metodo, string caminho, string chave, object? corpo = null)
     {
-        var request = new HttpRequestMessage(metodo, new Uri(BaseSandbox, caminho));
+        var request = new HttpRequestMessage(metodo, AsaasApiRequestPolicy.CriarUri(AsaasEnvironmentPolicy.Sandbox, caminho));
         request.Headers.TryAddWithoutValidation("access_token", chave);
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("PVHSAUDE", "1.0"));
         if (corpo is not null) request.Content = JsonContent.Create(corpo);
@@ -124,7 +120,10 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
         {
             string? codigo = raiz.TryGetProperty("payload", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
             string? imagem = raiz.TryGetProperty("encodedImage", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString() : null;
-            if (codigo?.Length is not (> 0 and <= 4096))
+            string? expira = raiz.TryGetProperty("expirationDate", out var e) && e.ValueKind == JsonValueKind.String
+                ? e.GetString() : null;
+            if (!AsaasPixPayloadValidator.Valido(codigo) ||
+                !AsaasPixPayloadValidator.ExpiracaoValida(expira, DateTimeOffset.UtcNow))
                 return (null, null, null);
             // O payload PIX validado pode ser copiado mesmo sem imagem fornecida pelo Asaas.
             // Nunca construir QR ou renderizar Base64 invalido como PNG.
@@ -203,6 +202,7 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
         string clienteAsaasId, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(vinculo);
+        vinculo.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         ValidarReferenciaCobranca(vinculo.ReferenciaExterna);
         if (vinculo.Estado != "Pendente" || vinculo.CobrancaAsaasId is not null)
             throw new InvalidOperationException("Cobranca precisa de reconciliacao; nao repetir criacao.");

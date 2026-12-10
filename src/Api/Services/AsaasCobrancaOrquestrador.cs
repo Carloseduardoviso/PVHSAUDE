@@ -23,6 +23,7 @@ public sealed class AsaasCobrancaReservaStore(Context db)
             || (intencaoVendaId.HasValue && x.IntencaoVendaId == intencaoVendaId), ct);
         if (existente is not null)
         {
+            existente.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
             if (existente.SolicitacaoId != proposta.SolicitacaoId ||
                 existente.MensalidadeId != proposta.MensalidadeId ||
                 existente.IntencaoVendaId != proposta.IntencaoVendaId ||
@@ -74,6 +75,7 @@ public sealed class AsaasCobrancaReservaStore(Context db)
         await using var tx = await BloquearAsync("solicitacao:" + solicitacaoId.ToString("N"), ct);
         var existente = await db.AsaasCobrancas.SingleOrDefaultAsync(x => x.SolicitacaoId == solicitacaoId, ct)
             ?? throw new InvalidOperationException("Reserva Asaas nao encontrada.");
+        existente.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         var primeiro = existente.Estado == "Pendente";
         if (primeiro)
         {
@@ -96,6 +98,7 @@ public sealed class AsaasCobrancaReservaStore(Context db)
         await using var tx = await BloquearAsync("solicitacao:" + solicitacaoId.ToString("N"), ct);
         var registro = await db.AsaasCobrancas.SingleOrDefaultAsync(x => x.SolicitacaoId == solicitacaoId, ct)
             ?? throw new InvalidOperationException("Reserva Asaas nao encontrada.");
+        registro.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         if (registro.Estado == "Pendente")
             throw new InvalidOperationException("Envio nao foi preparado antes da confirmacao.");
         registro.VincularCobranca(cobrancaExternaId);
@@ -132,7 +135,7 @@ public sealed class AsaasCobrancaOrquestrador(
         if (!config.GetValue<bool>("Asaas:Enabled") ||
             !string.Equals(config["Asaas:Environment"], "Sandbox", StringComparison.Ordinal) ||
             !config.GetValue<bool>("Asaas:SandboxWritesEnabled") ||
-            string.IsNullOrWhiteSpace(config["Asaas:ApiKey"]))
+            !AsaasApiRequestPolicy.TemChaveSandbox(config))
             throw new InvalidOperationException("Execucao de cobrancas indisponivel fora do Asaas Sandbox habilitado.");
         if (string.IsNullOrWhiteSpace(clienteAsaasId) || clienteAsaasId.Length > 100 ||
             !clienteAsaasId.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))

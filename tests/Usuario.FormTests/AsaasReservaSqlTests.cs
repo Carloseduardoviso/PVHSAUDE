@@ -32,6 +32,31 @@ internal static class AsaasReservaSqlTests
         {
             await db.Database.MigrateAsync();
             Check(db.Database.GetDbConnection().Database == nomeBanco, "SQL usa somente banco temporario");
+            // Gate de identidade validado no proprio LocalDB descartavel.
+            var identidadeBanco = Guid.NewGuid();
+            var identidadeConta = Guid.NewGuid();
+            IConfiguration ConfiguracaoBanco(Guid banco, Guid conta) => new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Asaas:Enabled"] = "true",
+                    ["Asaas:Environment"] = "Sandbox",
+                    ["Asaas:DatabaseIdentity"] = banco.ToString(),
+                    ["Asaas:Sandbox:AccountIdentity"] = conta.ToString(),
+                    ["ConnectionStrings:DefaultConnection"] = cs
+                }).Build();
+            await Rejeitar(() => AsaasDatabaseGuard.VerificarAsync(
+                ConfiguracaoBanco(identidadeBanco, identidadeConta)),
+                "Banco temporario sem identidade Asaas nao inicia integracao");
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO dbo.AsaasAmbienteBanco (Id, AmbienteAsaas, DatabaseIdentity, ContaAsaasIdentidade) VALUES ({1}, {"Sandbox"}, {identidadeBanco}, {identidadeConta})");
+            await AsaasDatabaseGuard.VerificarAsync(ConfiguracaoBanco(identidadeBanco, identidadeConta));
+            Check(true, "Banco temporario com identidade correta autorizado");
+            await Rejeitar(() => AsaasDatabaseGuard.VerificarAsync(
+                ConfiguracaoBanco(Guid.NewGuid(), identidadeConta)),
+                "Identidade divergente do banco SQL rejeitada");
+            await Rejeitar(() => AsaasDatabaseGuard.VerificarAsync(
+                ConfiguracaoBanco(identidadeBanco, Guid.NewGuid())),
+                "Identidade divergente da conta Asaas rejeitada");
             var hoje = new DateTime(2026, 12, 5);
             var plano = new Plano("Teste Asaas", null, 89.90m, Periodicidade.Mensal, null);
             var beneficiario = new Beneficiario("Pagador teste", "00000000000",

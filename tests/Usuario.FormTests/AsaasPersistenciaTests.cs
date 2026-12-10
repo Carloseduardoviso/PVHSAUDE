@@ -20,6 +20,9 @@ internal static class AsaasPersistenciaTests
         Reject<ArgumentException>(() => new AsaasClienteVinculo(null, null), "Asaas exige responsavel financeiro");
         Reject<ArgumentException>(() => new AsaasClienteVinculo(Guid.NewGuid(), Guid.NewGuid()), "Asaas nao mistura beneficiario e intencao");
         var cliente = new AsaasClienteVinculo(Guid.NewGuid(), null);
+        cliente.ExigirAmbiente("Sandbox");
+        Reject<InvalidOperationException>(() => cliente.ExigirAmbiente("Production"),
+            "Vinculo de cliente bloqueia ambiente divergente");
         cliente.VincularCliente("cus_sandbox");
         Check(cliente.ClienteAsaasId == "cus_sandbox", "Asaas identifica cliente externo");
         Reject<InvalidOperationException>(() => cliente.VincularCliente("cus_outro"), "Asaas impede troca silenciosa do cliente");
@@ -28,6 +31,9 @@ internal static class AsaasPersistenciaTests
         var cobranca = new AsaasCobrancaVinculo(solicitacao, Guid.NewGuid(), null, 29.90m,
             new DateTime(2027, 1, 15), "PIX");
         Check(cobranca.ReferenciaExterna == "pvh-" + solicitacao.ToString("N"), "Asaas referencia externa deterministica");
+        cobranca.ExigirAmbiente("Sandbox");
+        Reject<InvalidOperationException>(() => cobranca.ExigirAmbiente("Production"),
+            "Vinculo de cobranca bloqueia ambiente divergente");
         cobranca.MarcarResultadoIncerto();
         Check(cobranca.Estado == "ReconciliacaoPendente", "Timeout exige reconciliacao antes de repetir criacao");
         cobranca.VincularCobranca("pay_sandbox");
@@ -39,6 +45,13 @@ internal static class AsaasPersistenciaTests
             new DateTime(2027, 1, 15), "CASH"), "Asaas restringe meios de pagamento");
 
         var evento = new AsaasEventoWebhook("evt_sandbox", "PAYMENT_RECEIVED", "pay_sandbox");
+        evento.ExigirAmbiente("Sandbox");
+        Reject<InvalidOperationException>(() => evento.ExigirAmbiente("Production"),
+            "Evento de webhook bloqueia ambiente divergente");
+        var baixa = new AsaasBaixaFinanceira(cobranca, "evt_sandbox");
+        baixa.ExigirAmbiente("Sandbox");
+        Reject<InvalidOperationException>(() => baixa.ExigirAmbiente("Production"),
+            "Baixa financeira bloqueia ambiente divergente");
         evento.ConfirmarProcessamento();
         Reject<InvalidOperationException>(() => evento.ConfirmarProcessamento(), "Asaas impede processar evento novamente");
 

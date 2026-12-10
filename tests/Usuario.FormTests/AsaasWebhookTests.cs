@@ -54,6 +54,13 @@ internal static class AsaasWebhookTests
                     ["Asaas:SandboxWebhooksEnabled"] = "true", ["Asaas:WebhookAuthToken"] = segredo,
                     ["Asaas:ApiKey"] = segredo
                 }).Build()).ValidarToken(segredo), "Webhook nao aceita token igual a chave da API");
+            Check(!new AsaasWebhookInbox(db, new ConfigurationBuilder().AddInMemoryCollection(
+                new Dictionary<string, string?> {
+                    ["Asaas:Enabled"] = "true", ["Asaas:Environment"] = "Sandbox",
+                    ["Asaas:SandboxWebhooksEnabled"] = "true", ["Asaas:WebhookAuthToken"] = segredo,
+                    ["Asaas:Sandbox:ApiKey"] = segredo
+                }).Build()).ValidarToken(segredo),
+                "Webhook rejeita token igual ao novo slot da chave Sandbox");
             var eventoId = "evt_" + Guid.NewGuid().ToString("N");
             var payload = "{\"id\":\"" + eventoId + "\",\"event\":\"PAYMENT_RECEIVED\",\"payment\":{\"id\":\"pay_ensaio\"}}";
             async Task<IActionResult> Postar(string? token, string body)

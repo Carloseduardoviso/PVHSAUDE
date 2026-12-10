@@ -31,6 +31,7 @@ public sealed class AsaasSegundaViaBeneficiarioService(Context db, AsaasSandboxO
             mensalidade.Contrato.DataCancelamento is not null) return null;
         var cobranca = await db.AsaasCobrancas.AsNoTracking()
             .SingleOrDefaultAsync(x => x.MensalidadeId == mensalidadeId, ct);
+        if (cobranca is not null) cobranca.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         if (cobranca?.Estado != "Criada" || string.IsNullOrWhiteSpace(cobranca.CobrancaAsaasId) ||
             cobranca.Vencimento.Date != mensalidade.DataVencimento.Date || cobranca.Valor != mensalidade.Valor)
             return null;

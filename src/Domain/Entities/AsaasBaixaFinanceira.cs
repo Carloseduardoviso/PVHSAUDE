@@ -6,6 +6,8 @@ namespace PVHSAUDE.Domain.Entities;
 /// </summary>
 public sealed class AsaasBaixaFinanceira
 {
+    // Registro legado pertence apenas ao Sandbox; nao converter automaticamente em producao.
+    public string AmbienteAsaas { get; private set; } = "Sandbox";
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid AsaasCobrancaVinculoId { get; private set; }
     public Guid? MensalidadeId { get; private set; }
@@ -33,6 +35,12 @@ public sealed class AsaasBaixaFinanceira
         EventoConfirmacaoId = eventoConfirmacaoId;
         Valor = cobranca.Valor;
         Meio = cobranca.Meio;
+    }
+
+    public void ExigirAmbiente(string ambiente)
+    {
+        if (!string.Equals(AmbienteAsaas, ambiente, StringComparison.Ordinal))
+            throw new InvalidOperationException("Baixa Asaas pertence a outro ambiente.");
     }
 
     public void Estornar(string eventoEstornoId)

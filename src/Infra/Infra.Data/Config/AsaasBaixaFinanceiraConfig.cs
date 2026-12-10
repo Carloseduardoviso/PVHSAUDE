@@ -15,6 +15,7 @@ public sealed class AsaasBaixaFinanceiraConfig : IEntityTypeConfiguration<AsaasB
         b.Property(x => x.EventoConfirmacaoId).HasMaxLength(150).IsRequired();
         b.Property(x => x.EventoEstornoId).HasMaxLength(150);
         b.Property(x => x.Meio).HasMaxLength(30).IsRequired();
+        b.Property(x => x.AmbienteAsaas).HasMaxLength(16).IsRequired().HasDefaultValue("Sandbox");
         b.Property(x => x.Valor).HasPrecision(18, 2);
         b.HasIndex(x => x.AsaasCobrancaVinculoId).IsUnique();
         b.HasIndex(x => x.CobrancaAsaasId).IsUnique();
@@ -31,6 +32,7 @@ public sealed class AsaasBaixaFinanceiraConfig : IEntityTypeConfiguration<AsaasB
         b.ToTable(t =>
         {
             t.HasCheckConstraint("CK_AsaasBaixa_Valor", "[Valor] > 0");
+            t.HasCheckConstraint("CK_AsaasBaixa_Ambiente", "[AmbienteAsaas] IN ('Sandbox','Production')");
             t.HasCheckConstraint("CK_AsaasBaixa_Origem",
                 "([MensalidadeId] IS NOT NULL AND [IntencaoVendaId] IS NULL) OR ([MensalidadeId] IS NULL AND [IntencaoVendaId] IS NOT NULL)");
             t.HasCheckConstraint("CK_AsaasBaixa_Estorno",

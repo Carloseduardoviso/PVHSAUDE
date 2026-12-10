@@ -10,7 +10,6 @@ namespace PVHSAUDE.Api.Services;
 /// </summary>
 public sealed class AsaasSandboxConsultaClient(HttpClient http, IConfiguration configuration)
 {
-    private static readonly Uri SandboxBase = new("https://api-sandbox.asaas.com/v3/");
 
     public async Task<JsonDocument> ConsultarCobrancaAsync(string identificador, CancellationToken ct)
     {
@@ -18,15 +17,13 @@ public sealed class AsaasSandboxConsultaClient(HttpClient http, IConfiguration c
             !string.Equals(configuration["Asaas:Environment"], "Sandbox", StringComparison.Ordinal))
             throw new InvalidOperationException("Consulta ao Asaas desabilitada ou fora do Sandbox.");
 
-        var apiKey = configuration["Asaas:ApiKey"];
-        if (string.IsNullOrWhiteSpace(apiKey))
-            throw new InvalidOperationException("Credencial Asaas Sandbox nao configurada.");
+        var apiKey = AsaasApiRequestPolicy.ExigirChaveSandbox(configuration);
 
         if (string.IsNullOrWhiteSpace(identificador) || identificador.Length > 100 ||
             !identificador.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
             throw new ArgumentException("Identificador de cobranca invalido.", nameof(identificador));
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(SandboxBase, "payments/" + identificador));
+        using var request = new HttpRequestMessage(HttpMethod.Get, AsaasApiRequestPolicy.CriarUri(AsaasEnvironmentPolicy.Sandbox, "payments/" + identificador));
         request.Headers.TryAddWithoutValidation("access_token", apiKey);
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("PVHSAUDE", "1.0"));
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);

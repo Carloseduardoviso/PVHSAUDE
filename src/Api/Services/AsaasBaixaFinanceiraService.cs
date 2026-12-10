@@ -24,12 +24,13 @@ public sealed class AsaasBaixaFinanceiraService(
             !config.GetValue<bool>("Asaas:SandboxWebhooksEnabled") ||
             !config.GetValue<bool>("Asaas:SandboxFinancialPostingEnabled") ||
             !string.Equals(config["Asaas:Environment"], "Sandbox", StringComparison.Ordinal) ||
-            string.IsNullOrWhiteSpace(config["Asaas:ApiKey"]))
+            !AsaasApiRequestPolicy.TemChaveSandbox(config))
             throw new InvalidOperationException("Baixa automatica Asaas Sandbox desabilitada.");
 
         var eventoPendente = await db.AsaasEventos.AsNoTracking()
             .SingleOrDefaultAsync(x => x.EventoId == eventoId, ct)
             ?? throw new InvalidOperationException("Evento nao encontrado.");
+        eventoPendente.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         if (!eventoPendente.ProcessadoEmUtc.HasValue) return false;
         var permiteConfirmacao = eventoPendente.Tipo is "PAYMENT_RECEIVED" or "PAYMENT_CONFIRMED";
         var permiteEstorno = eventoPendente.Tipo is "PAYMENT_REFUNDED" or "PAYMENT_REFUND_IN_PROGRESS";
@@ -38,6 +39,7 @@ public sealed class AsaasBaixaFinanceiraService(
         var cobrancaPendente = await db.AsaasCobrancas.AsNoTracking()
             .SingleOrDefaultAsync(x => x.CobrancaAsaasId == eventoPendente.CobrancaAsaasId, ct);
         if (cobrancaPendente is null) return false;
+        cobrancaPendente.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
 
         // Consulta novamente a API autenticada: webhook sozinho nao demonstra pagamento.
         var remoto = await asaas.BuscarCobrancaAsync(cobrancaPendente.ReferenciaExterna, ct);
@@ -73,6 +75,8 @@ public sealed class AsaasBaixaFinanceiraService(
         var cobranca = await db.AsaasCobrancas
             .SingleOrDefaultAsync(x => x.Id == cobrancaPendente.Id, ct);
         var evento = await db.AsaasEventos.SingleAsync(x => x.EventoId == eventoId, ct);
+        if (cobranca is not null) cobranca.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
+        evento.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         if (cobranca is null || !evento.ProcessadoEmUtc.HasValue ||
             cobranca.CobrancaAsaasId != remoto.Id || cobranca.Estado != "Criada")
             return false;
@@ -86,6 +90,7 @@ public sealed class AsaasBaixaFinanceiraService(
             beneficiarioId = mensalidade?.Contrato.BeneficiarioId;
         }
         var vinculoCliente = await db.AsaasClientes.AsNoTracking().AnyAsync(x =>
+            x.AmbienteAsaas == AsaasEnvironmentPolicy.Sandbox &&
             x.ClienteAsaasId == remoto.ClienteId &&
             (beneficiarioId.HasValue
                 ? x.BeneficiarioId == beneficiarioId && x.IntencaoVendaId == null
@@ -95,6 +100,7 @@ public sealed class AsaasBaixaFinanceiraService(
         var baixa = await db.AsaasBaixas.SingleOrDefaultAsync(x =>
             x.AsaasCobrancaVinculoId == cobranca.Id, ct);
 
+        if (baixa is not null) baixa.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         if (permiteConfirmacao)
         {
             if (baixa is not null) return false;

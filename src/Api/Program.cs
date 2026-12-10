@@ -18,6 +18,13 @@ using System.Threading.RateLimiting;
 
 
 var builder = WebApplication.CreateBuilder(args);
+// Validacao sem chamadas externas: nao iniciar API com ambientes Asaas misturados.
+if (builder.Configuration.GetSection("Asaas").Exists())
+{
+    AsaasEnvironmentPolicy.Validate(builder.Configuration);
+    // Fail-closed ANTES de Database.MigrateAsync: impedir mistura de contas/bancos.
+    await AsaasDatabaseGuard.VerificarAsync(builder.Configuration);
+}
 var pastaAuditoria = builder.Configuration["AuditoriaSeguranca:Diretorio"];
 if (string.IsNullOrWhiteSpace(pastaAuditoria))
     pastaAuditoria = Path.Combine(builder.Environment.ContentRootPath, "logs", "seguranca");

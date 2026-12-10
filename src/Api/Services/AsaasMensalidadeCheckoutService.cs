@@ -17,7 +17,7 @@ public sealed class AsaasMensalidadeCheckoutService(Context db,
         config["Asaas:Environment"] == "Sandbox" &&
         config.GetValue<bool>("Asaas:SandboxWritesEnabled") &&
         config.GetValue<bool>("Asaas:SandboxMensalidadeCheckoutEnabled") &&
-        !string.IsNullOrWhiteSpace(config["Asaas:ApiKey"]);
+        AsaasApiRequestPolicy.TemChaveSandbox(config);
 
     public async Task<CheckoutMensalidadeResumoVm?> ResumoAsync(Guid usuarioId,
         Guid mensalidadeId, CancellationToken ct)
@@ -33,6 +33,7 @@ public sealed class AsaasMensalidadeCheckoutService(Context db,
             mensalidade.Contrato.DataCancelamento is not null) return null;
         var vinculo = await db.AsaasCobrancas.AsNoTracking()
             .SingleOrDefaultAsync(x => x.MensalidadeId == mensalidadeId, ct);
+        if (vinculo is not null) vinculo.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         return new CheckoutMensalidadeResumoVm(mensalidadeId, parcela.Saldo,
             mensalidade.DataVencimento, vinculo is not null, vinculo?.Meio,
             Habilitado() && vinculo is null);
@@ -51,7 +52,7 @@ public sealed class AsaasMensalidadeCheckoutService(Context db,
         var cliente = await (from vinculo in db.AsaasClientes.AsNoTracking()
             join contrato in db.Contratos.AsNoTracking() on vinculo.BeneficiarioId equals (Guid?)contrato.BeneficiarioId
             join mensalidade in db.Mensalidades.AsNoTracking() on contrato.Id equals mensalidade.ContratoId
-            where mensalidade.Id == mensalidadeId
+            where mensalidade.Id == mensalidadeId && vinculo.AmbienteAsaas == AsaasEnvironmentPolicy.Sandbox
             select vinculo.ClienteAsaasId).SingleOrDefaultAsync(ct);
         if (string.IsNullOrWhiteSpace(cliente))
             throw new InvalidOperationException("Cliente Asaas do plano ainda nao homologado.");

@@ -12,6 +12,8 @@ public sealed class AsaasClienteVinculoConfig : IEntityTypeConfiguration<AsaasCl
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).ValueGeneratedNever();
         b.Property(x => x.ClienteAsaasId).HasMaxLength(100);
+        b.Property(x => x.AmbienteAsaas).HasMaxLength(16).IsRequired().HasDefaultValue("Sandbox");
+        b.ToTable(t => t.HasCheckConstraint("CK_AsaasCliente_Ambiente", "[AmbienteAsaas] IN ('Sandbox','Production')"));
         b.HasIndex(x => x.BeneficiarioId).IsUnique().HasFilter("[BeneficiarioId] IS NOT NULL");
         b.HasIndex(x => x.IntencaoVendaId).IsUnique().HasFilter("[IntencaoVendaId] IS NOT NULL");
         b.HasIndex(x => x.ClienteAsaasId).IsUnique().HasFilter("[ClienteAsaasId] IS NOT NULL");
@@ -35,6 +37,7 @@ public sealed class AsaasCobrancaVinculoConfig : IEntityTypeConfiguration<AsaasC
         b.Property(x => x.CobrancaAsaasId).HasMaxLength(100);
         b.Property(x => x.Meio).HasMaxLength(30).IsRequired();
         b.Property(x => x.Estado).HasMaxLength(40).IsRequired();
+        b.Property(x => x.AmbienteAsaas).HasMaxLength(16).IsRequired().HasDefaultValue("Sandbox");
         b.HasIndex(x => x.SolicitacaoId).IsUnique();
         b.HasIndex(x => x.ReferenciaExterna).IsUnique();
         b.HasIndex(x => x.CobrancaAsaasId).IsUnique().HasFilter("[CobrancaAsaasId] IS NOT NULL");
@@ -46,6 +49,7 @@ public sealed class AsaasCobrancaVinculoConfig : IEntityTypeConfiguration<AsaasC
             t.HasCheckConstraint("CK_AsaasCobranca_Origem",
                 "([MensalidadeId] IS NOT NULL AND [IntencaoVendaId] IS NULL) OR ([MensalidadeId] IS NULL AND [IntencaoVendaId] IS NOT NULL)");
             t.HasCheckConstraint("CK_AsaasCobranca_Valor", "[Valor] > 0");
+            t.HasCheckConstraint("CK_AsaasCobranca_Ambiente", "[AmbienteAsaas] IN ('Sandbox','Production')");
         });
     }
 }
@@ -58,6 +62,8 @@ public sealed class AsaasEventoWebhookConfig : IEntityTypeConfiguration<AsaasEve
         b.HasKey(x => x.EventoId);
         b.Property(x => x.EventoId).HasMaxLength(150).ValueGeneratedNever();
         b.Property(x => x.Tipo).HasMaxLength(100).IsRequired();
+        b.Property(x => x.AmbienteAsaas).HasMaxLength(16).IsRequired().HasDefaultValue("Sandbox");
+        b.ToTable(t => t.HasCheckConstraint("CK_AsaasEvento_Ambiente", "[AmbienteAsaas] IN ('Sandbox','Production')"));
         b.Property(x => x.CobrancaAsaasId).HasMaxLength(100).IsRequired();
         b.HasIndex(x => x.CobrancaAsaasId);
         b.HasIndex(x => x.ProcessadoEmUtc);

@@ -23,7 +23,8 @@ public sealed class AsaasWebhookInbox(Context db, IConfiguration config)
         var esperado = config["Asaas:WebhookAuthToken"];
         if (string.IsNullOrEmpty(esperado) || esperado.Length is < 32 or > 255 ||
             esperado.Any(char.IsWhiteSpace) || string.IsNullOrEmpty(recebido) ||
-            string.Equals(esperado, config["Asaas:ApiKey"], StringComparison.Ordinal))
+            string.Equals(esperado, config["Asaas:ApiKey"], StringComparison.Ordinal) ||
+            string.Equals(esperado, config["Asaas:Sandbox:ApiKey"], StringComparison.Ordinal))
             return false;
         var a = SHA256.HashData(Encoding.UTF8.GetBytes(esperado));
         var b = SHA256.HashData(Encoding.UTF8.GetBytes(recebido));

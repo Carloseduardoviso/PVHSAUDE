@@ -31,8 +31,7 @@ public sealed class AsaasCheckoutPublicoService(
         config.GetValue<bool>("Asaas:SandboxWritesEnabled") &&
         config.GetValue<bool>("Asaas:SandboxCheckoutEnabled") &&
         config.GetValue<bool>("Asaas:SandboxPublicCheckoutEnabled") &&
-        config["Asaas:ApiKey"] is { } chave &&
-        chave.StartsWith("$aact_hmlg_", StringComparison.Ordinal);
+        AsaasApiRequestPolicy.TemChaveHomologacaoSandbox(config);
 
     /// <summary>Disponibilidade efetiva somente do Sandbox, sem divulgar a chave de API.</summary>
     public bool Disponivel => Habilitado();

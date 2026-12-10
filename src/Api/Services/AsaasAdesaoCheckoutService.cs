@@ -22,7 +22,7 @@ public sealed class AsaasAdesaoCheckoutService(
             !string.Equals(config["Asaas:Environment"], "Sandbox", StringComparison.Ordinal) ||
             !config.GetValue<bool>("Asaas:SandboxWritesEnabled") ||
             !config.GetValue<bool>("Asaas:SandboxCheckoutEnabled") ||
-            string.IsNullOrWhiteSpace(config["Asaas:ApiKey"]))
+            !AsaasApiRequestPolicy.TemChaveSandbox(config))
             throw new InvalidOperationException("Checkout Asaas Sandbox indisponivel.");
     }
 
@@ -49,6 +49,7 @@ public sealed class AsaasAdesaoCheckoutService(
             await db.SaveChangesAsync(ct);
         }
 
+        cliente.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         if (cliente.ClienteAsaasId is not null)
         {
             await tx.CommitAsync(ct);
@@ -76,6 +77,7 @@ public sealed class AsaasAdesaoCheckoutService(
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"DECLARE @resultado int; EXEC @resultado=sp_getapplock @Resource={recurso}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @resultado < 0 THROW 50018, 'Bloqueio cliente Asaas indisponivel.', 1;", ct);
         var atual = await db.AsaasClientes.SingleAsync(x => x.Id == cliente.Id, ct);
+        atual.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         atual.VincularCliente(resultado.Id);
         await db.SaveChangesAsync(ct);
         await confirmacao.CommitAsync(ct);

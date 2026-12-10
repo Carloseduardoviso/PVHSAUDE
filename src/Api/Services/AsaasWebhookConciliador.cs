@@ -20,13 +20,14 @@ public sealed class AsaasWebhookConciliador(
         if (!config.GetValue<bool>("Asaas:Enabled") ||
             !string.Equals(config["Asaas:Environment"], "Sandbox", StringComparison.Ordinal) ||
             !config.GetValue<bool>("Asaas:SandboxWebhooksEnabled") ||
-            string.IsNullOrWhiteSpace(config["Asaas:ApiKey"]))
+            !AsaasApiRequestPolicy.TemChaveSandbox(config))
             throw new InvalidOperationException("Conciliacao Asaas Sandbox desabilitada.");
 
         // Leitura inicial sem efeitos. Transacao inicia apenas depois da consulta remota.
         var pendente = await db.AsaasEventos.AsNoTracking()
             .SingleOrDefaultAsync(x => x.EventoId == eventoId, ct)
             ?? throw new InvalidOperationException("Evento nao registrado na inbox.");
+        pendente.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         if (pendente.ProcessadoEmUtc.HasValue) return false;
         var referencia = await db.AsaasCobrancas.AsNoTracking()
             .Where(x => x.CobrancaAsaasId == pendente.CobrancaAsaasId)
@@ -47,6 +48,7 @@ public sealed class AsaasWebhookConciliador(
             $"DECLARE @resultado int; EXEC @resultado=sp_getapplock @Resource={recurso}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @resultado < 0 THROW 50015, 'Bloqueio webhook indisponivel.', 1;", ct);
 
         var evento = await db.AsaasEventos.SingleAsync(x => x.EventoId == eventoId, ct);
+        evento.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         if (evento.ProcessadoEmUtc.HasValue)
         {
             await tx.CommitAsync(ct);
@@ -54,6 +56,7 @@ public sealed class AsaasWebhookConciliador(
         }
         var cobranca = await db.AsaasCobrancas
             .SingleOrDefaultAsync(x => x.CobrancaAsaasId == evento.CobrancaAsaasId, ct);
+        if (cobranca is not null) cobranca.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         if (cobranca is null || cobranca.ReferenciaExterna != remoto.ReferenciaExterna ||
             cobranca.Valor != remoto.Valor || cobranca.Estado != "Criada" ||
             (remoto.Meio is not null && remoto.Meio != cobranca.Meio))
@@ -67,6 +70,7 @@ public sealed class AsaasWebhookConciliador(
                 .Select(x => (Guid?)x.Contrato.BeneficiarioId)
                 .SingleOrDefaultAsync(ct);
         var cliente = await db.AsaasClientes.AsNoTracking().AnyAsync(x =>
+            x.AmbienteAsaas == AsaasEnvironmentPolicy.Sandbox &&
             x.ClienteAsaasId == remoto.ClienteId &&
             (beneficiarioId.HasValue
                 ? x.BeneficiarioId == beneficiarioId && x.IntencaoVendaId == null

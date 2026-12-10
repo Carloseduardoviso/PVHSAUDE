@@ -22,7 +22,7 @@ public sealed class AsaasSandboxConciliacaoWorker(
         config.GetValue<bool>("Asaas:SandboxWebhooksEnabled") &&
         config.GetValue<bool>("Asaas:SandboxFinancialPostingEnabled") &&
         config.GetValue<bool>("Asaas:SandboxWorkerEnabled") &&
-        !string.IsNullOrWhiteSpace(config["Asaas:ApiKey"]);
+        AsaasApiRequestPolicy.TemChaveSandbox(config);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

@@ -3,6 +3,8 @@ namespace PVHSAUDE.Domain.Entities;
 /// <summary>Mapeia um unico responsavel financeiro a um cliente do Asaas.</summary>
 public sealed class AsaasClienteVinculo
 {
+    // Registro legado pertence apenas ao Sandbox; nao converter automaticamente em producao.
+    public string AmbienteAsaas { get; private set; } = "Sandbox";
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid? BeneficiarioId { get; private set; }
     public Guid? IntencaoVendaId { get; private set; }
@@ -11,6 +13,12 @@ public sealed class AsaasClienteVinculo
     public DateTime? SincronizadoEmUtc { get; private set; }
     // Reservar a tentativa antes de qualquer POST evita repeticao apos timeout.
     public DateTime? TentativaCriacaoEmUtc { get; private set; }
+
+    public void ExigirAmbiente(string ambiente)
+    {
+        if (!string.Equals(AmbienteAsaas, ambiente, StringComparison.Ordinal))
+            throw new InvalidOperationException("Cliente Asaas pertence a outro ambiente.");
+    }
 
     public void PrepararCriacao()
     {

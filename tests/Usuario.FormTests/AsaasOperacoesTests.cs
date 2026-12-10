@@ -59,6 +59,21 @@ internal static class AsaasOperacoesTests
         Check(handler.Calls[^1].Method == "GET" &&
               handler.Calls[^1].Url.Contains("/v3/customers?externalReference=" + refCliente) &&
               handler.Calls[^1].Token == "teste", "Busca de cliente usa URL e credencial Sandbox");
+        var configChaveNova = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["Asaas:Enabled"] = "true",
+                ["Asaas:Environment"] = "Sandbox",
+                ["Asaas:Sandbox:ApiKey"] = "$aact_hmlg_mock_slot_separado"
+            }).Build();
+        handler.Enqueue($$"""{"data":[{"id":"cus_teste","externalReference":"{{refCliente}}"}],"hasMore":false}""");
+        var clienteNovaChave = await new AsaasSandboxOperacoesClient(http, configChaveNova)
+            .BuscarClienteAsync(vinculo, default);
+        Check(clienteNovaChave?.Id == "cus_teste" &&
+              handler.Calls[^1].Token == "$aact_hmlg_mock_slot_separado" &&
+              handler.Calls[^1].Url.StartsWith("https://api-sandbox.asaas.com/v3/", StringComparison.Ordinal),
+            "Novo slot Sandbox autentica GET no host oficial sem credencial legada");
+
 
         handler.Enqueue($$"""{"data":[{"id":"pay_teste","externalReference":"{{referencia}}","status":"PENDING","invoiceUrl":"https://sandbox.asaas.com/i/teste"}],"hasMore":false}""");
         var encontrada = await api.BuscarCobrancaAsync(referencia, default);

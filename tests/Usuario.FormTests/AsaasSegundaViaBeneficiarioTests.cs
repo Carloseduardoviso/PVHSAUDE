@@ -66,7 +66,7 @@ internal static class AsaasSegundaViaBeneficiarioTests
             var service = Service(true);
             var resposta = await service.ConsultarAsync(conta.Id, parcela.Id, default);
             Check(resposta?.UrlPagamento == "https://sandbox.asaas.com/i/teste" &&
-                resposta.PixCopiaCola == "PIX-CODIGO-TESTE" && resposta.Meio == "PIX",
+                resposta.PixCopiaCola == "00020126300014br.gov.bcb.pix0108TESTE1235204000053039865802BR5908TESTEPIX6011PORTO VELHO62070503ABC63041869" && resposta.Meio == "PIX",
                 "Titular recebe segunda via e PIX validos");
             var dependenteResposta = await service.ConsultarAsync(contaDependente.Id, parcela.Id, default);
             Check(dependenteResposta?.UrlPagamento == resposta?.UrlPagamento,
@@ -121,7 +121,7 @@ internal static class AsaasSegundaViaBeneficiarioTests
             if (request.Method != HttpMethod.Get) Posts++;
             var path = request.RequestUri!.AbsolutePath;
             string json = path.EndsWith("/pixQrCode")
-                ? JsonSerializer.Serialize(new { payload = "PIX-CODIGO-TESTE", encodedImage = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==" })
+                ? JsonSerializer.Serialize(new { payload = "00020126300014br.gov.bcb.pix0108TESTE1235204000053039865802BR5908TESTEPIX6011PORTO VELHO62070503ABC63041869", encodedImage = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==" })
                 : path.EndsWith("/payments")
                     ? JsonSerializer.Serialize(new { data = new[] { new { id = "pay_familia_a", externalReference = reference,
                         status = Status, value = Value, customer = Customer, billingType = BillingType,

@@ -3,6 +3,8 @@ namespace PVHSAUDE.Domain.Entities;
 /// <summary>Registro persistente da intencao de cobrar, antes de qualquer chamada externa.</summary>
 public sealed class AsaasCobrancaVinculo
 {
+    // Registro legado pertence apenas ao Sandbox; nao converter automaticamente em producao.
+    public string AmbienteAsaas { get; private set; } = "Sandbox";
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid SolicitacaoId { get; private set; }
     public Guid? MensalidadeId { get; private set; }
@@ -37,6 +39,12 @@ public sealed class AsaasCobrancaVinculo
         Valor = valor;
         Vencimento = vencimento.Date;
         Meio = meio;
+    }
+
+    public void ExigirAmbiente(string ambiente)
+    {
+        if (!string.Equals(AmbienteAsaas, ambiente, StringComparison.Ordinal))
+            throw new InvalidOperationException("Cobranca Asaas pertence a outro ambiente.");
     }
 
     public void MarcarResultadoIncerto()
