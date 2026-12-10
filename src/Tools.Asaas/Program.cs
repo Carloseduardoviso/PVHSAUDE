@@ -5,6 +5,8 @@ using System.Globalization;
 
 if (args.Length == 1 && args[0] == "testar-identidade")
     return AccountIdentityTests.Run() ? 0 : 1;
+if (args.Length == 2 && args[0] == "testar-pacote")
+    return PackageValidatorTests.Run(args[1]) ? 0 : 1;
 if (args.Length is < 2 or > 4 || args[0] != "validar-pacote")
 {
     Console.WriteLine("Uso: validar-pacote <repositorio> [sql] [manifesto] | testar-identidade");
@@ -40,6 +42,8 @@ internal static class PackageValidator
             !text.Contains("CK_AsaasAmbienteBanco_Ambiente") ||
             !text.Contains("CK_AsaasAmbienteBanco_Identidade") ||
             Regex.IsMatch(text, @"\b(?:DROP|CREATE|BACKUP)\s+DATABASE\b|INSERT\s+INTO\s+(?:\[dbo\]\.)?\[?AsaasAmbienteBanco\]?\s*\(", RegexOptions.IgnoreCase))
+            return false;
+        if (!SqlPackagePolicy.IsAllowed(text))
             return false;
         if (manifest is null)
         {
