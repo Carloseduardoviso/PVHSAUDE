@@ -1,0 +1,64 @@
+[CmdletBinding()]
+param(
+    [switch]$ExigirPronto,
+    [string]$ArquivoSql,
+    [string]$ArquivoManifesto
+)
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if (-not $ArquivoSql) {
+    $ArquivoSql = Join-Path $repo 'docs\sql\AsaasAmbienteSegregacao-REVISAR-NAO-EXECUTAR.sql'
+}
+$script:pendencias = 0
+function Gate([bool]$ok, [string]$descricao) {
+    if ($ok) { Write-Host ('PASS: '+$descricao) }
+    else { Write-Host ('PENDENTE: '+$descricao); $script:pendencias++ }
+}
+Write-Host 'PVHSAUDE - Preflight de pacote SQL Asaas (offline; sem execucao SQL)'
+Gate (Test-Path -LiteralPath $ArquivoSql -PathType Leaf) 'SQL idempotente de revisao disponivel'
+$sql = if (Test-Path -LiteralPath $ArquivoSql -PathType Leaf) {
+    [IO.File]::ReadAllText($ArquivoSql)
+} else { '' }
+Gate ($sql -match '(?i)\bBEGIN\s+TRANSACTION\s*;' -and
+      $sql -match '(?i)\bCOMMIT\s*;' -and
+      $sql -match [regex]::Escape('20261210201456_AsaasAmbienteSegregacao') -and
+      $sql -match [regex]::Escape('[__EFMigrationsHistory]')) 'Migration idempotente e historico EF identificados'
+Gate ($sql -match 'CREATE\s+TABLE\s+\[AsaasAmbienteBanco\]' -and
+      $sql -match [regex]::Escape('CK_AsaasAmbienteBanco_Ambiente') -and
+      $sql -match [regex]::Escape('CK_AsaasAmbienteBanco_Identidade')) 'Tabela e constraints de ambiente e identidade presentes'
+$proibidos = @('INSERT\s+INTO\s+(?:\[dbo\]\.)?\[?AsaasAmbienteBanco\]?\s*\(',
+               '(?i)\bDROP\s+DATABASE\b', '(?i)\bBACKUP\s+DATABASE\b',
+               '(?i)\bCREATE\s+DATABASE\b')
+$temOperacaoIndevida = $false
+foreach ($pattern in $proibidos) {
+    if ($sql -match $pattern) { $temOperacaoIndevida = $true }
+}
+Gate (-not $temOperacaoIndevida) 'Pacote nao cria banco, nao gera marcador nem realiza backup falso'
+Gate ($sql -match 'ALTER\s+TABLE\s+\[AsaasClienteVinculo\]' -and
+      $sql -match 'ALTER\s+TABLE\s+\[AsaasCobrancaVinculo\]' -and
+      $sql -match 'ALTER\s+TABLE\s+\[AsaasEventoWebhook\]' -and
+      $sql -match 'ALTER\s+TABLE\s+\[AsaasBaixaFinanceira\]') 'Quatro entidades financeiras Asaas abrangidas'
+if ($ArquivoManifesto) {
+    try {
+        $manifesto = Get-Content -LiteralPath $ArquivoManifesto -Raw | ConvertFrom-Json
+        Gate ($manifesto.ambiente -ceq 'Sandbox' -and
+              $manifesto.bancoAprovado -eq $true -and
+              $manifesto.backupVerificado -eq $true -and
+              $manifesto.inventarioLegadoAprovado -eq $true -and
+              $manifesto.aprovacaoDba -eq $true -and
+              $manifesto.janelaAprovada -eq $true) 'Manifesto de aprovacao com todos os gates presentes'
+        $hash = (Get-FileHash -LiteralPath $ArquivoSql -Algorithm SHA256).Hash
+        Gate ([string]::Equals([string]$manifesto.sqlSha256,$hash,[StringComparison]::OrdinalIgnoreCase)) 'Hash SHA256 do SQL corresponde ao manifesto'
+    } catch {
+        Gate $false 'Manifesto valido e aprovado'
+    }
+} else {
+    Write-Host 'NAO VALIDADO: sem manifesto de aprovacao DBA; pacote nao esta autorizado para executar.'
+    if ($ExigirPronto) { $script:pendencias++ }
+}
+if ($script:pendencias -gt 0) {
+    Write-Host ('BLOQUEADO: '+$script:pendencias+' requisito(s) pendente(s); nada foi executado.')
+    if ($ExigirPronto) { exit 2 }
+} else {
+    Write-Host 'PASS: verificacoes estaticas concluidas; nao executar SQL sem aprovacao operacional.'
+}
