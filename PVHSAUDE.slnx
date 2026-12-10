@@ -14,6 +14,10 @@
     <Project Path="src/Infra/Infra.Helper/PVHSAUDE.Infra.Helper.csproj" Id="21429913-d158-4a53-a9d5-4a0955b4afc0" />
     <Project Path="src/Infra/Infra.Ioc/PVHSAUDE.Infra.Ioc.csproj" Id="bffe811b-2114-4ec7-aae9-320bf245e657" />
   </Folder>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Tools.Asaas/">
+    <Project Path="src/Tools.Asaas/PVHSAUDE.Tools.Asaas.csproj" />
+  </Folder>
   <Folder Name="/Web/">
     <Project Path="src/Web/PVHSAUDE.Web.csproj" Id="33d29f3e-7eef-45e8-89ad-0db62997298c" />
   </Folder>

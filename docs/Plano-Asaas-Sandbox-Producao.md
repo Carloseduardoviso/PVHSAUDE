@@ -216,3 +216,11 @@ Proxima etapa: 01.74. Nao habilitar operacoes Production antes do isolamento per
 - Suite `scripts/Testar-Pacote-Implantacao-Asaas-Sandbox.ps1`: **23/23 PASS, exit 0**. Preflight real de arquivo em modo `-ExigirPronto`: **exit 2 (BLOQUEADO)** por manifesto/aceite DBA ainda ausente. Nenhuma conexao SQL, HTTP, migration ou alteracao financeira executada.
 - Esta comparacao exige integridade da propria referencia no repositorio; nao equivale a assinatura digital ou aprovacao independente do codigo e nao substitui revisao do DBA, inventario de origem, backup validado e janela aprovada.
 - **Status:** verificacao offline concluida. Homologacao real do banco exclusivo, configuracao de segredos/identidades, webhook HTTPS e teste de cobranca Sandbox seguem pendentes. Production permanece bloqueada.
+
+## Etapa 01.92 — Inicio da migracao dos scripts PowerShell para C# (.NET 10)
+
+- Criado projeto Console `src/Tools.Asaas/PVHSAUDE.Tools.Asaas.csproj` integrado ao `PVHSAUDE.slnx`. O comando `validar-pacote` implementa em C# a verificacao de referencia do SQL e principais requisitos do manifesto, sempre somente leitura; **a equivalencia integral de todos os controles do verificador PowerShell ainda esta pendente**, portanto nao o substitui operacionalmente.
+- Criado `AccountIdentityValidator` com comparacao ordinal, formato valido, id remoto textual e falha fechada; comando `testar-identidade` executa nove casos equivalentes aos de `Testar-Identidade-Conta-Asaas-Sandbox.ps1`.
+- Build Release do novo projeto: **0 erros, 0 avisos**. Testes de identidade: **9/9 C# PASS** e **9/9 PowerShell PASS**, codigos 0. `validar-pacote` sem manifesto retorna **2**, como esperado. Nenhuma conexao SQL, API remota ou operacao financeira executada.
+- **Inventario:** 24 arquivos `.ps1` versionados em `scripts/` (incluindo scripts fora do Asaas). A migracao sera progressiva por funcao com testes de paridade. Nao excluir scripts de infraestrutura, homologacao ou administracao antes de equivalencia comprovada e substituicao de seus chamadores. Nenhuma credencial foi copiada para o repositorio.
+- **Pendente:** completar paridade do verificador SQL, converter auditorias, configuracao segura, HTTP somente leitura, webhooks, procedimentos de homologacao e testes antes de descontinuar os `.ps1`. Production e todos os gates de escrita continuam bloqueados.
