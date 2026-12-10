@@ -22,7 +22,8 @@ public class ApiConnectionRetryHandler : DelegatingHandler
                 return await base.SendAsync(request, ct);
             }
             catch (HttpRequestException ex) when (attempt < maxAttempts &&
-                                                   ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused })
+                                                   ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused } &&
+                                                   !ct.IsCancellationRequested)
             {
                 await Task.Delay(retryDelay, ct);
             }

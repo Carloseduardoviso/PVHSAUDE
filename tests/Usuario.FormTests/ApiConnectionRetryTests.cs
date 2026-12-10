@@ -17,6 +17,25 @@ internal static class ApiConnectionRetryTests
             throw new Exception("A Web deve aguardar a API ficar disponível antes de falhar.");
 
         Console.WriteLine("PASS: conexão da API é repetida durante a inicialização.");
+
+        var transportCancel = new UnavailableThenAvailableHandler(5);
+        using var cancelClient = new HttpClient(new ApiConnectionRetryHandler(TimeSpan.FromSeconds(2), 20)
+        {
+            InnerHandler = transportCancel
+        });
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        try
+        {
+            await cancelClient.GetAsync("https://api.test/health", canceled.Token);
+            throw new Exception("FAIL: cancelamento ignorado.");
+        }
+        catch (OperationCanceledException) when (canceled.IsCancellationRequested)
+        {
+            Console.WriteLine("PASS: cancelamento do usuario interrompe a tentativa imediatamente.");
+        }
+        if (transportCancel.Attempts > 1)
+            throw new Exception("FAIL: tentativa repetida apos cancelamento.");
     }
 
     private sealed class UnavailableThenAvailableHandler(int failures) : HttpMessageHandler
