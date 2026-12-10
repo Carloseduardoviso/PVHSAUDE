@@ -143,7 +143,7 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
         }
         string? linha = raiz.TryGetProperty("identificationField", out var f) && f.ValueKind == JsonValueKind.String
             ? f.GetString() : null;
-        return linha is { Length: > 0 and <= 100 } && linha.All(c => char.IsDigit(c) || c is ' ' or '.' or '-')
+        return AsaasBoletoLinhaValidator.Valida(linha)
             ? (null, null, linha) : (null, null, null);
     }
 

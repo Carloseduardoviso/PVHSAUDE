@@ -62,9 +62,32 @@ internal static class AsaasCheckoutMeiosTests
                     resultado.UrlPagamento == "https://sandbox.asaas.com/i/pagamento-teste",
                     meio + " retorna somente link oficial do Sandbox");
                 if (meio == "BOLETO")
-                    Check(resultado.LinhaDigitavel?.StartsWith("12345") == true &&
+                {
+                    Check(resultado.LinhaDigitavel == fake.LinhaDigitavel &&
                         resultado.PixCopiaCola is null && resultado.PixQrCodeBase64 is null,
-                        "Boleto exibe linha digitavel e nunca instrucoes PIX");
+                        "Boleto exibe linha digitavel valida e nunca instrucoes PIX");
+                    var linhaOriginal = fake.LinhaDigitavel;
+                    Check(AsaasBoletoLinhaValidator.Valida(linhaOriginal),
+                        "Boleto valido do exemplo oficial Asaas aceito");
+                    fake.LinhaDigitavel = linhaOriginal[..9] + (linhaOriginal[9] == '9' ? "8" : "9") + linhaOriginal[10..];
+                    Check((await checkout.ConsultarAsync(token, default))?.LinhaDigitavel is null,
+                        "DV do primeiro campo adulterado nao e apresentado");
+                    fake.LinhaDigitavel = linhaOriginal[..32] + (linhaOriginal[32] == '1' ? "2" : "1") + linhaOriginal[33..];
+                    Check((await checkout.ConsultarAsync(token, default))?.LinhaDigitavel is null,
+                        "DV geral do boleto adulterado nao e apresentado");
+                    fake.LinhaDigitavel = "0019000009027592880002193297817018789000000500";
+                    Check((await checkout.ConsultarAsync(token, default))?.LinhaDigitavel is null,
+                        "Linha digitavel truncada nao e apresentada");
+                    fake.LinhaDigitavel = linhaOriginal + "0";
+                    Check((await checkout.ConsultarAsync(token, default))?.LinhaDigitavel is null,
+                        "Boleto fora do formato bancario de 47 digitos bloqueado");
+                    fake.LinhaDigitavel = linhaOriginal[..12] + "X" + linhaOriginal[13..];
+                    Check((await checkout.ConsultarAsync(token, default))?.LinhaDigitavel is null,
+                        "Caracteres nao numericos indevidos no boleto bloqueados");
+                    fake.LinhaDigitavel = linhaOriginal;
+                    Check((await checkout.ConsultarAsync(token, default))?.LinhaDigitavel == linhaOriginal,
+                        "Linha digitavel original pode ser recuperada por GET");
+                }
                 else
                     Check(resultado.LinhaDigitavel is null && resultado.PixCopiaCola is null &&
                         resultado.PixQrCodeBase64 is null,

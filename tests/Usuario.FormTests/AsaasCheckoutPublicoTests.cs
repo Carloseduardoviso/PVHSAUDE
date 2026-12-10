@@ -229,8 +229,8 @@ internal static class AsaasCheckoutPublicoTests
             handler.BillingTypeOverride = null;
             var consultaBoleto = await new AsaasSandboxOperacoesClient(http, Config(true))
                 .ConsultarInstrucaoPagamentoAsync("pay_teste", "BOLETO", default);
-            Check(consultaBoleto.LinhaDigitavel?.StartsWith("12345") == true &&
-                consultaBoleto.PixCopiaCola is null, "Boleto retorna linha digitavel somente por GET");
+            Check(consultaBoleto.LinhaDigitavel == handler.LinhaDigitavel &&
+                consultaBoleto.PixCopiaCola is null, "Boleto retorna linha digitavel valida somente por GET");
             Check(handler.Calls.Count(x => x.Method == "POST") == 2,
                 "Consulta de boleto nao cria cobranca adicional");
 
@@ -256,6 +256,7 @@ internal static class AsaasCheckoutPublicoTests
         public bool SemImagemPix { get; set; }
         public bool PixCrcInvalido { get; set; }
         public string? ExpiracaoPix { get; set; }
+        public string LinhaDigitavel { get; set; } = "00190000090275928800021932978170187890000005000";
         private string? paymentMethod;
         private bool clientExists;
         private bool paymentExists;
@@ -291,7 +292,7 @@ internal static class AsaasCheckoutPublicoTests
             }
             else if (request.RequestUri.AbsolutePath.EndsWith("/payments/pay_teste/identificationField"))
             {
-                json = "{\"identificationField\":\"12345.67890 12345.678901 12345.678901 1 12345678901234\"}";
+                json = JsonSerializer.Serialize(new { identificationField = LinhaDigitavel });
             }
             else if (request.RequestUri.AbsolutePath.EndsWith("/payments"))
             {
