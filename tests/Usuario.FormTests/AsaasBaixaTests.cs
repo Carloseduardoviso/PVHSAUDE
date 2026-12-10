@@ -45,7 +45,11 @@ internal static class AsaasBaixaTests
             repetido.ConfirmarProcessamento();
             var estorno = new AsaasEventoWebhook("evt_estorno", "PAYMENT_REFUNDED", "pay_baixa");
             estorno.ConfirmarProcessamento();
-            db.AddRange(plano, pessoa, contrato, parcela, cliente, cobranca, confirmado, repetido, estorno);
+            var estornoEmAndamento = new AsaasEventoWebhook(
+                "evt_estorno_pendente", "PAYMENT_REFUND_IN_PROGRESS", "pay_baixa");
+            estornoEmAndamento.ConfirmarProcessamento();
+            db.AddRange(plano, pessoa, contrato, parcela, cliente, cobranca, confirmado,
+                repetido, estorno, estornoEmAndamento);
             await db.SaveChangesAsync();
 
             IConfiguration Config(bool escrita) => new ConfigurationBuilder()
@@ -118,6 +122,14 @@ internal static class AsaasBaixaTests
                 "Segunda confirmacao nao duplica a baixa");
             Check(await db.AsaasBaixas.AsNoTracking().CountAsync() == 1,
                 "Um unico registro por cobranca externa");
+            Responder("REFUND_REQUESTED");
+            Check(!await servico.AplicarAsync(estornoEmAndamento.EventoId, default),
+                "Estorno solicitado e pendente nao reabre saldo");
+            Check((await db.AsaasBaixas.AsNoTracking().SingleAsync()).EstornadoEmUtc is null,
+                "Baixa original preservada ate estorno realmente concluido");
+            Responder("REFUND_REQUESTED");
+            Check(!await servico.AplicarAsync(estorno.EventoId, default),
+                "Evento de estorno nao basta enquanto status remoto esta pendente");
             Responder("REFUNDED");
             Check(await servico.AplicarAsync(estorno.EventoId, default),
                 "Estorno altera a baixa original sem apagar historico");

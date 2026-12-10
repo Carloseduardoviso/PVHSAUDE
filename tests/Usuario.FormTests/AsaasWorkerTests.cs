@@ -83,9 +83,9 @@ internal static class AsaasWorkerTests
 
             handler.Status = "PENDING";
             Check(await ativo.ProcessarLoteAsync(default) == 0 &&
-                (await db.AsaasEventos.AsNoTracking().SingleAsync()).ProcessadoEmUtc is not null &&
+                (await db.AsaasEventos.AsNoTracking().SingleAsync()).ProcessadoEmUtc is null &&
                 await db.AsaasBaixas.CountAsync() == 0,
-                "Evento pendente e conciliado sem confirmar pagamento");
+                "Evento de recebimento nao e conciliado enquanto cobranca esta pendente");
             handler.Status = "RECEIVED";
             Check(await ativo.ProcessarLoteAsync(default) == 1 &&
                 await db.AsaasBaixas.CountAsync() == 1 &&

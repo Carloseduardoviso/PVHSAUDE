@@ -65,10 +65,10 @@ internal static class AsaasConciliacaoTests
             Check(fake.Requests == 0, "Conciliacao desabilitada nao chama API");
 
             void Responder(decimal valor, string pagador, string cobrancaId = "pay_conciliacao",
-                string meio = "PIX") =>
+                string meio = "PIX", string status = "RECEIVED") =>
                 fake.Enqueue("{\"data\":[{\"id\":\"" + cobrancaId +
                     "\",\"externalReference\":\"" + vinculoCobranca.ReferenciaExterna +
-                    "\",\"status\":\"RECEIVED\",\"value\":" +
+                    "\",\"status\":\"" + status + "\",\"value\":" +
                     valor.ToString(System.Globalization.CultureInfo.InvariantCulture) +
                     ",\"customer\":\"" + pagador + "\",\"billingType\":\"" + meio +
                     "\"}],\"hasMore\":false}");
@@ -90,6 +90,26 @@ internal static class AsaasConciliacaoTests
             Responder(49.90m, "cus_conciliacao", meio: "BOLETO");
             Check(!await conciliador.ConciliarAsync(evento.EventoId, default),
                 "Conciliacao de webhook rejeita meio Asaas divergente da reserva");
+            Check(!AsaasEventoFinanceiroPolicy.Conciliavel("PAYMENT_RECEIVED", "CONFIRMED"),
+                "Recebimento informado por webhook nao pode usar status apenas confirmado");
+            Check(!AsaasEventoFinanceiroPolicy.Conciliavel("PAYMENT_CONFIRMED", "PENDING"),
+                "Confirmacao nao aceita cobranca pendente");
+            Check(AsaasEventoFinanceiroPolicy.Conciliavel("PAYMENT_CONFIRMED", "CONFIRMED"),
+                "Confirmacao Asaas aceita cobranca confirmada");
+            Check(AsaasEventoFinanceiroPolicy.Conciliavel("PAYMENT_RECEIVED", "RECEIVED"),
+                "Recebimento Asaas aceita cobranca recebida");
+            Check(!AsaasEventoFinanceiroPolicy.PodeBaixar("PAYMENT_REFUND_IN_PROGRESS", "REFUND_REQUESTED"),
+                "Estorno em andamento nao reverte baixa");
+            Check(AsaasEventoFinanceiroPolicy.PodeBaixar("PAYMENT_REFUNDED", "REFUNDED"),
+                "Estorno concluido permite baixa reversa");
+            Responder(49.90m, "cus_conciliacao", status: "PENDING");
+            Check(!await conciliador.ConciliarAsync(evento.EventoId, default),
+                "GET autenticado pendente nao concilia webhook de recebimento");
+            Responder(49.90m, "cus_conciliacao", status: "CONFIRMED");
+            Check(!await conciliador.ConciliarAsync(evento.EventoId, default),
+                "GET apenas confirmado nao concilia evento PAYMENT_RECEIVED");
+            Check((await db.AsaasEventos.AsNoTracking().SingleAsync()).ProcessadoEmUtc is null,
+                "Webhook continua reprocessavel ate status remoto compativel");
             Responder(49.90m, "cus_conciliacao");
             Check(await conciliador.ConciliarAsync(evento.EventoId, default),
                 "Evento valido conciliado com API e SQL");
@@ -99,7 +119,7 @@ internal static class AsaasConciliacaoTests
                 "Conciliacao nao registra baixa financeira sem origem auditavel");
             Check(!await conciliador.ConciliarAsync(evento.EventoId, default),
                 "Evento conciliado nao e processado novamente");
-            Check(fake.Requests == 5, "Evento repetido nao consulta novamente o Asaas");
+            Check(fake.Requests == 7, "Evento repetido nao consulta novamente o Asaas");
         }
         finally { await db.Database.EnsureDeletedAsync(); }
     }

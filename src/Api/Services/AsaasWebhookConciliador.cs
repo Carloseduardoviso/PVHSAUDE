@@ -39,7 +39,8 @@ public sealed class AsaasWebhookConciliador(
         // A resposta do Asaas e independente dos dados recebidos por webhook.
         var remoto = await asaas.BuscarCobrancaAsync(referencia, ct);
         if (remoto is null || remoto.Id != pendente.CobrancaAsaasId || remoto.Valor is null ||
-            string.IsNullOrWhiteSpace(remoto.ClienteId))
+            string.IsNullOrWhiteSpace(remoto.ClienteId) ||
+            !AsaasEventoFinanceiroPolicy.Conciliavel(pendente.Tipo, remoto.Status))
             return false;
 
         // Lock transacional por evento para impedir que dois workers conciliem simultaneamente.

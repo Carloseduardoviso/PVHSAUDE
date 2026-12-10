@@ -48,9 +48,9 @@ public sealed class AsaasBaixaFinanceiraService(
             (remoto.Meio is not null && remoto.Meio != cobrancaPendente.Meio))
             return false;
 
-        bool confirmado = remoto.Status is "RECEIVED" or "CONFIRMED";
-        bool estornado = remoto.Status is "REFUNDED" or "REFUND_REQUESTED";
-        if (permiteConfirmacao && !confirmado || permiteEstorno && !estornado)
+        // REFUND_REQUESTED nao e estorno concluido: manter a baixa e o saldo
+        // original ate a API indicar REFUNDED, mesmo com evento de progresso.
+        if (!AsaasEventoFinanceiroPolicy.PodeBaixar(eventoPendente.Tipo, remoto.Status))
             return false;
 
         // A mesma exclusao por contrato usada na inclusao e cancelamento manuais.
