@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Globalization;
 
+if (args.Length == 1 && args[0] == "testar-webhook")
+    return SandboxWebhookTests.Run() ? 0 : 1;
 if (args.Length == 1 && args[0] == "testar-configuracao")
     return SandboxConfigurationTests.Run() ? 0 : 1;
 if (args.Length == 1 && args[0] == "testar-diagnosticos")
@@ -13,6 +15,19 @@ if (args.Length == 1 && args[0] == "testar-identidade")
     return AccountIdentityTests.Run() ? 0 : 1;
 if (args.Length == 2 && args[0] == "testar-pacote")
     return PackageValidatorTests.Run(args[1]) ? 0 : 1;
+if (args.Length == 2 && args[0] == "preparar-token-webhook")
+{
+    if (args[1] != "--criar-local")
+        return 2;
+    var path = SandboxWebhookTokenStore.DefaultPath;
+    if (!SandboxWebhookTokenStore.CreateIfAbsent(path))
+    {
+        Console.WriteLine("BLOQUEADO: token local nao foi validado/criado.");
+        return 2;
+    }
+    Console.WriteLine("PASS: token do receptor presente no perfil local (valor oculto).");
+    return 0;
+}
 if (args.Length == 2 && args[0] == "verificar-configuracao")
 {
     try
