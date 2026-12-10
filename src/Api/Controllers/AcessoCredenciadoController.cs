@@ -10,6 +10,9 @@ namespace PVHSAUDE.Api.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class AcessoCredenciadoController(GestaoAcessoCredenciadoService gestao) : ServiceController
 {
+    [HttpGet("contas/{credenciadoId:guid}")]
+    public Task<IActionResult> Listar(Guid credenciadoId, CancellationToken ct) => Executar(async () => Ok(await gestao.ListarAsync(credenciadoId, ct)));
+
     [HttpPost("contas"), EnableRateLimiting("login")]
     public Task<IActionResult> Criar(CriarContaCredenciadoVm model, CancellationToken ct) =>
         Executar(async () =>

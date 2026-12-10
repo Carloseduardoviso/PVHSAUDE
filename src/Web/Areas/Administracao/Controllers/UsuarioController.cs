@@ -65,6 +65,8 @@ public class UsuarioController(UsuarioApiClient usuarios) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(UsuarioCadastroVm model, CancellationToken ct)
     {
+        if (model.Role == PVHSAUDE.Domain.Enuns.Role.Credenciado)
+            ModelState.AddModelError(nameof(model.Role), "O acesso de credenciado deve ser criado no cadastro do credenciamento.");
         if (!ModelState.IsValid) return View(model);
         try
         {

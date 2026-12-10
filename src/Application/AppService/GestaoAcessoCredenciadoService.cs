@@ -12,6 +12,11 @@ public sealed class GestaoAcessoCredenciadoService(
     IUnitOfWork work,
     IPasswordHasher<Usuario> hasher)
 {
+    public async Task<List<AcessoCredenciadoVm>> ListarAsync(Guid credenciadoId, CancellationToken ct) =>
+        (await usuarios.ListarAsync(x => x.CredenciadoId == credenciadoId && x.Role == Role.Credenciado, ct))
+        .OrderBy(x => x.NomeCompleto)
+        .Select(x => new AcessoCredenciadoVm(x.Id, x.NomeCompleto, x.Email, x.Ativo, x.CriadoEmUtc, x.UltimoLoginUtc))
+        .ToList();
     public async Task<Guid> CriarAsync(Guid credenciadoId, string nome, string email, string senha, CancellationToken ct)
     {
         nome = nome.Trim();
@@ -54,3 +59,5 @@ public sealed class GestaoAcessoCredenciadoService(
         return usuario.CredenciadoId;
     }
 }
+
+public sealed record AcessoCredenciadoVm(Guid UsuarioId, string Nome, string Email, bool Ativo, DateTime? CriadoEmUtc, DateTime? UltimoLoginUtc);

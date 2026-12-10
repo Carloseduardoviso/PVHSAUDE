@@ -6,7 +6,7 @@ using Web.Services;
 namespace PVHSAUDE.Web.Areas.Administracao.Controllers;
 
 [Area("Administracao")]
-public class CredenciadoController(CredenciadoApiClient credenciados, DescontoApiClient descontos, PlanoApiClient planos, MenuCredenciamentoApiClient menus) : Controller
+public class CredenciadoController(CredenciadoApiClient credenciados, DescontoApiClient descontos, PlanoApiClient planos, MenuCredenciamentoApiClient menus, AcessoCredenciadoApiClient acessos) : Controller
 {
     public async Task<IActionResult> Index(string? nomeFantasia, DateTime? dataCadastro, CancellationToken ct)
     {
@@ -32,7 +32,28 @@ public class CredenciadoController(CredenciadoApiClient credenciados, DescontoAp
     }
     [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Create(CancellationToken ct) { await Catalogos(ct); return View(new CredenciadoVm()); }
-    public async Task<IActionResult> Details(Guid id, CancellationToken ct) { var model = await credenciados.ObterAsync(id, ct); await Catalogos(ct); return model is null ? NotFound() : View(model); }
+    public async Task<IActionResult> Details(Guid id, CancellationToken ct) { var model = await credenciados.ObterAsync(id, ct); await Catalogos(ct); if (model is null) return NotFound(); ViewBag.Acessos = await acessos.ListarAsync(id, ct); return View(model); }
+
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = "Administrador,Gestor")]
+    public async Task<IActionResult> CriarAcesso(Guid id, string nome, string email, string senha, CancellationToken ct)
+    {
+        try
+        {
+            await acessos.CriarAsync(new CriarContaCredenciadoWebVm(id, nome, email, senha), ct);
+            TempData["Success"] = "Acesso do credenciado criado e aguardando ativação.";
+        }
+        catch (InvalidOperationException ex) { TempData["Error"] = ex.Message; }
+        catch (HttpRequestException) { TempData["Error"] = "Não foi possível criar o acesso do credenciado."; }
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = "Administrador,Gestor")]
+    public async Task<IActionResult> AlterarAcesso(Guid id, Guid usuarioId, bool ativo, CancellationToken ct)
+    {
+        try { await acessos.AlterarStatusAsync(usuarioId, ativo, ct); TempData["Success"] = ativo ? "Acesso ativado." : "Acesso bloqueado."; }
+        catch (HttpRequestException) { TempData["Error"] = "Não foi possível alterar o acesso."; }
+        return RedirectToAction(nameof(Details), new { id });
+    }
     [HttpPost, ValidateAntiForgeryToken]
     [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Create(CredenciadoVm model, CancellationToken ct) { model.Id = Guid.Empty; await Catalogos(ct); if (!ModelState.IsValid) return View(model); try { await credenciados.SalvarAsync(model, ct); await EnviarImagem(model, ct); } catch (HttpRequestException ex) { ModelState.AddModelError("", ex.Message); return View(model); } TempData["Success"] = "Credenciamento cadastrado com sucesso."; return RedirectToAction(nameof(Index)); }
