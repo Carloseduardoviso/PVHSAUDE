@@ -22,8 +22,8 @@ internal static class PortalHomeUxTests
         Check(credenciadas.Contains("foreach (var empresa in Model.Empresas)") &&
             credenciadas.Contains("_EmpresaCard"),
             "listagem Estética & Beleza reutiliza cartões padronizados de credenciados");
-        Check(credenciadoForm.Contains("GetEnumSelectList<PVHSAUDE.Domain.Enuns.TipoCredenciado>()") &&
-            credenciadoForm.Contains("asp-for=\"Tipo\""),
+        Check(credenciadoForm.Contains("ViewBag.MenusCredenciamento") &&
+            credenciadoForm.Contains("asp-for=\"MenuCredenciamentoId\""),
             "cadastro e edição administrativa geram opções a partir do enum de categorias");
         Check(!credenciadoForm.Contains("EsteticaBeleza"),
             "formulário administrativo não mantém lista manual desatualizável de categorias");
