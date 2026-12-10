@@ -3,5 +3,14 @@ www.pvhsaude.com.br {
 }
 
 pvhsaude.com.br {
-    reverse_proxy web:8080
+    @asaasWebhook {
+        method POST
+        path /api/integracoes/asaas/webhook
+    }
+    handle @asaasWebhook {
+        reverse_proxy api:8080
+    }
+    handle {
+        reverse_proxy web:8080
+    }
 }

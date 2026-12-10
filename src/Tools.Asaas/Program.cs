@@ -34,7 +34,7 @@ if (args.Length == 2 && args[0] == "verificar-configuracao")
 {
     try
     {
-        using var file = JsonDocument.Parse(File.ReadAllBytes(args[1]));
+        using var file = JsonDocument.Parse(File.ReadAllText(args[1]));
         var ok = SandboxConfigurationPolicy.IsReady(file.RootElement);
         Console.WriteLine(ok ? "PASS: configuracao Sandbox pronta (nao equivale a homologacao externa)." :
             "BLOQUEADO: configuracao Sandbox incompleta ou insegura.");
