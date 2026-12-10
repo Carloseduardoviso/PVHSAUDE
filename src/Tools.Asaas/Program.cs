@@ -3,12 +3,37 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Globalization;
 
+if (args.Length == 1 && args[0] == "testar-diagnosticos")
+    return await AsaasSandboxDiagnosticsTests.RunAsync() ? 0 : 1;
 if (args.Length == 1 && args[0] == "testar-auditoria-sql")
     return SandboxSqlAuditTests.Run() ? 0 : 1;
 if (args.Length == 1 && args[0] == "testar-identidade")
     return AccountIdentityTests.Run() ? 0 : 1;
 if (args.Length == 2 && args[0] == "testar-pacote")
     return PackageValidatorTests.Run(args[1]) ? 0 : 1;
+if (args.Length == 3 && args[0] == "diagnosticar-sandbox")
+{
+    try
+    {
+        using var config = JsonDocument.Parse(File.ReadAllText(args[1]));
+        using var http = AsaasSandboxDiagnostics.CreateClient();
+        var ok = args[2] switch
+        {
+            "identidade" => await AsaasSandboxDiagnostics.CheckAccountAsync(http,config.RootElement,CancellationToken.None),
+            "situacao" => await AsaasSandboxDiagnostics.CheckStatusAsync(http,config.RootElement,CancellationToken.None),
+            "webhooks" => await AsaasSandboxDiagnostics.CheckWebhooksAsync(http,config.RootElement,false,null,CancellationToken.None),
+            "webhooks-inativos" => await AsaasSandboxDiagnostics.CheckWebhooksAsync(http,config.RootElement,true,null,CancellationToken.None),
+            _ => false
+        };
+        Console.WriteLine(ok ? "PASS: diagnostico Sandbox somente leitura." : "BLOQUEADO: diagnostico Sandbox nao aprovado.");
+        return ok ? 0 : 2;
+    }
+    catch (Exception)
+    {
+        Console.WriteLine("BLOQUEADO: diagnostico interrompido; nenhum segredo foi exibido.");
+        return 2;
+    }
+}
 if (args.Length >= 2 && args[0] == "auditar-sql")
 {
     try
