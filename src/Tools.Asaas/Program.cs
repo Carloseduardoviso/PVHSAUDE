@@ -3,10 +3,38 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Globalization;
 
+if (args.Length == 1 && args[0] == "testar-auditoria-sql")
+    return SandboxSqlAuditTests.Run() ? 0 : 1;
 if (args.Length == 1 && args[0] == "testar-identidade")
     return AccountIdentityTests.Run() ? 0 : 1;
 if (args.Length == 2 && args[0] == "testar-pacote")
     return PackageValidatorTests.Run(args[1]) ? 0 : 1;
+if (args.Length >= 2 && args[0] == "auditar-sql")
+{
+    try
+    {
+        using var config = JsonDocument.Parse(File.ReadAllText(args[1]));
+        if (!SandboxSqlAudit.IsSafe(config.RootElement, out _))
+        {
+            Console.WriteLine("BLOQUEADO: ambiente SQL nao isolado.");
+            return 2;
+        }
+        if (args.Length == 3 && args[2] == "--consultar-sql")
+        {
+            bool ok = await SandboxSqlAudit.InspectAsync(config.RootElement, CancellationToken.None);
+            Console.WriteLine(ok ? "PASS: auditoria SQL somente leitura." : "BLOQUEADO: marcador ou inventario SQL invalido.");
+            return ok ? 0 : 2;
+        }
+        if (args.Length != 2) return 2;
+        Console.WriteLine("PASS: configuracao de banco isolado; SQL nao consultado.");
+        return 0;
+    }
+    catch (Exception)
+    {
+        Console.WriteLine("BLOQUEADO: auditoria indisponivel; nenhuma escrita executada.");
+        return 2;
+    }
+}
 if (args.Length is < 2 or > 4 || args[0] != "validar-pacote")
 {
     Console.WriteLine("Uso: validar-pacote <repositorio> [sql] [manifesto] | testar-identidade");
