@@ -132,10 +132,13 @@ if (!string.IsNullOrWhiteSpace(keyDirectory))
 }
 builder.Services.AddScoped<PVHSAUDE.Api.Services.CarteirinhaToken>();
 var app = builder.Build();
-using (var migrationScope = app.Services.CreateScope())
+if (AsaasMigrationGate.PodeMigrarAutomaticamente(builder.Configuration))
 {
+    using var migrationScope = app.Services.CreateScope();
     await migrationScope.ServiceProvider.GetRequiredService<Context>().Database.MigrateAsync();
 }
+// Quando Asaas ativo, esquema SQL e marcador devem ser provisionados em janela
+// separada. A validacao AsaasDatabaseGuard ja ocorreu antes deste ponto.
 if (args.Contains("--criar-administrador"))
 {
     await AdministradorInicial.CriarAsync(app.Services);

@@ -34,6 +34,36 @@ internal static class AsaasEnvironmentPolicyTests
             catch (InvalidOperationException) { Console.WriteLine("PASS: " + name); }
         }
 
+        var migracoesDesabilitadas = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Asaas:Enabled"] = "false",
+                ["Asaas:AllowAutomaticMigrations"] = "true"
+            }).Build();
+        Check(AsaasMigrationGate.PodeMigrarAutomaticamente(migracoesDesabilitadas),
+            "Asaas desativado mantem migrations anteriores");
+        var ativo = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Asaas:Enabled"] = "true"
+            }).Build();
+        Check(!AsaasMigrationGate.PodeMigrarAutomaticamente(ativo),
+            "Asaas ativo nao aplica migration automaticamente");
+        var permissaoInsegura = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Asaas:Enabled"] = "true",
+                ["Asaas:AllowAutomaticMigrations"] = "true"
+            }).Build();
+        try
+        {
+            AsaasMigrationGate.PodeMigrarAutomaticamente(permissaoInsegura);
+            throw new Exception("FAIL: Migration automatica Asaas foi aceita");
+        }
+        catch (InvalidOperationException)
+        {
+            Console.WriteLine("PASS: Configuracao indevida de migration bloqueada");
+        }
         var sandbox = "$aact_hmlg_fake_not_a_secret";
         var production = "$aact_prod_fake_not_a_secret";
         Check(AsaasEnvironmentPolicy.BaseUri("Sandbox").AbsoluteUri == "https://api-sandbox.asaas.com/v3/",

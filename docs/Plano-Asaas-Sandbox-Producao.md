@@ -166,3 +166,12 @@ Proxima etapa: 01.74. Nao habilitar operacoes Production antes do isolamento per
 - Proximo trabalho seguro: preparar ambiente SQL Sandbox separado e revisar backup, segredos locais e endereco de HTTPS aprovado. Escritas, baixa, worker, cadastro de webhook, Produção e pagamentos reais continuam desabilitados.
 - Referencias oficiais: https://docs.asaas.com/reference/consultar-situacao-cadastral-da-conta e https://docs.asaas.com/reference/listar-chaves .
 - Nota de manutencao: `graphify update .` nao completou neste ambiente devido a falha do executavel local; arquivo de cache preexistente foi preservado e excluido do commit. Esta falha nao altera os resultados dos testes de identidade e preflight.
+
+## Etapa 01.86 — Protecao de migrations na inicializacao (10/12/2026)
+
+- Nova `src/Api/Services/AsaasMigrationGate.cs` impede migrations automaticas no startup quando `Asaas:Enabled=true`. Mesmo que a configuracao tente habilitar `Asaas:AllowAutomaticMigrations=true`, a API falha de modo fechado antes de migrar. Com Asaas desabilitado, foi mantida a execucao automatica historica para os demais fluxos do sistema.
+- `src/Api/Program.cs` agora utiliza o gate para decidir a execucao de `Context.Database.MigrateAsync()`. O marcador SQL de ambiente/conta continua sendo validado antes da construcao da aplicacao. Com Asaas ligado, a migration exige janela aprovada, backup verificado e operador de banco, fora do startup.
+- Suite `--asaas-ambientes` com tres casos adicionais: Asaas inativo preserva migrations anteriores; Asaas ativo nao realiza migration automatica; tentativa de liberar migration automatica com Asaas ativo falha. **PASS, exit 0**.
+- Suite `--asaas-sql` com LocalDB descartavel: **20 checks PASS**, incluindo identidade SQL, reservas concorrentes, idempotencia, conciliacao e chamadas HTTP simuladas. **Exit 0**. Build Release do projeto de testes: **0 erros/0 avisos**. Nenhuma migracao aplicada ao banco principal nem chamada HTTP externa nesta etapa.
+- Status: codigo de controle implantado e testes locais aprovados; o provisionamento SQL da conta Sandbox e sua homologacao real continuam pendentes. `Asaas:DatabaseIdentity`, `Asaas:Sandbox:AccountIdentity`, `Asaas:Sandbox:RemoteAccountId` e `Asaas:WebhookAuthToken` ainda precisam de configuracao e verificacao supervisionadas.
+- Proximo marco: operacao SQL de homologacao isolada com backup, analise da origem dos registros legados e verificacao do marcador persistente, sem ativar pagamentos de Production.

@@ -1,0 +1,23 @@
+using Microsoft.Extensions.Configuration;
+
+namespace PVHSAUDE.Api.Services;
+
+/// <summary>
+/// Um banco Asaas ativo nao pode receber migrations automaticas no startup.
+/// O esquema deve ser migrado sob janela e aprovacao separadas, com backup.
+/// </summary>
+public static class AsaasMigrationGate
+{
+    public static bool PodeMigrarAutomaticamente(IConfiguration configuracao)
+    {
+        if (configuracao.GetValue<bool>("Asaas:Enabled"))
+        {
+            if (configuracao.GetValue<bool>("Asaas:AllowAutomaticMigrations"))
+                throw new InvalidOperationException(
+                    "Asaas ativo: migrations devem ser aplicadas fora do startup, com aprovacao.");
+            return false;
+        }
+
+        return true; // Mantem o comportamento anterior com Asaas desabilitado.
+    }
+}
