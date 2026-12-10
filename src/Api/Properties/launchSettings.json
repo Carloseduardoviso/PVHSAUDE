@@ -19,6 +19,18 @@
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
     },
+    "PVH Login local (Asaas inativo)": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5004",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Asaas__Enabled": "false",
+        "Database__AutoMigrateOnStartup": "false",
+        "Email__Enabled": "false"
+      }
+    },
     "Production": {
       "commandName": "Project",
       "dotnetRunMessages": true,

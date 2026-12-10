@@ -42,6 +42,17 @@ internal static class AsaasEnvironmentPolicyTests
             }).Build();
         Check(AsaasMigrationGate.PodeMigrarAutomaticamente(migracoesDesabilitadas),
             "Asaas desativado mantem migrations anteriores");
+        var modoSemMigrations = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Asaas:Enabled"] = "false",
+                ["Database:AutoMigrateOnStartup"] = "false"
+            }).Build();
+        Check(!AsaasMigrationGate.PodeMigrarAutomaticamente(modoSemMigrations),
+            "Modo local explicitamente sem migrations evita escrita SQL no startup");
+        var modoPadrao = new ConfigurationBuilder().Build();
+        Check(AsaasMigrationGate.PodeMigrarAutomaticamente(modoPadrao),
+            "Compatibilidade: padrao sem Asaas mantem migrations anteriores");
         var ativo = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {

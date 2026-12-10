@@ -18,6 +18,8 @@ public static class AsaasMigrationGate
             return false;
         }
 
-        return true; // Mantem o comportamento anterior com Asaas desabilitado.
+        // Permite iniciar o portal sem tocar no banco durante manutencao local,
+        // somente quando explicitamente configurado. O padrao legado continua igual.
+        return configuracao.GetValue<bool?>("Database:AutoMigrateOnStartup") != false;
     }
 }
