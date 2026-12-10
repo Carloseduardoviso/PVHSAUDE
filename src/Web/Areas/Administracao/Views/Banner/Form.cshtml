@@ -25,7 +25,7 @@
             </div>
             <div class="mb-3">
                 <label asp-for="Imagem" class="form-label fw-semibold"></label>
-                <input asp-for="Imagem" type="file" accept="image/jpeg,image/png,image/webp" class="form-control" aria-describedby="imagem-ajuda" data-novo="@novo.ToString().ToLowerInvariant()" />
+                <input asp-for="Imagem" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" class="form-control" aria-describedby="imagem-ajuda" data-novo="@novo.ToString().ToLowerInvariant()" />
                 <div id="imagem-ajuda" class="form-text"></div>
                 <span asp-validation-for="Imagem" class="text-danger"></span>
             </div>

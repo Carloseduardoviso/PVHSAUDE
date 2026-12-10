@@ -4,7 +4,7 @@ namespace Web.Services;
 
 public sealed class LogoPortalStorage(IWebHostEnvironment environment)
 {
-    private static readonly Dictionary<string, string> Tipos = new(StringComparer.OrdinalIgnoreCase) { [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".png"] = "image/png", [".webp"] = "image/webp" };
+    private static readonly Dictionary<string, string> Tipos = new(StringComparer.OrdinalIgnoreCase) { [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".png"] = "image/png", [".webp"] = "image/webp", [".mp4"] = "video/mp4", [".webm"] = "video/webm" };
     private string Pasta => Path.Combine(environment.WebRootPath, "uploads", "logo-portal");
     public (string Path, string Tipo)? Obter()
     {
@@ -22,11 +22,12 @@ public sealed class LogoPortalStorage(IWebHostEnvironment environment)
         await logo.CopyToAsync(ms, ct);
         var bytes = ms.ToArray();
 
+        var video = logo.ContentType is "video/mp4" or "video/webm" || extensao.Equals(".mp4", StringComparison.OrdinalIgnoreCase) || extensao.Equals(".webm", StringComparison.OrdinalIgnoreCase);
         var (w, h) = BannerFormato.Dimensoes(bytes);
-        if (w <= 0 || h <= 0)
+        if (!video && (w <= 0 || h <= 0))
             throw new InvalidOperationException("Não foi possível ler a imagem. Envie um JPG, PNG ou WEBP válido.");
 
-        if (!LogoPortalFormato.Valido(bytes))
+        if (!video && !LogoPortalFormato.Valido(bytes))
             throw new InvalidOperationException(LogoPortalFormato.Mensagem);
 
         Directory.CreateDirectory(Pasta);

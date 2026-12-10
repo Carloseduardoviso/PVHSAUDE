@@ -9,7 +9,7 @@
             <div asp-validation-summary="All" class="text-danger" role="alert"></div>
             <div class="mb-3">
                 <label for="logo" class="form-label fw-semibold">Arquivo da logo</label>
-                <input id="logo" name="logo" type="file" accept="image/jpeg,image/png,image/webp" class="form-control" aria-describedby="logo-ajuda" required />
+                <input id="logo" name="logo" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" class="form-control" aria-describedby="logo-ajuda" required />
                 <div id="logo-ajuda" class="form-text">Recomendação: 1920 × 320 pixels (proporção 6:1). Formatos aceitos: JPG, PNG ou WEBP de até 5 MB.</div>
                 <span class="text-danger d-block mt-1" id="logo-erro">@ViewData.ModelState["logo"]?.Errors.FirstOrDefault()?.ErrorMessage</span>
             </div>

@@ -12,6 +12,7 @@ namespace Web.Controllers
         public async Task<IActionResult> Index(CancellationToken cancellationToken)
         {
             var model = new PortalVm();
+            ViewData["LogoTipo"] = logos.Obter()?.Tipo;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
             try
@@ -79,8 +80,16 @@ namespace Web.Controllers
         }
 
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-        public async Task<IActionResult> Credenciadas(CancellationToken cancellationToken)
-            => View(await CarregarRede(cancellationToken));
+        public async Task<IActionResult> Credenciadas(Guid? menuId, CancellationToken cancellationToken)
+        {
+            var model = await CarregarRede(cancellationToken);
+            if (menuId.HasValue)
+            {
+                var ids = model.Empresas.Where(x => x.MenuCredenciamentoId == menuId).Select(x => x.Id).ToHashSet();
+                model.Empresas = model.Empresas.Where(x => ids.Contains(x.Id)).ToList();
+            }
+            return View(model);
+        }
 
         private async Task<PortalVm> CarregarRede(CancellationToken cancellationToken)
         {

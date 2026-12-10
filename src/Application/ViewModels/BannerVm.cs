@@ -9,4 +9,5 @@ public class BannerVm
     public bool Ativo { get; set; } = true;
     [Display(Name = "Posição no portal")]
     public PosicaoBanner Posicao { get; set; } = PosicaoBanner.Central;
+    public string ContentType { get; set; } = "image/jpeg";
 }

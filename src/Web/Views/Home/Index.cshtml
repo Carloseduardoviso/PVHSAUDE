@@ -1,7 +1,7 @@
 @model Web.Models.PortalVm
 @{ ViewData["Title"] = "PVH Saúde"; }
 <section class="portal-apresentacao mb-4 rounded-3" aria-label="PVH Saúde">
-    <img class="portal-logo" src="@Url.Action("LogoPortal", "Home")" alt="PVH Saúde — descontos e benefícios" width="1920" height="320" />
+    @if ((ViewData["LogoTipo"] as string)?.StartsWith("video/") == true) { <video class="portal-logo" src="@Url.Action("LogoPortal", "Home")" autoplay muted loop playsinline controls></video> } else { <img class="portal-logo" src="@Url.Action("LogoPortal", "Home")" alt="PVH Saúde — descontos e benefícios" width="1920" height="320" /> }
 </section>
 <partial name="_Banners" model="Model" />
 @section Scripts {
