@@ -24,9 +24,27 @@
                 <div class="form-text">Escolha a área do portal onde este banner será exibido.</div>
             </div>
             <div class="mb-3">
-                <label asp-for="Imagem" class="form-label fw-semibold"></label>
+                <label asp-for="Imagem" class="form-label fw-semibold">Imagem ou vídeo</label>
                 <input asp-for="Imagem" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" class="form-control" aria-describedby="imagem-ajuda" data-novo="@novo.ToString().ToLowerInvariant()" />
                 <div id="imagem-ajuda" class="form-text"></div>
+                <div class="border rounded p-3 mt-3 bg-light">
+                    <h2 class="h6">Configurações e prompts para IA</h2>
+                    <p class="small text-muted">As recomendações mudam conforme a posição selecionada. Copie e personalize o prompt na IA de sua preferência.</p>
+                    @foreach (var tipo in new[] { "imagem", "video" })
+                    {
+                        <div class="mb-3">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <strong>@(tipo == "imagem" ? "Imagem" : "Vídeo")</strong>
+                                <button type="button" class="btn btn-primary btn-sm" data-copiar-banner="config-@tipo">Copiar configuração</button>
+                            </div>
+                            <p id="config-@tipo" class="small mt-2"></p>
+                            <label for="prompt-@tipo" class="form-label small">Prompt para IA</label>
+                            <textarea id="prompt-@tipo" class="form-control form-control-sm" rows="5" readonly></textarea>
+                            <button type="button" class="btn btn-primary btn-sm mt-2" data-copiar-banner="prompt-@tipo">Copiar prompt</button>
+                        </div>
+                    }
+                    <div id="banner-copia-status" class="small" role="status" aria-live="polite"></div>
+                </div>
                 <span asp-validation-for="Imagem" class="text-danger"></span>
             </div>
             <div class="form-check mb-4">
@@ -61,11 +79,11 @@
                             <img id="banner-preview-img"
                                  src="@(!novo ? Url.Action("BannerImagem", "Home", new { area = "", id = Model.Id }) : "")"
                                  alt="Pré-visualização do banner"
-                                 class="w-100 h-100 @(!novo ? "" : "d-none")"
+                                 class="w-100 h-100 @(!novo && !Model.ContentType.StartsWith("video/") ? "" : "d-none")"
                                  style="object-fit: cover; object-position: center;" />
-                            <div id="banner-preview-placeholder" class="text-center text-muted p-3 @(!novo ? "d-none" : "")">
+                            <video id="banner-preview-video" src="@(!novo && Model.ContentType.StartsWith("video/") ? Url.Action("BannerImagem", "Home", new { area = "", id = Model.Id }) : null)" class="w-100 h-100 @(!novo && Model.ContentType.StartsWith("video/") ? "" : "d-none")" style="object-fit:cover" controls muted playsinline preload="metadata"></video><div id="banner-preview-placeholder" class="text-center text-muted p-3 @(!novo ? "d-none" : "")">
                                 <i class="bi bi-image d-block mb-1" style="font-size: 2rem;"></i>
-                                <span class="small">Selecione uma imagem para visualizar o banner como aparecerá no portal.</span>
+                                <span class="small">Selecione uma imagem ou vídeo para visualizar o banner como aparecerá no portal.</span>
                             </div>
                         </div>
                     </div>

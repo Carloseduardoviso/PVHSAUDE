@@ -47,7 +47,7 @@ public class BannerApiClient(HttpClient http)
 
         using var response = await http.SendAsync(request, ct);
 
-        if (response.StatusCode == HttpStatusCode.BadRequest) return "Confira a posição e envie uma imagem JPG, PNG ou WEBP de até 5 MB na proporção exigida para ela.";
+        if (response.StatusCode == HttpStatusCode.BadRequest) return "Envie imagem JPG, PNG ou WEBP de até 5 MB na proporção exigida, ou vídeo MP4 ou WEBM de até 25 MB.";
         response.EnsureSuccessStatusCode();
 
         return null;

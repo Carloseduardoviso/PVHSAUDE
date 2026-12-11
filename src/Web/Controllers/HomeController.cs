@@ -67,7 +67,7 @@ namespace Web.Controllers
                 var imagem = await new BannerApiClient(clients.CreateClient("default")).ImagemAsync(id, cancellationToken);
                 if (imagem is null) return NotFound();
                 Response.Headers.XContentTypeOptions = "nosniff";
-                return File(imagem.Value.Bytes, imagem.Value.Tipo);
+                return File(imagem.Value.Bytes, imagem.Value.Tipo, enableRangeProcessing: true);
             }
             catch (HttpRequestException) { return StatusCode(503); }
         }

@@ -23,9 +23,10 @@ public class BannerService(IBannerRepository repository, IUnitOfWork work, IMapp
         if (imagem is not null)
         {
             if (imagem.Length == 0 || imagem.Length > 26_214_400)
-                throw new ServiceException(ServiceError.Invalid, "A imagem deve ter até 5 MB.");
+                throw new ServiceException(ServiceError.Invalid, "O arquivo deve ter até 25 MB.");
             var type = DetectarMidia(imagem);
-            if (type is null) throw new ServiceException(ServiceError.Invalid, "Envie uma imagem JPG, PNG ou WEBP válida.");
+            if (type is null) throw new ServiceException(ServiceError.Invalid, "Envie JPG, PNG, WEBP, MP4 ou WEBM válido.");
+            if (type.StartsWith("image/") && imagem.Length > 5_242_880) throw new ServiceException(ServiceError.Invalid, "A imagem deve ter ate 5 MB.");
             if (type is not ("video/mp4" or "video/webm") && !BannerFormato.Valido(imagem, vm.Posicao)) throw new ServiceException(ServiceError.Invalid, BannerFormato.Mensagem(vm.Posicao));
             entity.Imagem = imagem;
             entity.ContentType = type;
