@@ -10,7 +10,7 @@ else
     <div class="card table-responsive d-none d-md-block" role="region" aria-label="Tabela de registros; role horizontalmente para ver todas as colunas" tabindex="0"><table class="table table-striped mb-0"><thead><tr><th scope="col">Nome completo</th><th scope="col">E-mail</th><th scope="col">Permissão</th><th scope="col">Status</th><th scope="col">Ações</th></tr></thead><tbody>
     @foreach (var usuario in Model)
     {
-        <tr><td>@usuario.NomeCompleto</td><td>@usuario.Email</td><td>@usuario.Role</td><td><span class="badge @(usuario.Ativo ? "bg-success" : "bg-secondary")">@(usuario.Ativo ? "Ativo" : "Inativo")</span></td>
+        <tr><td>@usuario.NomeCompleto</td><td>@usuario.Email</td><td>@(usuario.Role == PVHSAUDE.Domain.Enuns.Role.Comum ? "Consulta" : usuario.Role.ToString())</td><td><span class="badge @(usuario.Ativo ? "bg-success" : "bg-secondary")">@(usuario.Ativo ? "Ativo" : "Inativo")</span></td>
         <td><partial name="_Acoes" model="usuario" /></td></tr>
     }
     </tbody></table></div>
@@ -24,7 +24,7 @@ else
                         <dt>E-mail</dt>
                         <dd>@usuario.Email</dd>
                         <dt>Permissão</dt>
-                        <dd>@usuario.Role</dd>
+                        <dd>@(usuario.Role == PVHSAUDE.Domain.Enuns.Role.Comum ? "Consulta" : usuario.Role.ToString())</dd>
                         <dt>Status</dt>
                         <dd><span class="badge @(usuario.Ativo ? "bg-success" : "bg-secondary")">@(usuario.Ativo ? "Ativo" : "Inativo")</span></dd>
                     </dl>

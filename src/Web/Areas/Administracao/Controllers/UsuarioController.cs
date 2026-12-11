@@ -23,6 +23,7 @@ public class UsuarioController(UsuarioApiClient usuarios) : Controller
         {
             var u = await usuarios.ObterAsync(id, ct);
             if (u is null) return NotFound();
+            if (u.Role is not (PVHSAUDE.Domain.Enuns.Role.Comum or PVHSAUDE.Domain.Enuns.Role.Gestor or PVHSAUDE.Domain.Enuns.Role.Administrador)) return BadRequest("Gerencie esta conta no cadastro vinculado.");
             return View(new UsuarioEdicaoVm { UsuarioId = u.UsuarioId, NomeCompleto = u.NomeCompleto!, Email = u.Email!, Role = u.Role, Menus = u.Menus });
         }
         catch (HttpRequestException) { TempData["Error"] = "Não foi possível carregar o usuário. Tente novamente."; }
@@ -33,6 +34,7 @@ public class UsuarioController(UsuarioApiClient usuarios) : Controller
     public async Task<IActionResult> Edit(Guid id, UsuarioEdicaoVm model, CancellationToken ct)
     {
         if (id != model.UsuarioId) return BadRequest();
+        if (model.Role is not (PVHSAUDE.Domain.Enuns.Role.Comum or PVHSAUDE.Domain.Enuns.Role.Gestor or PVHSAUDE.Domain.Enuns.Role.Administrador)) return BadRequest("Permissao administrativa invalida.");
         if (!ModelState.IsValid) return View(model);
         try
         {
@@ -65,8 +67,8 @@ public class UsuarioController(UsuarioApiClient usuarios) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(UsuarioCadastroVm model, CancellationToken ct)
     {
-        if (model.Role == PVHSAUDE.Domain.Enuns.Role.Credenciado)
-            ModelState.AddModelError(nameof(model.Role), "O acesso de credenciado deve ser criado no cadastro do credenciamento.");
+        if (model.Role is not (PVHSAUDE.Domain.Enuns.Role.Comum or PVHSAUDE.Domain.Enuns.Role.Gestor or PVHSAUDE.Domain.Enuns.Role.Administrador))
+            ModelState.AddModelError(nameof(model.Role), "Selecione Consulta, Gestor ou Administrador.");
         if (!ModelState.IsValid) return View(model);
         try
         {
