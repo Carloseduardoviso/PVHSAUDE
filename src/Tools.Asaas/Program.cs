@@ -3,6 +3,40 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Globalization;
 
+if (args.Length == 1 && args[0] == "auditar-sql-producao")
+{
+    try
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ok = await AsaasProductionSqlAudit.RunAsync(Environment.GetEnvironmentVariable, timeout.Token);
+        Console.WriteLine(ok ? "PASS: identidade SQL Production confirmada; somente leitura." : "BLOQUEADO: identidade SQL nao confirmada.");
+        return ok ? 0 : 2;
+    }
+    catch (Exception)
+    {
+        Console.WriteLine("BLOQUEADO: auditoria SQL indisponivel; nenhum segredo exibido.");
+        return 2;
+    }
+}
+
+if (args.Length == 1 && args[0] == "testar-producao")
+    return await AsaasProductionDiagnosticsTests.RunAsync() ? 0 : 1;
+if (args.Length == 1 && args[0] == "diagnosticar-producao")
+{
+    try
+    {
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false };
+        using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        return await AsaasProductionDiagnostics.RunAsync(Environment.GetEnvironmentVariable, http, timeout.Token) ? 0 : 2;
+    }
+    catch (Exception)
+    {
+        Console.WriteLine("BLOQUEADO: diagnostico Production indisponivel; nenhum segredo exibido.");
+        return 2;
+    }
+}
+
 if (args.Length == 2 && args[0] == "regressao-offline")
     return await RegressionSuite.RunAsync(args[1]) ? 0 : 1;
 if (args.Length == 1 && args[0] == "testar-webhook")

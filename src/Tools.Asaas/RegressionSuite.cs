@@ -5,7 +5,7 @@ internal static class RegressionSuite
     private static readonly string[] LocalSuites =
     [
         "testar-webhook", "testar-configuracao", "testar-diagnosticos",
-        "testar-auditoria-sql", "testar-identidade", "testar-pacote"
+        "testar-auditoria-sql", "testar-identidade", "testar-pacote", "testar-producao"
     ];
 
     private static readonly string[] ApplicationSuites =
