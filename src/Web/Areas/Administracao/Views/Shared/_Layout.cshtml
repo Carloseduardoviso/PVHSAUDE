@@ -28,6 +28,10 @@
                     var selecionado = controller == destino && (!catalogo || ViewContext.RouteData.Values["action"]?.ToString() == acao);
                     <a class="admin-nav-link @(selecionado ? "active" : "")" aria-current="@(selecionado ? "page" : null)" asp-area="Administracao" asp-controller="@destino" asp-action="@acao"><svg class="admin-nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>@menu.Value</a>
                 }
+                @if (User.IsInRole("Administrador") && PVHSAUDE.Application.ViewModels.AcessoFinanceiro.PodeExecutar(User, PVHSAUDE.Application.ViewModels.OperacaoFinanceira.Configurar))
+                {
+                    <a class="admin-nav-link @(controller == "AsaasWebhooks" ? "active" : "")" asp-area="Administracao" asp-controller="AsaasWebhooks" asp-action="Index">Monitoramento Asaas</a>
+                }
                 @if (User.IsInRole("Administrador"))
                 {
                     <a class="admin-nav-link @(controller == "Usuario" ? "active" : "")" asp-area="Administracao" asp-controller="Usuario" asp-action="Index"><svg class="admin-nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="9" r="3" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0m1.5-8a3 3 0 0 1 0 6m-1.5 2h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>Usuários</a>

@@ -1,0 +1,93 @@
+@model PVHSAUDE.Web.Areas.Administracao.Controllers.AsaasWebhookPainelPaginaVm
+@{
+    ViewData["Title"] = "Monitoramento Asaas Sandbox";
+    var painel = Model.Painel;
+    var estado = painel?.Estado;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <h1 class="h3 mb-1">Webhooks Asaas — Sandbox</h1>
+        <p class="text-muted mb-0">Monitoramento operacional somente leitura. Nenhum pagamento e confirmado neste painel.</p>
+    </div>
+    <a asp-area="Administracao" asp-controller="Financeiro" asp-action="Index" class="btn btn-outline-secondary">Voltar ao Financeiro</a>
+</div>
+@if (Model.Mensagem is not null)
+{
+    <div class="alert alert-warning" role="status">@Model.Mensagem</div>
+}
+else if (painel is not null)
+{
+    <div class="row g-3 mb-4">
+        @foreach (var indicador in new (string Nome, int Total)[]
+        {
+            ("Pendentes", painel.Pendentes),
+            ("Reservados", painel.Reservados),
+            ("Concluidos na fila", painel.Concluidos),
+            ("Falhas definitivas", painel.FalhasDefinitivas),
+            ("Reservas vencidas", painel.ReservasVencidas),
+            ("Decisoes auditadas", painel.Auditados)
+        })
+        {
+            <div class="col-12 col-sm-6 col-xl-4">
+                <article class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <h2 class="h6 text-muted">@indicador.Nome</h2>
+                        <p class="h3 mb-0">@indicador.Total</p>
+                    </div>
+                </article>
+            </div>
+        }
+    </div>
+    <form method="get" asp-action="Index" class="row g-2 mb-3 align-items-end">
+        <div class="col-md-5">
+            <label for="estado" class="form-label">Estado do evento</label>
+            <select class="form-select" id="estado" name="estado">
+                <option value="">Todos os estados</option>
+                @foreach (var item in new[] {"Pendente", "Reservado", "Concluido", "FalhaDefinitiva"})
+                {
+                    <option value="@item" selected="@(estado == item)">@item</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3"><button class="btn btn-primary" type="submit">Filtrar</button></div>
+    </form>
+    @if (painel.Eventos.Count == 0)
+    {
+        <div class="alert alert-info">Nenhum webhook encontrado neste filtro.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped table-hover align-middle">
+                <thead>
+                    <tr><th>Evento</th><th>Tipo</th><th>Categoria</th><th>Estado</th><th>Tentativas</th><th>Recebido (UTC)</th><th>Decisao</th></tr>
+                </thead>
+                <tbody>
+                @foreach (var item in painel.Eventos)
+                {
+                    <tr>
+                        <td><code>@item.EventoId</code></td>
+                        <td>@item.Tipo</td>
+                        <td>@item.Categoria</td>
+                        <td><span class="badge bg-secondary">@item.Estado</span></td>
+                        <td>@item.Tentativas / 3</td>
+                        <td>@item.EnfileiradoEmUtc.ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@(item.Decisao ?? "Sem decisao")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <nav aria-label="Paginacao dos eventos" class="d-flex gap-3 mb-3">
+            @if (painel.Pagina > 1)
+            {
+                <a asp-action="Index" asp-route-estado="@estado" asp-route-pagina="@(painel.Pagina-1)" class="btn btn-outline-primary">Anterior</a>
+            }
+            <span class="align-self-center">Pagina @painel.Pagina</span>
+            @if (painel.TemProximaPagina)
+            {
+                <a asp-action="Index" asp-route-estado="@estado" asp-route-pagina="@(painel.Pagina+1)" class="btn btn-outline-primary">Proxima</a>
+            }
+        </nav>
+    }
+}

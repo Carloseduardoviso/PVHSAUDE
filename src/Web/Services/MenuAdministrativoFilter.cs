@@ -15,7 +15,7 @@ public class MenuAdministrativoFilter : IAuthorizationFilter
         if (controller is "Dashboard" or "Usuario" or "AcessoBeneficiario" or "Cep") return;
 
         var action = context.RouteData.Values["action"]?.ToString();
-        var menu = controller == "MenuCredenciamento" ? "MenuCredenciamento" : controller == "Catalogo" ? action switch
+        var menu = controller == "AsaasWebhooks" ? "Financeiro" : controller == "MenuCredenciamento" ? "MenuCredenciamento" : controller == "Catalogo" ? action switch
         {
             "Especialidades" or "EditarEspecialidade" or "ExcluirEspecialidade" => "Especialidades",
             "Procedimentos" or "EditarProcedimento" or "ExcluirProcedimento" => "Procedimentos",

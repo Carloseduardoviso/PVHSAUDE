@@ -78,6 +78,8 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddHttpClient<BannerApiClient>(client =>
     client.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "https://localhost:44319/"));
 builder.Services.AddHttpClient<FinanceiroApiClient>(client => client.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "https://localhost:44319/"));
+// Consulta ao painel de webhooks apenas pelo JWT administrativo encaminhado.
+builder.Services.AddHttpClient<AsaasWebhookMonitoramentoApiClient>(client => client.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "https://localhost:44319/"));
 builder.Services.AddHttpClient<ContatoApiClient>(client =>
     client.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "https://localhost:44319/"));
 builder.Services.AddHttpClient<UsuarioApiClient>(client =>

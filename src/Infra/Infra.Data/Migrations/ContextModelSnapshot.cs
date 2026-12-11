@@ -324,9 +324,9 @@ namespace PVHSAUDE.Infra.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_AsaasEventoFila_Ambiente", "[AmbienteAsaas] = 'Sandbox'");
 
-                            t.HasCheckConstraint("CK_AsaasEventoFila_Estado", "[Estado] IN ('Pendente','Reservado')");
+                            t.HasCheckConstraint("CK_AsaasEventoFila_Estado", "[Estado] IN ('Pendente','Reservado','Concluido','FalhaDefinitiva')");
 
-                            t.HasCheckConstraint("CK_AsaasEventoFila_Lease", "([Estado] = 'Pendente' AND [LeaseId] IS NULL AND [LeaseAteUtc] IS NULL) OR ([Estado] = 'Reservado' AND [LeaseId] IS NOT NULL AND [LeaseAteUtc] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_AsaasEventoFila_Lease", "([Estado] = 'Pendente' AND [LeaseId] IS NULL AND [LeaseAteUtc] IS NULL) OR ([Estado] = 'Reservado' AND [LeaseId] IS NOT NULL AND [LeaseAteUtc] IS NOT NULL) OR ([Estado] IN ('Concluido','FalhaDefinitiva') AND [LeaseId] IS NULL AND [LeaseAteUtc] IS NULL)");
 
                             t.HasCheckConstraint("CK_AsaasEventoFila_Tentativas", "[Tentativas] >= 0");
                         });
@@ -422,6 +422,64 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.ToTable("AsaasEventoWebhook", null, t =>
                         {
                             t.HasCheckConstraint("CK_AsaasEvento_Ambiente", "[AmbienteAsaas] IN ('Sandbox','Production')");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasWebhookDecisaoAuditoria", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AmbienteAsaas")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Decisao")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("EventoId")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Justificativa")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("LeaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("RegistradoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ResponsavelId")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("Tentativa")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventoId")
+                        .IsUnique();
+
+                    b.HasIndex("RegistradoEmUtc");
+
+                    b.ToTable("AsaasWebhookDecisaoAuditoria", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AsaasDecisao_Ambiente", "[AmbienteAsaas] = 'Sandbox'");
+
+                            t.HasCheckConstraint("CK_AsaasDecisao_Escolha", "[Decisao] IN ('EncaminharRevisao','Rejeitar')");
+
+                            t.HasCheckConstraint("CK_AsaasDecisao_Tentativa", "[Tentativa] BETWEEN 1 AND 3");
                         });
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
@@ -1644,6 +1702,15 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.HasOne("PVHSAUDE.Domain.Entities.AsaasEventoRecepcao", null)
                         .WithOne()
                         .HasForeignKey("PVHSAUDE.Domain.Entities.AsaasEventoFila", "EventoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasWebhookDecisaoAuditoria", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.AsaasEventoRecepcao", null)
+                        .WithMany()
+                        .HasForeignKey("EventoId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

@@ -11,7 +11,7 @@ internal static class RegressionSuite
     private static readonly string[] ApplicationSuites =
     [
         "--asaas", "--asaas-sql", "--asaas-webhook", "--asaas-webhook-generico", "--asaas-fila", "--asaas-conciliacao",
-        "--asaas-baixa", "--asaas-worker", "--asaas-checkout-publico",
+        "--asaas-baixa", "--asaas-worker", "--asaas-inspecao", "--asaas-decisao-auditoria", "--asaas-webhook-admin", "--asaas-webhook-monitoramento", "--asaas-checkout-publico",
         "--asaas-disponibilidade", "--asaas-meios", "--asaas-checkout-sql",
         "--asaas-probe", "--asaas-admin-consulta", "--asaas-diagnostico",
         "--financeiro-beneficiario-sql", "--asaas-segunda-via",

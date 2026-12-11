@@ -8,6 +8,8 @@ public sealed class AsaasEventoFila
 {
     public const string Pendente = "Pendente";
     public const string Reservado = "Reservado";
+    public const string Concluido = "Concluido";
+    public const string FalhaDefinitiva = "FalhaDefinitiva";
     public string EventoId { get; private set; } = "";
     public string AmbienteAsaas { get; private set; } = "Sandbox";
     public string Estado { get; private set; } = Pendente;

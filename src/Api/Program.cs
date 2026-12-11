@@ -102,6 +102,11 @@ builder.Services.AddScoped<AsaasWebhookInbox>();
 builder.Services.AddScoped<AsaasWebhookRecepcaoGenerica>();
 // Apenas armazenamento e reserva interna; nenhum worker financeiro habilitado.
 builder.Services.AddScoped<AsaasWebhookFilaStore>();
+// Revisao humana isolada de webhooks Sandbox. Sem worker ou ativacao automatica.
+builder.Services.AddScoped<AsaasWebhookInspecaoSupervisionada>();
+builder.Services.AddScoped<AsaasWebhookDecisaoSupervisionadaService>();
+// Painel de monitoramento de metadados Sandbox; leitura apenas, sob opt-in.
+builder.Services.AddScoped<AsaasWebhookMonitoramentoService>();
 // Conciliador interno apenas para homologacao; sem worker ou rota publica.
 builder.Services.AddScoped<AsaasWebhookConciliador>();
 // Livro de baixas Sandbox, sem endpoint publico, worker ou alteracao do financeiro manual.

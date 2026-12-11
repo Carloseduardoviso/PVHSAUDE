@@ -22,11 +22,12 @@ public sealed class AsaasEventoFilaConfig : IEntityTypeConfiguration<AsaasEvento
         b.ToTable(t =>
         {
             t.HasCheckConstraint("CK_AsaasEventoFila_Ambiente", "[AmbienteAsaas] = 'Sandbox'");
-            t.HasCheckConstraint("CK_AsaasEventoFila_Estado", "[Estado] IN ('Pendente','Reservado')");
+            t.HasCheckConstraint("CK_AsaasEventoFila_Estado", "[Estado] IN ('Pendente','Reservado','Concluido','FalhaDefinitiva')");
             t.HasCheckConstraint("CK_AsaasEventoFila_Tentativas", "[Tentativas] >= 0");
             t.HasCheckConstraint("CK_AsaasEventoFila_Lease",
                 "([Estado] = 'Pendente' AND [LeaseId] IS NULL AND [LeaseAteUtc] IS NULL) OR " +
-                "([Estado] = 'Reservado' AND [LeaseId] IS NOT NULL AND [LeaseAteUtc] IS NOT NULL)");
+                "([Estado] = 'Reservado' AND [LeaseId] IS NOT NULL AND [LeaseAteUtc] IS NOT NULL) OR " +
+                "([Estado] IN ('Concluido','FalhaDefinitiva') AND [LeaseId] IS NULL AND [LeaseAteUtc] IS NULL)");
         });
     }
 }

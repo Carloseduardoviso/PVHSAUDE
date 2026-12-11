@@ -32,6 +32,10 @@ if (args.Contains("--asaas-checkout")) { AsaasCheckoutInterfaceTests.Run(); retu
 if (args.Contains("--asaas-adesao")) { await AsaasAdesaoTests.Run(); return; }
 if (args.Contains("--asaas-baixa")) { await AsaasBaixaTests.Run(); return; }
 if (args.Contains("--asaas-conciliacao")) { await AsaasConciliacaoTests.Run(); return; }
+if (args.Contains("--asaas-webhook-monitoramento")) { await AsaasWebhookMonitoramentoTests.RunAsync(); return; }
+if (args.Contains("--asaas-webhook-admin")) { await AsaasWebhookAdminTests.RunAsync(); return; }
+if (args.Contains("--asaas-decisao-auditoria")) { await AsaasWebhookDecisaoAuditoriaTests.RunAsync(); return; }
+if (args.Contains("--asaas-inspecao")) { await AsaasWebhookInspecaoTests.RunAsync(); return; }
 if (args.Contains("--asaas-fila")) { await AsaasWebhookFilaTests.RunAsync(); return; }
 if (args.Contains("--asaas-webhook-generico")) { await AsaasWebhookRecepcaoGenericaTests.Run(); return; }
 if (args.Contains("--asaas-webhook")) { await AsaasWebhookTests.Run(); return; }

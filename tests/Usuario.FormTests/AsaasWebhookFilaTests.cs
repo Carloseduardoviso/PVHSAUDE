@@ -87,6 +87,91 @@ internal static class AsaasWebhookFilaTests
                 await db.AsaasEventos.CountAsync() == 0 &&
                 await db.AsaasBaixas.CountAsync() == 0,
                 "Sem baixa financeira, sem conciliacao e sem processamento");
+            // A conclusao/falha/recuperacao sao bloqueadas sem opt-in adicional.
+            var first = reservations.First(r => r is not null)!;
+            blocked = false;
+            try { await fila.ConcluirReservaAsync(first.EventoId, first.LeaseId, default); }
+            catch (InvalidOperationException) { blocked = true; }
+            Check(blocked, "Conclusao bloqueada sem opt-in de recuperacao");
+            cfg["Asaas:Sandbox:QueueRecoveryEnabled"] = "true";
+            Check(!await fila.ConcluirReservaAsync(first.EventoId, Guid.NewGuid(), default),
+                "Token de outro consumidor nao conclui lease");
+            Check(await fila.ConcluirReservaAsync(first.EventoId, first.LeaseId, default),
+                "Conclusao valida o token do lease atual");
+            Check(!await fila.ConcluirReservaAsync(first.EventoId, first.LeaseId, default),
+                "Conclusao repetida e idempotente sem novo efeito");
+            Check(await db.AsaasEventosFila.AsNoTracking().AnyAsync(x =>
+                x.EventoId == first.EventoId && x.Estado == AsaasEventoFila.Concluido &&
+                x.LeaseId == null && x.LeaseAteUtc == null),
+                "Concluido nao mantem token nem prazo");
+            var second = reservations.Where(r => r is not null)
+                .Select(r => r!).First(r => r.EventoId != first.EventoId);
+            Check(!await fila.RegistrarFalhaAsync(second.EventoId, Guid.NewGuid(), default),
+                "Falha nao pode ser registrada com token alheio");
+            Check(await fila.RegistrarFalhaAsync(second.EventoId, second.LeaseId, default),
+                "Falha explicita devolve tentativa pendente");
+            var retry = await fila.ReservarProximoAsync(default);
+            Check(retry is not null && retry.EventoId == second.EventoId &&
+                retry.Tentativas == 2 && retry.LeaseId != second.LeaseId,
+                "Repeticao reserva novo token e incrementa tentativas");
+            Check(await fila.RegistrarFalhaAsync(retry!.EventoId, retry.LeaseId, default),
+                "Segunda falha permite ultima tentativa");
+            var last = await fila.ReservarProximoAsync(default);
+            Check(last is not null && last.EventoId == second.EventoId &&
+                last.Tentativas == 3, "Limite de tres tentativas respeitado");
+            Check(await fila.RegistrarFalhaAsync(last!.EventoId, last.LeaseId, default),
+                "Terceira falha vai para dead-letter");
+            Check(await db.AsaasEventosFila.AsNoTracking().AnyAsync(x =>
+                x.EventoId == second.EventoId && x.Estado == AsaasEventoFila.FalhaDefinitiva),
+                "Dead-letter persiste sem nova reserva");
+            var third = reservations.Where(r => r is not null)
+                .Select(r => r!).Single(r => r.EventoId != first.EventoId &&
+                    r.EventoId != second.EventoId);
+            // Simula vencimento sem aguardar relogio, somente no LocalDB efemero.
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $@"UPDATE dbo.AsaasEventoFila SET LeaseAteUtc = DATEADD(SECOND, -1, SYSUTCDATETIME())
+                   WHERE EventoId = {third.EventoId}");
+            Check(!await fila.ConcluirReservaAsync(third.EventoId, third.LeaseId, default),
+                "Lease vencido nao pode ser concluido tardiamente");
+            var recover = await fila.RecuperarExpiradoAsync(default);
+            Check(recover is not null && recover.EventoId == third.EventoId &&
+                recover.Estado == AsaasEventoFila.Pendente,
+                "Lease expirado retorna ao estado pendente");
+            Check(!await fila.RegistrarFalhaAsync(third.EventoId, third.LeaseId, default),
+                "Token antigo e rejeitado apos recuperacao");
+            var recoveredReservation = await fila.ReservarProximoAsync(default);
+            Check(recoveredReservation is not null &&
+                recoveredReservation.EventoId == third.EventoId &&
+                recoveredReservation.Tentativas == 2,
+                "Evento recuperado so volta apos nova reserva");
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $@"UPDATE dbo.AsaasEventoFila SET LeaseAteUtc = DATEADD(SECOND, -1, SYSUTCDATETIME())
+                   WHERE EventoId = {third.EventoId}");
+            var parallelRecovery = await Task.WhenAll(Enumerable.Range(0, 6).Select(async _ =>
+            {
+                await using var independent = new Context(options, null!);
+                return await new AsaasWebhookFilaStore(independent, cfg,
+                    new AsaasWebhookRecepcaoGenerica(independent, cfg))
+                    .RecuperarExpiradoAsync(default);
+            }));
+            Check(parallelRecovery.Count(x => x is not null) == 1,
+                "Recuperacao concorrente so devolve um lease");
+            var finalReservation = await fila.ReservarProximoAsync(default);
+            Check(finalReservation is not null && finalReservation.Tentativas == 3,
+                "Recuperacao concorrente preserva contador de tentativas");
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $@"UPDATE dbo.AsaasEventoFila SET LeaseAteUtc = DATEADD(SECOND, -1, SYSUTCDATETIME())
+                   WHERE EventoId = {third.EventoId}");
+            var dead = await fila.RecuperarExpiradoAsync(default);
+            Check(dead is not null && dead.Estado == AsaasEventoFila.FalhaDefinitiva,
+                "Lease vencido apos ultima tentativa vira dead-letter");
+            Check(await fila.ReservarProximoAsync(default) is null &&
+                await fila.RecuperarExpiradoAsync(default) is null,
+                "Estados terminais nao reaparecem na fila");
+            Check(await db.AsaasEventosRecepcao.AllAsync(x => x.ProcessadoEmUtc == null) &&
+                await db.AsaasEventos.CountAsync() == 0 &&
+                await db.AsaasBaixas.CountAsync() == 0,
+                "Recuperacao nao realiza conciliacao nem baixa financeira");
             cfg["Asaas:Environment"] = "Production";
             Check(!fila.Habilitado, "Production nao autoriza reserva");
             cfg["Asaas:Environment"] = "Sandbox";
