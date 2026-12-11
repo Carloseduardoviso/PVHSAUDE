@@ -10,6 +10,9 @@ public static class AsaasMigrationGate
 {
     public static bool PodeMigrarAutomaticamente(IConfiguration configuracao)
     {
+        // Nunca migrar automaticamente no ambiente de producao, mesmo desabilitado.
+        if (configuracao["Asaas:Environment"] == AsaasEnvironmentPolicy.Production)
+            return false;
         if (configuracao.GetValue<bool>("Asaas:Enabled"))
         {
             if (configuracao.GetValue<bool>("Asaas:AllowAutomaticMigrations"))

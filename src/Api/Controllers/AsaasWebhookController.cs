@@ -8,7 +8,7 @@ namespace PVHSAUDE.Api.Controllers;
 
 /// <summary>Inbox de eventos financeiros Sandbox; nenhuma baixa e realizada aqui.</summary>
 [ApiController, Route("api/integracoes/asaas/webhook"), AllowAnonymous]
-public sealed class AsaasWebhookController(AsaasWebhookInbox inbox) : ControllerBase
+public sealed class AsaasWebhookController(AsaasWebhookInbox inbox, AsaasWebhookRecepcaoGenerica? generica = null) : ControllerBase
 {
     [HttpPost, EnableRateLimiting("asaas-webhook")]
     [RequestSizeLimit(32768)]
@@ -43,10 +43,16 @@ public sealed class AsaasWebhookController(AsaasWebhookInbox inbox) : Controller
         {
             try
             {
-                await inbox.ReceberAsync(documento.RootElement, ct);
+                if (generica?.Requisitada == true)
+                {
+                    if (!generica.Habilitado) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+                    await generica.ReceberAsync(documento.RootElement, ct);
+                }
+                else await inbox.ReceberAsync(documento.RootElement, ct);
                 // Eventos duplicados tambem sao reconhecidos sem reprocessamento.
                 return Ok();
             }
+            catch (AsaasWebhookIdConflitanteException) { return Conflict(); }
             catch (ArgumentException) { return BadRequest(); }
         }
     }

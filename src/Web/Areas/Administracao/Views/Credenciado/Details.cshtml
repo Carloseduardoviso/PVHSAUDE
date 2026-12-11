@@ -20,7 +20,7 @@
     <dt class="col-sm-3">Cidade</dt><dd class="col-sm-9">@(string.IsNullOrWhiteSpace(Model.Cidade) ? "Não informado" : Model.Cidade)</dd>
     <dt class="col-sm-3">UF</dt><dd class="col-sm-9">@(string.IsNullOrWhiteSpace(Model.Uf) ? "Não informado" : Model.Uf)</dd>
     <dt class="col-sm-3">Observações</dt><dd class="col-sm-9">@(string.IsNullOrWhiteSpace(Model.Observacoes) ? "Não informado" : Model.Observacoes)</dd>
-    <dt class="col-sm-3">Tipo</dt><dd class="col-sm-9">@Html.DisplayFor(m => m.Tipo)</dd>
+    <dt class="col-sm-3">Menu de credenciamento</dt><dd class="col-sm-9">@(string.IsNullOrWhiteSpace(Model.MenuCredenciamentoNome) ? Html.DisplayFor(m => m.Tipo) : Model.MenuCredenciamentoNome)</dd>
     <dt class="col-sm-3">Situação</dt><dd class="col-sm-9">@Html.DisplayFor(m => m.StatusCredenciamento)</dd>
 </dl></div><div class="card card-body shadow-sm mt-4"><h2 class="h5">Especialidades</h2><p>@string.Join(", ", ((IEnumerable<CatalogoItemVm>)ViewBag.Especialidades).Where(x => Model.EspecialidadeIds.Contains(x.Id)).Select(x => x.Nome).DefaultIfEmpty("Nenhuma cadastrada"))</p><h2 class="h5 mt-3">Procedimentos</h2><p class="mb-0">@string.Join(", ", ((IEnumerable<CatalogoItemVm>)ViewBag.Procedimentos).Where(x => Model.ProcedimentoIds.Contains(x.Id)).Select(x => x.Nome).DefaultIfEmpty("Nenhum cadastrado"))</p></div>
 @if (User.IsInRole("Administrador") || User.IsInRole("Gestor"))

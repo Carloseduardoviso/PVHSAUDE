@@ -8,7 +8,7 @@ namespace PVHSAUDE.Application.AppService;
 public class CredenciadoService(IEntityRepository<Credenciado> repository, IEntityRepository<Plano> planos,
     IEntityRepository<CredenciadoEspecialidade> especialidades, IEntityRepository<CredenciadoProcedimento> procedimentos,
     IUnitOfWork work, IMapper mapper, IImagemStorage storage, IEntityRepository<CredenciadoImagem> imagens,
-    IEntityRepository<Beneficiario> beneficiarios, IEntityRepository<Desconto>? descontos = null) : ICredenciadoService
+    IEntityRepository<Beneficiario> beneficiarios, IEntityRepository<Desconto>? descontos = null, IEntityRepository<MenuCredenciamento>? menus = null) : ICredenciadoService
 {
     public async Task<List<CredenciadoRespostaVm>> ListarAsync(CancellationToken ct)
     {
@@ -24,8 +24,31 @@ public class CredenciadoService(IEntityRepository<Credenciado> repository, IEnti
         mapper.Map<CredenciadoRespostaVm>(await Encontrar(id, ct)) ?? throw new ServiceException(ServiceError.Invalid, "Não foi possível mapear o credenciamento.");
     private async Task Validar(Guid? id, CredenciadoEntradaVm vm, CancellationToken ct)
     {
-        if (vm.Tipo == PVHSAUDE.Domain.Enuns.TipoCredenciado.EmpresaBeneficiada)
-            throw new ServiceException(ServiceError.Invalid, "Selecione um menu de credenciamento válido.");
+        if (vm.MenuCredenciamentoId is Guid menuId)
+        {
+            if (menuId == Guid.Empty || menus is null ||
+                !await menus.ExisteAsync(x => x.Id == menuId && x.Ativo, ct))
+                throw new ServiceException(ServiceError.Invalid, "Selecione um menu ou submenu ativo.");
+            // Preserva a enum legada para paginas antigas; categorias personalizadas
+            // sao identificadas pelo ID do menu, nunca por um nome coincidente.
+            vm.Tipo = PVHSAUDE.Domain.Enuns.TipoCredenciado.MenuPersonalizado;
+            // Empresa beneficiada possui fluxo separado e nao pode ser cadastrada
+            // como credenciado, ainda que o menu exista e esteja ativo.
+            if (menuId == Guid.Parse("10000000-0000-0000-0000-000000000013"))
+                throw new ServiceException(ServiceError.Invalid,
+                    "Empresas beneficiadas devem ser cadastradas no modulo proprio.");
+            for (var i = 1; i <= 12; i++)
+                if (menuId == Guid.Parse($"10000000-0000-0000-0000-{i:D12}"))
+                    vm.Tipo = (PVHSAUDE.Domain.Enuns.TipoCredenciado)i;
+        }
+        else if (!vm.Tipo.HasValue ||
+            !Enum.IsDefined(vm.Tipo.Value) ||
+            vm.Tipo == PVHSAUDE.Domain.Enuns.TipoCredenciado.EmpresaBeneficiada)
+        {
+            throw new ServiceException(ServiceError.Invalid, "Selecione um menu ou submenu valido.");
+        }
+        // IDs legados sem menu continuam aceitos para clientes antigos, mas a
+        // interface de administracao exige o novo campo dinamico.
         if (vm.DescontoId is Guid descontoId && descontos is not null && !await descontos.ExisteAsync(x => x.Id == descontoId && x.Ativo, ct))
             throw new ServiceException(ServiceError.Invalid, "Selecione um desconto cadastrado.");
         if (vm.DescontoId is null && !await planos.ExisteAsync(x => x.Id == vm.PlanoId, ct))

@@ -98,6 +98,10 @@ builder.Services.AddScoped<AsaasAdesaoCheckoutService>();
 // Endpoints publicos habilitados somente com opt-in exclusivo do Sandbox.
 builder.Services.AddScoped<AsaasCheckoutPublicoService>();
 builder.Services.AddScoped<AsaasWebhookInbox>();
+// Inbox generica separada; inativa ate opt-in Sandbox + chave de cifragem.
+builder.Services.AddScoped<AsaasWebhookRecepcaoGenerica>();
+// Apenas armazenamento e reserva interna; nenhum worker financeiro habilitado.
+builder.Services.AddScoped<AsaasWebhookFilaStore>();
 // Conciliador interno apenas para homologacao; sem worker ou rota publica.
 builder.Services.AddScoped<AsaasWebhookConciliador>();
 // Livro de baixas Sandbox, sem endpoint publico, worker ou alteracao do financeiro manual.

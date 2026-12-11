@@ -5,12 +5,12 @@ internal static class RegressionSuite
     private static readonly string[] LocalSuites =
     [
         "testar-webhook", "testar-configuracao", "testar-diagnosticos",
-        "testar-auditoria-sql", "testar-identidade", "testar-pacote", "testar-producao"
+        "testar-auditoria-sql", "testar-identidade", "testar-pacote", "testar-producao", "testar-sql-producao", "testar-cliente-producao", "testar-catalogo-webhooks"
     ];
 
     private static readonly string[] ApplicationSuites =
     [
-        "--asaas", "--asaas-sql", "--asaas-webhook", "--asaas-conciliacao",
+        "--asaas", "--asaas-sql", "--asaas-webhook", "--asaas-webhook-generico", "--asaas-fila", "--asaas-conciliacao",
         "--asaas-baixa", "--asaas-worker", "--asaas-checkout-publico",
         "--asaas-disponibilidade", "--asaas-meios", "--asaas-checkout-sql",
         "--asaas-probe", "--asaas-admin-consulta", "--asaas-diagnostico",

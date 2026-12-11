@@ -28,7 +28,19 @@ public class CredenciadoController(CredenciadoApiClient credenciados, DescontoAp
         ViewBag.Especialidades = await credenciados.EspecialidadesAsync(ct);
         ViewBag.Procedimentos = await credenciados.ProcedimentosAsync(ct);
         var arvore = await menus.ListarAsync(true, ct);
-        ViewBag.MenusCredenciamento = arvore.SelectMany(x => new[] { new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem(x.Nome, x.Id.ToString()) }.Concat((x.Submenus ?? []).Select(s => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem("↳ " + s.Nome, s.Id.ToString())))).ToList();
+        ViewBag.MenusCredenciamento = OpcoesMenus(arvore).ToList();
+    }
+    public static IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> OpcoesMenus(
+        IEnumerable<PVHSAUDE.Application.ViewModels.MenuCredenciamentoRespostaVm> arvore, string prefixo = "")
+    {
+        foreach (var item in arvore)
+        {
+            if (!item.Ativo) continue;
+            var caminho = prefixo + item.Nome;
+            yield return new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem(caminho, item.Id.ToString());
+            foreach (var filho in OpcoesMenus(item.Submenus ?? [], caminho + " / "))
+                yield return filho;
+        }
     }
     [Authorize(Roles = "Administrador,Gestor")]
     public async Task<IActionResult> Create(CancellationToken ct) { await Catalogos(ct); return View(new CredenciadoVm()); }

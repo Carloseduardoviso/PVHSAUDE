@@ -67,11 +67,11 @@ public class CredenciadoVm
     [Display(Name = "Observações")]
     public string? Observacoes { get; set; }
 
-    [Required(ErrorMessage = "Selecione o menu."), EnumDataType(typeof(TipoCredenciado))]
+    [EnumDataType(typeof(TipoCredenciado))]
     [Display(Name = "Menus")]
     public TipoCredenciado? Tipo { get; set; }
 
-    [Display(Name = "Menu de credenciamento")]
+    [Required(ErrorMessage = "Selecione o menu ou submenu."), GuidNaoVazio(ErrorMessage = "Selecione o menu ou submenu."), Display(Name = "Menu de credenciamento")]
     public Guid? MenuCredenciamentoId { get; set; }
     public string? MenuCredenciamentoNome { get; set; }
 

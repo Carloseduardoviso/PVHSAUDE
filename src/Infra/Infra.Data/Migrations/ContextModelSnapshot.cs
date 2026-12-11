@@ -283,6 +283,107 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasEventoFila", b =>
+                {
+                    b.Property<string>("EventoId")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("AmbienteAsaas")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTime>("AtualizadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("EnfileiradoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("LeaseAteUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("LeaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Tentativas")
+                        .HasColumnType("int");
+
+                    b.HasKey("EventoId");
+
+                    b.HasIndex("LeaseAteUtc");
+
+                    b.HasIndex("AmbienteAsaas", "Estado", "EnfileiradoEmUtc");
+
+                    b.ToTable("AsaasEventoFila", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AsaasEventoFila_Ambiente", "[AmbienteAsaas] = 'Sandbox'");
+
+                            t.HasCheckConstraint("CK_AsaasEventoFila_Estado", "[Estado] IN ('Pendente','Reservado')");
+
+                            t.HasCheckConstraint("CK_AsaasEventoFila_Lease", "([Estado] = 'Pendente' AND [LeaseId] IS NULL AND [LeaseAteUtc] IS NULL) OR ([Estado] = 'Reservado' AND [LeaseId] IS NOT NULL AND [LeaseAteUtc] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_AsaasEventoFila_Tentativas", "[Tentativas] >= 0");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasEventoRecepcao", b =>
+                {
+                    b.Property<string>("EventoId")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("AmbienteAsaas")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Categoria")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("PayloadCifrado")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("ProcessadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("RecebidoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("EventoId");
+
+                    b.HasIndex("ProcessadoEmUtc");
+
+                    b.HasIndex("AmbienteAsaas", "RecebidoEmUtc");
+
+                    b.ToTable("AsaasEventoRecepcao", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AsaasEventoRecepcao_Ambiente", "[AmbienteAsaas] = 'Sandbox'");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasEventoWebhook", b =>
                 {
                     b.Property<string>("EventoId")
@@ -1536,6 +1637,15 @@ namespace PVHSAUDE.Infra.Data.Migrations
                         .WithMany()
                         .HasForeignKey("MensalidadeId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasEventoFila", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.AsaasEventoRecepcao", null)
+                        .WithOne()
+                        .HasForeignKey("PVHSAUDE.Domain.Entities.AsaasEventoFila", "EventoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.Beneficiario", b =>

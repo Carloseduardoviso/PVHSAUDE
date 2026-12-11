@@ -28,7 +28,7 @@ public class CredenciadoEntradaVm
     public string? Uf { get; set; }
     [StringLength(1000), Display(Name = "Observações")]
     public string? Observacoes { get; set; }
-    [Required(ErrorMessage = "Selecione o menu."), EnumDataType(typeof(TipoCredenciado)), Display(Name = "Menus")]
+    [EnumDataType(typeof(TipoCredenciado)), Display(Name = "Menus")]
     public TipoCredenciado? Tipo { get; set; }
     public Guid? MenuCredenciamentoId { get; set; }
     public List<Guid> EspecialidadeIds { get; set; } = [];

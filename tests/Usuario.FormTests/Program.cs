@@ -32,6 +32,8 @@ if (args.Contains("--asaas-checkout")) { AsaasCheckoutInterfaceTests.Run(); retu
 if (args.Contains("--asaas-adesao")) { await AsaasAdesaoTests.Run(); return; }
 if (args.Contains("--asaas-baixa")) { await AsaasBaixaTests.Run(); return; }
 if (args.Contains("--asaas-conciliacao")) { await AsaasConciliacaoTests.Run(); return; }
+if (args.Contains("--asaas-fila")) { await AsaasWebhookFilaTests.RunAsync(); return; }
+if (args.Contains("--asaas-webhook-generico")) { await AsaasWebhookRecepcaoGenericaTests.Run(); return; }
 if (args.Contains("--asaas-webhook")) { await AsaasWebhookTests.Run(); return; }
 if (args.Contains("--asaas-sql")) { await AsaasReservaSqlTests.Run(); return; }
 if (args.Contains("--asaas")) { await AsaasSandboxTests.Run(); AsaasPersistenciaTests.Run(); await AsaasOperacoesTests.Run(); return; }
@@ -51,6 +53,7 @@ if (args.Contains("--area-beneficiario")) { await AuditoriaArquivoTests.Run(); a
 if (args.Contains("--alteracao-senha")) { await AlteracaoSenhaBeneficiarioTests.Run(); return; }
 if (args.Contains("--recuperacao-senha")) { await RecuperacaoSenhaBeneficiarioTests.Run(); return; }
 if (args.Contains("--confirmacao")) { await ConfirmacaoBeneficiarioTests.Run(); return; }
+if (args.Contains("--credenciado-menu-dinamico")) { await CredenciadoMenuDinamicoTests.Run(); return; }
 if (args.Contains("--database")) { await UsuarioDatabaseTests.Run(); return; }
 if (args.Contains("--galeria")) { AutoMapperTests.RunGaleria(); return; }
 if (args.Contains("--imagem-storage")) { await ImagemStorageTests.Run(); return; }
