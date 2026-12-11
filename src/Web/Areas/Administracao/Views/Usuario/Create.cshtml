@@ -1,14 +1,59 @@
 @model PVHSAUDE.Application.ViewModels.UsuarioCadastroVm
 @using PVHSAUDE.Domain.Enuns
 @{ ViewData["Title"] = "Cadastrar usuário"; }
+@{ var permissoes = new[] { new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem("Consulta", "0"), new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem("Gestor", "1"), new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem("Administrador", "2") }; }
 <h1 class="h3 mb-4">Cadastrar usuário</h1>
 <form asp-action="Create" method="post" class="card card-body" style="max-width: 720px">
     <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
     <div class="mb-3"><label asp-for="NomeCompleto" class="form-label"></label><input asp-for="NomeCompleto" class="form-control" autocomplete="name" /><span asp-validation-for="NomeCompleto" class="text-danger"></span></div>
     <div class="mb-3"><label asp-for="Email" class="form-label"></label><input asp-for="Email" class="form-control" autocomplete="email" /><span asp-validation-for="Email" class="text-danger"></span></div>
-    <div class="mb-3"><label asp-for="Senha" class="form-label"></label><input asp-for="Senha" class="form-control" autocomplete="new-password" aria-describedby="senha-ajuda" /><div id="senha-ajuda" class="form-text">Use entre 8 e 128 caracteres.</div><span asp-validation-for="Senha" class="text-danger"></span></div>
-    <div class="mb-4"><label asp-for="Role" class="form-label"></label><select asp-for="Role" asp-items="new[] { new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem("Consulta", "0"), new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem("Gestor", "1"), new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem("Administrador", "2") }" class="form-select"></select><span asp-validation-for="Role" class="text-danger"></span><div class="form-text">Apenas Administradores podem cadastrar usuários.</div></div>
+    <div class="mb-3"><label asp-for="Senha" class="form-label"></label><div class="input-group"><input asp-for="Senha" type="password" class="form-control" autocomplete="new-password" aria-describedby="senha-ajuda" /><button type="button" id="senha-exibir" class="btn btn-primary" aria-pressed="false">Mostrar</button></div><div class="d-flex gap-2 mt-2"><button type="button" id="senha-gerar" class="btn btn-primary btn-sm">Gerar senha</button><button type="button" id="senha-copiar" class="btn btn-primary btn-sm">Copiar senha</button></div><div id="senha-status" role="status" aria-live="polite" class="small"></div><div id="senha-ajuda" class="form-text">Use entre 8 e 128 caracteres.</div><span asp-validation-for="Senha" class="text-danger"></span></div>
+    <div class="mb-4"><label asp-for="Role" class="form-label"></label><select asp-for="Role" asp-items="permissoes" class="form-select"></select><span asp-validation-for="Role" class="text-danger"></span><div class="form-text">Apenas Administradores podem cadastrar usuários.</div></div>
     <partial name="_Menus" model="Model.Menus" />
     <div><button type="submit" class="btn btn-success">Cadastrar usuário</button> <a asp-action="Index" class="btn btn-outline-secondary">Cancelar</a></div>
 </form>
-@section Scripts { <partial name="_ValidationScriptsPartial" /> }
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (() => {
+            const senha = document.getElementById('Senha');
+            const status = document.getElementById('senha-status');
+            const exibir = document.getElementById('senha-exibir');
+            let geracoes = 0;
+            function gerar() {
+                const grupos = ['ABCDEFGHJKLMNPQRSTUVWXYZ','abcdefghijkmnopqrstuvwxyz','23456789','!#$%&*+-'];
+                const escolher = grupo => grupo[crypto.getRandomValues(new Uint32Array(1))[0] % grupo.length];
+                const caracteres = grupos.map(escolher);
+                while (caracteres.length < 20) caracteres.push(escolher(grupos.join('')));
+                for (let i = caracteres.length - 1; i > 0; i--) {
+                    const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
+                    [caracteres[i], caracteres[j]] = [caracteres[j], caracteres[i]];
+                }
+                senha.value = caracteres.join('');
+                senha.dispatchEvent(new Event('input', { bubbles: true }));
+                senha.dispatchEvent(new Event('change', { bubbles: true }));
+                if (window.jQuery && jQuery.fn.valid) jQuery(senha).valid();
+                geracoes++;
+                status.classList.add('text-success');
+                status.textContent = geracoes === 1 ? 'Senha gerada. Copie antes de cadastrar.' : 'Nova senha gerada com sucesso (nº ' + geracoes + '). Copie novamente antes de cadastrar.';
+            }
+            document.getElementById('senha-gerar').addEventListener('click', gerar);
+            exibir.addEventListener('click', () => {
+                const mostrar = senha.type === 'password';
+                senha.type = mostrar ? 'text' : 'password';
+                exibir.textContent = mostrar ? 'Ocultar' : 'Mostrar';
+                exibir.setAttribute('aria-pressed', String(mostrar));
+            });
+            document.getElementById('senha-copiar').addEventListener('click', async () => {
+                if (!senha.value) { status.textContent = 'Informe ou gere uma senha.'; return; }
+                try {
+                    await navigator.clipboard.writeText(senha.value);
+                    status.textContent = 'Senha copiada com sucesso.';
+                } catch {
+                    status.textContent = 'Não foi possível copiar. Use Mostrar e copie manualmente.';
+                }
+            });
+            if (!senha.value && !document.querySelector('.field-validation-error, .validation-summary-errors')) gerar();
+        })();
+    </script>
+}
