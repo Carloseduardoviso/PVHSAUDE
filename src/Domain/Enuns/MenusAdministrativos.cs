@@ -18,7 +18,8 @@ public static class MenusAdministrativos
         ["Credenciado"] = "Credenciamentos",
         ["EmpresaBeneficiada"] = "Empresas Beneficiadas",
         ["Especialidades"] = "Especialidades",
-        ["Procedimentos"] = "Procedimentos"
+        ["Procedimentos"] = "Procedimentos",
+        ["MenuCredenciamento"] = "Configurações de menus"
         , ["IntencaoVenda"] = "Intenções de venda"
     };
     public static string[] Ler(string valor) => valor.Split(',', StringSplitOptions.RemoveEmptyEntries)

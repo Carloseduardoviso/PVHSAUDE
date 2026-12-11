@@ -34,6 +34,7 @@
                     @if (!isBeneficiarioArea)
                     {
                     <ul class="navbar-nav portal-nav-links">
+                        <li class="nav-item"><a class="nav-link@(IsCurrent("Home", "Index") ? " is-active" : "")" asp-area="" asp-controller="Home" asp-action="Index" aria-current="@(IsCurrent("Home", "Index") ? "page" : null)"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V10Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>Início</a></li>
                         @await Component.InvokeAsync("MenuCredenciamento")
                         <li class="nav-item">
                             <a class="nav-link@(IsCurrent("Home", "Index") ? " is-active" : "")" asp-area="" asp-controller="Home" asp-action="Index" aria-current="@(IsCurrent("Home", "Index") ? "page" : null)"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V10Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>Início</a>
@@ -79,7 +80,7 @@
                         <a asp-area="" asp-controller="Carteirinha" asp-action="Index" class="btn portal-carteirinha-button">Peça sua carteirinha</a>
                         <a asp-area="Beneficiario" asp-controller="@(User.IsInRole("Beneficiario") ? "MinhaArea" : "BeneficiarioConta")" asp-action="@(User.IsInRole("Beneficiario") ? "Index" : "Login")" class="btn portal-beneficiario-button">@(User.IsInRole("Beneficiario") ? "Minha área" : "Área do Beneficiário")</a>
                         @if (!isBeneficiarioArea && !User.IsInRole("Beneficiario")) { <a asp-area="Administracao" asp-controller="Dashboard" asp-action="Index" class="btn portal-admin-button">Administração</a> }
-                        @if (User.Identity?.IsAuthenticated == true && (!isBeneficiarioArea || User.IsInRole("Beneficiario")))
+                        @if (User.Identity?.IsAuthenticated == true && (isBeneficiarioArea || ViewContext.RouteData.Values["area"]?.ToString() == "Administracao"))
                         {
                             if (isBeneficiarioArea)
                             {
@@ -122,6 +123,30 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (!isBeneficiarioArea)
+    {
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const legacy = ['ClinicaTerapeuticaCredenciada','ClinicaTerapeutica','ClinicaMedicaTerapeutica','LaboratorioExames','ExamesImagens','Odontologia','ClinicasPopulares','EsteticaBeleza','Academia','Futebol','Natacao','Otica','RoupaEsportiva'];
+                document.querySelectorAll('.portal-nav-links a').forEach(function (link) {
+                    if (legacy.some(function (action) { return link.href.includes('/Home/' + action); })) {
+                        const item = link.closest('li');
+                        if (item) item.remove();
+                    }
+                });
+                document.querySelectorAll('.portal-nav-links #esporte-parceiros-menu, .portal-nav-links #loja-parceiras-menu').forEach(function (menu) {
+                    const item = menu.closest('li');
+                    if (item) item.remove();
+                });
+                document.querySelectorAll('.portal-nav-links a[href="/"]').forEach(function (link, index) {
+                    if (index > 0) {
+                        const item = link.closest('li');
+                        if (item) item.remove();
+                    }
+                });
+            });
+        </script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -1,20 +1,89 @@
 @model IReadOnlyCollection<PVHSAUDE.Application.ViewModels.MenuCredenciamentoRespostaVm>
-@{ ViewData["Title"] = "Menus de credenciamento"; }
-<h1 class="h3 mb-4">Menus de credenciamento</h1>
+@using PVHSAUDE.Application.ViewModels
+@{
+    ViewData["Title"] = "Menus de credenciamento";
+    var itens = new List<(MenuCredenciamentoRespostaVm Menu, int Nivel)>();
+    void Percorrer(IEnumerable<MenuCredenciamentoRespostaVm> menus, int nivel) {
+        foreach (var menu in menus) {
+            itens.Add((menu, nivel));
+            if (menu.Submenus is not null) Percorrer(menu.Submenus, nivel + 1);
+        }
+    }
+    Percorrer(Model, 0);
+    int ProximaOrdem(Guid? pai) => itens.Where(x => x.Menu.MenuPaiId == pai).Select(x => x.Menu.Ordem).DefaultIfEmpty(-1).Max() + 1;
+    bool PodeVincular(Guid candidato, Guid atual) {
+        var visitados = new HashSet<Guid>();
+        Guid? id = candidato;
+        while (id.HasValue) {
+            if (id == atual || !visitados.Add(id.Value)) return false;
+            id = itens.FirstOrDefault(x => x.Menu.Id == id.Value).Menu?.MenuPaiId;
+        }
+        return true;
+    }
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div><h1 class="h3 mb-1">Menus de credenciamento</h1><p class="text-muted mb-0">Organize categorias, submenus e seus vínculos.</p></div>
+    <span class="text-muted">@Model.Count menus principais · @itens.Count(x => x.Nivel > 0) submenus</span>
+</div>
 @if (TempData["Success"] is string success) { <div class="alert alert-success">@success</div> }
 @if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
-<form asp-action="Salvar" method="post" class="card card-body mb-4">
-    <div class="row g-2 align-items-end">
-        <div class="col-md-5"><label class="form-label">Nome</label><input name="Nome" class="form-control" maxlength="120" required /></div>
-        <div class="col-md-4"><label class="form-label">Menu pai (opcional)</label><select name="MenuPaiId" class="form-select"><option value="">Menu independente</option>@foreach (var item in Model) { <option value="@item.Id">@item.Nome</option> }</select></div>
-        <div class="col-md-2"><label class="form-label">Ordem</label><input name="Ordem" type="number" class="form-control" value="0" min="0" /></div>
-        <div class="col-md-1"><button class="btn btn-success w-100">Criar</button></div>
+<div class="card mb-4">
+    <div class="card-header fw-semibold">Novo menu ou submenu</div>
+    <form asp-action="Salvar" method="post" class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-5"><label for="novoNome" class="form-label">Nome</label><input id="novoNome" name="Nome" class="form-control" maxlength="120" required placeholder="Ex.: Esporte" /></div>
+            <div class="col-md-4"><label for="novoPai" class="form-label">Vincular ao menu</label><select id="novoPai" name="MenuPaiId" class="form-select"><option value="" data-proxima-ordem="@ProximaOrdem(null)">Menu principal</option>@foreach (var item in itens) { <option value="@item.Menu.Id" data-proxima-ordem="@ProximaOrdem(item.Menu.Id)">@(new string('—', item.Nivel)) @item.Menu.Nome</option> }</select></div>
+            <div class="col-md-1"><label for="novaOrdem" class="form-label">Ordem</label><input id="novaOrdem" name="Ordem" type="number" class="form-control" value="@ProximaOrdem(null)" min="0" required /></div>
+            <div class="col-md-2"><button class="btn btn-success w-100">Criar menu</button></div>
+        </div>
+    </form>
+</div>
+<script>
+    (() => {
+        const pai = document.getElementById("novoPai");
+        const ordem = document.getElementById("novaOrdem");
+        pai.addEventListener("change", () => {
+            ordem.value = pai.selectedOptions[0].dataset.proximaOrdem;
+        });
+        document.addEventListener("click", event => {
+            const button = event.target.closest("[data-menu-action]");
+            if (!button) return;
+            event.preventDefault();
+            const details = button.closest("details");
+            details.open = true;
+            const campo = details.querySelector(button.dataset.menuAction === "nome" ? 'input[name="Nome"]' : 'select[name="MenuPaiId"]');
+            campo?.focus();
+        });
+    })();
+</script>
+<div class="card">
+    <div class="card-header fw-semibold">Estrutura dos menus</div>
+    <div class="card-body">
+        <p class="text-muted small">Use Editar / mover para trocar o menu pai. O vínculo anterior será substituído.</p>
+        @if (itens.Count == 0) { <p class="text-muted">Nenhum menu cadastrado.</p> }
+        @foreach (var item in itens) {
+            var menu = item.Menu;
+            <details class="border rounded mb-2" style="margin-left:@(Math.Min(item.Nivel, 8) * 24)px">
+                <summary class="p-3 d-flex flex-wrap align-items-center gap-2">
+                    <span class="fw-semibold">@(item.Nivel == 0 ? "▣" : "↳") @menu.Nome</span>
+                    <span class="badge text-bg-@(menu.Ativo ? "success" : "secondary")">@(menu.Ativo ? "Ativo" : "Inativo")</span>
+                    <span class="small text-muted">@(menu.Submenus?.Count ?? 0) submenus</span>
+                    <span class="ms-auto d-flex gap-2">
+                        <button type="button" class="btn btn-primary btn-sm" data-menu-action="nome">Editar</button>
+                        <button type="button" class="btn btn-primary btn-sm" data-menu-action="pai">Mover</button>
+                    </span>
+                </summary>
+                <form asp-action="Salvar" method="post" class="border-top p-3">
+                    <input type="hidden" name="Id" value="@menu.Id" />
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-4"><label class="form-label" for="nome-@menu.Id">Nome</label><input id="nome-@menu.Id" name="Nome" value="@menu.Nome" class="form-control" required maxlength="120" /></div>
+                        <div class="col-md-4"><label class="form-label" for="pai-@menu.Id">Menu pai / mover para</label><select id="pai-@menu.Id" name="MenuPaiId" class="form-select"><option value="" selected="@(menu.MenuPaiId is null)">Menu principal</option>@foreach (var candidato in itens.Where(x => PodeVincular(x.Menu.Id, menu.Id))) { <option value="@candidato.Menu.Id" selected="@(menu.MenuPaiId == candidato.Menu.Id)">@(new string('—', candidato.Nivel)) @candidato.Menu.Nome</option> }</select></div>
+                        <div class="col-md-1"><label class="form-label" for="ordem-@menu.Id">Ordem</label><input id="ordem-@menu.Id" name="Ordem" type="number" min="0" value="@menu.Ordem" class="form-control" /></div>
+                        <div class="col-md-1"><label class="form-label" for="ativo-@menu.Id">Status</label><select id="ativo-@menu.Id" name="Ativo" class="form-select"><option value="true" selected="@menu.Ativo">Ativo</option><option value="false" selected="@(!menu.Ativo)">Inativo</option></select></div>
+                        <div class="col-md-2"><button class="btn btn-primary w-100">Salvar</button></div>
+                    </div>
+                </form>
+            </details>
+        }
     </div>
-</form>
-<div class="list-group">
-@foreach (var menu in Model) {
-    <div class="list-group-item"><strong>@menu.Nome</strong> <span class="badge text-bg-@(menu.Ativo ? "success" : "secondary")">@(menu.Ativo ? "Ativo" : "Inativo")</span>
-        @if (menu.Submenus is not null) { <div class="ms-4 mt-2">@foreach (var sub in menu.Submenus) { <div class="border-bottom py-1">↳ @sub.Nome</div> }</div> }
-    </div>
-}
 </div>

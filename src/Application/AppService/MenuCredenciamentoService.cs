@@ -41,6 +41,15 @@ public sealed class MenuCredenciamentoService(IEntityRepository<MenuCredenciamen
     {
         if (pai is Guid paiId && !await repository.ExisteAsync(x => x.Id == paiId, ct))
             throw new ServiceException(ServiceError.Invalid, "Menu pai não encontrado.");
+        var visitados = new HashSet<Guid>();
+        var ancestral = pai;
+        while (ancestral is Guid atual)
+        {
+            if (atual == id || !visitados.Add(atual))
+                throw new ServiceException(ServiceError.Invalid, "Nao e permitido criar um ciclo na hierarquia de menus.");
+            var item = await repository.ObterAsync(x => x.Id == atual, ct);
+            ancestral = item?.MenuPaiId;
+        }
         if (await repository.ExisteAsync(x => x.Id != id && x.MenuPaiId == pai && x.Nome.ToUpper() == nome.ToUpper(), ct))
             throw new ServiceException(ServiceError.Conflict, "Já existe um menu com este nome neste nível.");
     }
