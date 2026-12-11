@@ -32,11 +32,9 @@ public class CredenciadoService(IEntityRepository<Credenciado> repository, IEnti
             // Preserva a enum legada para paginas antigas; categorias personalizadas
             // sao identificadas pelo ID do menu, nunca por um nome coincidente.
             vm.Tipo = PVHSAUDE.Domain.Enuns.TipoCredenciado.MenuPersonalizado;
-            // Empresa beneficiada possui fluxo separado e nao pode ser cadastrada
-            // como credenciado, ainda que o menu exista e esteja ativo.
-            if (menuId == Guid.Parse("10000000-0000-0000-0000-000000000013"))
-                throw new ServiceException(ServiceError.Invalid,
-                    "Empresas beneficiadas devem ser cadastradas no modulo proprio.");
+            // O menu "Empresa beneficiada" tambem e selecionavel como catalogo:
+            // neste formulario, o registro permanece Credenciado e o seu Tipo e
+            // MenuPersonalizado. O modulo EmpresaBeneficiada nao e afetado.
             for (var i = 1; i <= 12; i++)
                 if (menuId == Guid.Parse($"10000000-0000-0000-0000-{i:D12}"))
                     vm.Tipo = (PVHSAUDE.Domain.Enuns.TipoCredenciado)i;

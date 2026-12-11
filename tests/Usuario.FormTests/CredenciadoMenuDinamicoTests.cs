@@ -1,4 +1,7 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
+using System.Net;
+using System.Text.Json;
+using Web.Services;
 using System.Globalization;
 using AutoMapper;
 using AutoMapper.Extensions.ExpressionMapping;
@@ -55,6 +58,27 @@ internal static class CredenciadoMenuDinamicoTests
         Check(!Valid(form), "formulario Web rejeita menu vazio");
         form.MenuCredenciamentoId = principal.Id;
 
+        using (var handler = new CapturingHandler())
+        using (var http = new HttpClient(handler) { BaseAddress = new Uri("https://local.invalid/") })
+        {
+            var client = new CredenciadoApiClient(http);
+            await client.SalvarAsync(form, default);
+            form.Id = Guid.NewGuid();
+            await client.SalvarAsync(form, default);
+            Check(handler.Calls.Count == 2 &&
+                handler.Calls[0].Method == HttpMethod.Post &&
+                handler.Calls[0].Path == "/api/credenciados" &&
+                handler.Calls[1].Method == HttpMethod.Put &&
+                handler.Calls[1].Path == "/api/credenciados/" + form.Id,
+                "Web envia criacao POST e edicao PUT para a API");
+            Check(handler.Calls.All(c =>
+            {
+                using var json = JsonDocument.Parse(c.Body);
+                return json.RootElement.GetProperty("menuCredenciamentoId").GetGuid() == principal.Id &&
+                    json.RootElement.GetProperty("tipo").ValueKind == JsonValueKind.Null;
+            }), "Web transmite o identificador selecionado sem exigir categoria antiga");
+            form.Id = Guid.Empty;
+        }
         var apiForm = new CredenciadoEntradaVm {
             RazaoSocial = form.RazaoSocial, NomeFantasia = form.NomeFantasia,
             Cnpj = form.Cnpj, DescontoId = form.DescontoId,
@@ -117,15 +141,36 @@ internal static class CredenciadoMenuDinamicoTests
             }
             Check(await Rejeitado(inativo.Id), "API rejeita menu desativado");
             Check(await Rejeitado(Guid.NewGuid()), "API rejeita menu inexistente");
-            Check(await Rejeitado(Guid.Parse("10000000-0000-0000-0000-000000000013")),
-                "Empresa beneficiada nao e aceita no cadastro de credenciados");
             db.ChangeTracker.Clear();
             Check((await service.ObterAsync(novo.Id, default)).MenuCredenciamentoId == menuPai.Id,
                 "Tentativas rejeitadas preservam vinculo anterior");
+            // Todo menu ativo da configuracao deve permitir vinculo. O item
+            // Empresa beneficiada nao converte o registro em outro dominio.
+            var empresaMenuId = Guid.Parse("10000000-0000-0000-0000-000000000013");
+            apiForm.MenuCredenciamentoId = empresaMenuId;
+            await service.AtualizarAsync(novo.Id, apiForm, default);
+            db.ChangeTracker.Clear();
+            var empresaMenu = await service.ObterAsync(novo.Id, default);
+            Check(empresaMenu.MenuCredenciamentoId == empresaMenuId &&
+                empresaMenu.Tipo == TipoCredenciado.MenuPersonalizado,
+                "Menu Empresa beneficiada configurado e aceito sem alterar o tipo de entidade");
         }
         finally { await db.Database.EnsureDeletedAsync(); }
     }
 
+    private sealed class CapturingHandler : HttpMessageHandler
+    {
+        public readonly List<(HttpMethod Method, string Path, string Body)> Calls = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var body = request.Content is null ? "" :
+                await request.Content.ReadAsStringAsync(cancellationToken);
+            Calls.Add((request.Method, request.RequestUri!.AbsolutePath, body));
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+    }
     private sealed class FakeStorage : PVHSAUDE.Application.Interface.IImagemStorage
     {
         public Task<string> SalvarCredenciadoAsync(Guid id, string extensao, Stream conteudo, CancellationToken ct)
