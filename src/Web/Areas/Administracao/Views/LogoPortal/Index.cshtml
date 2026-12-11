@@ -13,6 +13,18 @@
                 <div id="logo-ajuda" class="form-text">Recomendação: 1920 × 320 pixels (proporção 6:1). Formatos aceitos: JPG, PNG ou WEBP de até 5 MB.</div>
                 <span class="text-danger d-block mt-1" id="logo-erro">@ViewData.ModelState["logo"]?.Errors.FirstOrDefault()?.ErrorMessage</span>
             </div>
+            <div class="border rounded p-3 mb-3 bg-light">
+                <h2 class="h6">Configurações e prompts para IA</h2>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <strong>Imagem da logo</strong>
+                    <button type="button" class="btn btn-primary btn-sm" data-copiar-logo="logo-config">Copiar configuração</button>
+                </div>
+                <p id="logo-config" class="small mt-2">JPG, PNG ou WEBP; máximo 5 MB; proporção 6:1; resolução recomendada 1920 × 320 px.</p>
+                <label for="logo-prompt" class="form-label small">Prompt para IA</label>
+                <textarea id="logo-prompt" class="form-control form-control-sm" rows="6" readonly>Crie uma imagem horizontal para o topo do portal PVH Saúde+, com resolução de 1920 × 320 pixels e proporção 6:1. Utilize a logo oficial fornecida como referência, preservando suas cores azul e verde, símbolos e textos. Composição institucional moderna, fundo branco, marca centralizada, margens de segurança e alta legibilidade. Não distorça a marca. Exporte em PNG, JPG ou WEBP, com até 5 MB.</textarea>
+                <button type="button" class="btn btn-primary btn-sm mt-2" data-copiar-logo="logo-prompt">Copiar prompt</button>
+                <div id="logo-copia-status" class="small mt-2" role="status" aria-live="polite"></div>
+            </div>
             <button class="btn btn-primary" type="submit">@(Model ? "Substituir logo" : "Salvar logo")</button>
         </form> } else { <p class="text-muted">Consulta somente.</p> }
     </div>

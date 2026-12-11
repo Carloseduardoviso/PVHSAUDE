@@ -7,15 +7,15 @@
 else if (Model.Count == 0) { <div class="alert alert-info" role="status">Nenhum banner cadastrado.</div> }
 else
 {
-<div class="table-responsive d-none d-md-block" role="region" aria-label="Tabela de registros; role horizontalmente para ver todas as colunas" tabindex="0"><table class="table align-middle"><thead><tr><th>Imagem</th><th>Título</th><th>Status</th><th>Ações</th></tr></thead><tbody>
+<div class="table-responsive d-none d-md-block" role="region" aria-label="Tabela de registros; role horizontalmente para ver todas as colunas" tabindex="0"><table class="table align-middle"><thead><tr><th>Imagem ou vídeo</th><th>Título</th><th>Status</th><th>Ações</th></tr></thead><tbody>
 @foreach (var banner in Model) {
-<tr><td><img src="@Url.Action("BannerImagem", "Home", new { area = "", id = banner.Id })" alt="@banner.Titulo" width="160" height="75" style="object-fit:contain" /></td><td>@banner.Titulo</td><td><span class="badge @(banner.Ativo ? "bg-success" : "bg-secondary")">@(banner.Ativo ? "Ativo" : "Inativo")</span></td><td>@if (User.IsInRole("Administrador") || User.IsInRole("Gestor")) { <a asp-action="Edit" asp-route-id="@banner.Id" class="btn btn-outline-primary btn-sm">Editar</a> }</td></tr>
+<tr><td>@if (banner.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase)) { <video src="@Url.Action("BannerImagem", "Home", new { area = "", id = banner.Id })" width="160" height="90" style="object-fit:contain" controls muted playsinline preload="metadata" aria-label="@banner.Titulo"></video> } else { <img src="@Url.Action("BannerImagem", "Home", new { area = "", id = banner.Id })" alt="@banner.Titulo" width="160" height="75" style="object-fit:contain" /> }</td><td>@banner.Titulo</td><td><span class="badge @(banner.Ativo ? "bg-success" : "bg-secondary")">@(banner.Ativo ? "Ativo" : "Inativo")</span></td><td>@if (User.IsInRole("Administrador") || User.IsInRole("Gestor")) { <a asp-action="Edit" asp-route-id="@banner.Id" class="btn btn-outline-primary btn-sm">Editar</a> }</td></tr>
 }
 </tbody></table></div>
 <div class="admin-record-cards d-md-none">
 @foreach (var banner in Model) {
     <article class="card shadow-sm"><div class="card-body"><dl class="mb-0">
-        <dt>Imagem</dt><dd><img src="@Url.Action("BannerImagem", "Home", new { area = "", id = banner.Id })" alt="@banner.Titulo" width="160" height="75" style="object-fit:contain" /></dd>
+        <dt>Imagem ou vídeo</dt><dd>@if (banner.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase)) { <video src="@Url.Action("BannerImagem", "Home", new { area = "", id = banner.Id })" width="160" height="90" style="object-fit:contain" controls muted playsinline preload="metadata" aria-label="@banner.Titulo"></video> } else { <img src="@Url.Action("BannerImagem", "Home", new { area = "", id = banner.Id })" alt="@banner.Titulo" width="160" height="75" style="object-fit:contain" /> }</dd>
         <dt>Título</dt><dd>@banner.Titulo</dd>
         <dt>Status</dt><dd><span class="badge @(banner.Ativo ? "bg-success" : "bg-secondary")">@(banner.Ativo ? "Ativo" : "Inativo")</span></dd>
         </dl><div class="admin-record-actions border-top pt-3 mt-3" aria-label="Ações do registro">

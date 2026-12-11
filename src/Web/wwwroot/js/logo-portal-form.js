@@ -83,3 +83,17 @@ logoForm?.addEventListener('submit', e => {
         logoInput.reportValidity();
     }
 });
+
+document.querySelectorAll('[data-copiar-logo]').forEach(botao => {
+    botao.addEventListener('click', async () => {
+        const alvo = document.getElementById(botao.dataset.copiarLogo);
+        const status = document.getElementById('logo-copia-status');
+        try {
+            await navigator.clipboard.writeText(alvo.value ?? alvo.textContent);
+            status.textContent = 'Copiado com sucesso!';
+        } catch {
+            if (alvo.select) alvo.select();
+            status.textContent = 'Não foi possível copiar automaticamente. Copie o texto manualmente.';
+        }
+    });
+});
