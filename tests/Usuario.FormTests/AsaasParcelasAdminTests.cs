@@ -53,7 +53,9 @@ internal static class AsaasParcelasAdminTests
             var pendencias = new AsaasParcelasPendenciasService(db, reconciler, config);
             var detalhes = new AsaasParcelasPainelConsultaService(db, config);
             var controller = new AsaasParcelasAdminController(decision, pendencias, config, detalhes,
-                new AsaasParcelasElegibilidadeService(db, config));
+                new AsaasParcelasElegibilidadeService(db, config),
+                new AsaasParcelasRiscoCarteirinhaService(db, config,
+                    new AsaasParcelasElegibilidadeService(db, config)));
             var http = new DefaultHttpContext();
             controller.ControllerContext = new ControllerContext { HttpContext = http };
             var userId = Guid.NewGuid();
@@ -90,6 +92,17 @@ internal static class AsaasParcelasAdminTests
             Check(await controller.Elegibilidade(Guid.NewGuid(), default)
                 is StatusCodeResult { StatusCode: 503 },
                 "Elegibilidade de parcelas bloqueada por opt-in independente.");
+            Check(await controller.RiscoCarteirinha(Guid.NewGuid(), default)
+                is StatusCodeResult { StatusCode: 503 },
+                "Previa de risco bloqueada por opt-in proprio.");
+            config["Asaas:Parcelamento:EligibilityPreviewSandboxEnabled"] = "true";
+            config["Asaas:Parcelamento:CardRiskPreviewSandboxEnabled"] = "true";
+            Check(await controller.RiscoCarteirinha(Guid.Empty, default) is BadRequestResult,
+                "Previa de risco rejeita GUID vazio.");
+            Check(await controller.RiscoCarteirinha(Guid.NewGuid(), default) is NotFoundResult,
+                "Previa de risco nao inventa situacao de carteirinha.");
+            config["Asaas:Parcelamento:CardRiskPreviewSandboxEnabled"] = "false";
+            config["Asaas:Parcelamento:EligibilityPreviewSandboxEnabled"] = "false";
             config["Asaas:Parcelamento:EligibilityPreviewSandboxEnabled"] = "true";
             Check(await controller.Elegibilidade(Guid.Empty, default) is BadRequestResult,
                 "Elegibilidade rejeita GUID vazio.");

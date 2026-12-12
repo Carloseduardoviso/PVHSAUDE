@@ -20,7 +20,8 @@ public sealed class AsaasParcelasAdminController(
     AsaasParcelasPendenciasService pendencias,
     IConfiguration config,
     AsaasParcelasPainelConsultaService detalhes,
-    AsaasParcelasElegibilidadeService elegibilidade) : ControllerBase
+    AsaasParcelasElegibilidadeService elegibilidade,
+    AsaasParcelasRiscoCarteirinhaService risco) : ControllerBase
 {
     private bool Autorizado =>
         User.IsInRole("Administrador") &&
@@ -63,6 +64,21 @@ public sealed class AsaasParcelasAdminController(
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         if (vinculoId == Guid.Empty) return BadRequest();
         try { return Ok(await elegibilidade.AvaliarAsync(vinculoId, ct)); }
+        catch (ArgumentException) { return BadRequest(); }
+        catch (InvalidOperationException) { return NotFound(); }
+    }
+
+    // Analise de risco informativa. Nenhuma alteracao de carteira ou contrato.
+    [HttpGet("{vinculoId:guid}/risco-carteirinha")]
+    [EnableRateLimiting("login")]
+    public async Task<IActionResult> RiscoCarteirinha(Guid vinculoId, CancellationToken ct)
+    {
+        if (!Autorizado) return Forbid();
+        if (!IdentidadeValida(out _)) return Unauthorized();
+        if (!risco.Habilitado)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (vinculoId == Guid.Empty) return BadRequest();
+        try { return Ok(await risco.AvaliarAsync(vinculoId, ct)); }
         catch (ArgumentException) { return BadRequest(); }
         catch (InvalidOperationException) { return NotFound(); }
     }
