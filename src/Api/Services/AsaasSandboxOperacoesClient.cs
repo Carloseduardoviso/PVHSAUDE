@@ -15,6 +15,9 @@ public sealed record AsaasParcelamentoRemoto(
     string PrimeiroPagamentoId, string ParcelamentoId, string ReferenciaExterna,
     string ClienteId, string Meio, string? UrlFatura);
 
+public sealed record AsaasParcelaRemota(string Id, string GrupoId, int Numero, decimal Valor,
+    string ClienteId, string Meio, string ReferenciaExterna, string Status);
+
 
 /// <summary>
 /// Operacoes primitivas de homologacao. Nao executar POST sem reserva persistente,
@@ -321,6 +324,34 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
         if (!ids.Contains(remoto.PrimeiroPagamentoId) ||
             !Enumerable.Range(1, quantidade).All(numeros.Contains) || soma != total)
             throw new InvalidOperationException("Conferencia de parcelas falhou.");
+    }
+
+    /// <summary>Consulta autenticada individual, exclusivamente GET. Sem efeitos financeiros.</summary>
+    public async Task<AsaasParcelaRemota> ConsultarParcelaAsync(string pagamentoId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(pagamentoId) || pagamentoId.Length > 100 ||
+            !pagamentoId.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
+            throw new ArgumentException("ID de pagamento invalido.");
+        var chave = ExigirCredencial(escrita: false);
+        using var doc = await EnviarAsync(Preparar(HttpMethod.Get,
+            "payments/" + Uri.EscapeDataString(pagamentoId), chave), ct);
+        var item = doc.RootElement;
+        var id = CampoObrigatorio(item, "id");
+        var grupo = CampoObrigatorio(item, "installment");
+        var referencia = CampoObrigatorio(item, "externalReference");
+        ValidarReferenciaCobranca(referencia);
+        if (id != pagamentoId ||
+            !item.TryGetProperty("installmentNumber", out var numero) ||
+            numero.ValueKind != JsonValueKind.Number ||
+            !numero.TryGetInt32(out int sequencia) || sequencia is < 1 or > 12 ||
+            !item.TryGetProperty("value", out var valor) ||
+            valor.ValueKind != JsonValueKind.Number ||
+            !valor.TryGetDecimal(out decimal quantia) || quantia <= 0m ||
+            decimal.Round(quantia, 2) != quantia)
+            throw new InvalidOperationException("Resposta individual de parcela invalida.");
+        return new AsaasParcelaRemota(id, grupo, sequencia, quantia,
+            CampoObrigatorio(item, "customer"), CampoObrigatorio(item, "billingType"),
+            referencia, CampoObrigatorio(item, "status"));
     }
 
     public async Task<AsaasCobrancaResumo> CriarCobrancaAsync(AsaasCobrancaVinculo vinculo,
