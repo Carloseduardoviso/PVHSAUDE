@@ -18,7 +18,8 @@ internal static class AsaasParcelasPainelWebTests
     {
         var handler = new MockApi();
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://api/") };
-        var controller = new AsaasParcelasController(new AsaasWebhookMonitoramentoApiClient(http))
+        var controller = new AsaasParcelasController(new AsaasWebhookMonitoramentoApiClient(http),
+            new AsaasParcelasDetalheApiClient(http))
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -59,6 +60,25 @@ internal static class AsaasParcelasPainelWebTests
         Check(await controller.Index(null) is ChallengeResult,
             "Sessao invalida desencadeia novo login.");
         Check(handler.Calls == 4, "Consultas HTTP sao exclusivamente GET.");
+        controller.HttpContext.User = Principal("Comum", true);
+        Check(await controller.Detalhes(Guid.NewGuid()) is ForbidResult,
+            "Detalhes bloqueiam operador nao administrador.");
+        controller.HttpContext.User = Principal("Administrador", true);
+        Check(await controller.Detalhes(Guid.Empty) is BadRequestResult,
+            "Detalhes rejeitam GUID vazio sem chamar API.");
+        handler.Code = HttpStatusCode.ServiceUnavailable;
+        Check(await controller.Detalhes(Guid.NewGuid()) is ViewResult {
+            Model: AsaasParcelasDetalhePaginaVm { Detalhe: null, Mensagem: not null }
+        }, "Detalhes nao exibem dados quando Sandbox esta bloqueado.");
+        handler.Code = HttpStatusCode.NotFound;
+        Check(await controller.Detalhes(Guid.NewGuid()) is NotFoundResult,
+            "Detalhes respeitam agrupamento desconhecido.");
+        handler.Code = HttpStatusCode.OK;
+        Check(await controller.Detalhes(Guid.NewGuid()) is ViewResult {
+            Model: AsaasParcelasDetalhePaginaVm { Detalhe: not null }
+        }, "Detalhes exibem registro financeiro sem escrita.");
+        Check(handler.Calls == 7, "Somente GET permitido, inclusive para consulta detalhada.");
+
         Console.WriteLine($"Painel Asaas parcelas Web: {checks} verificacoes.");
     }
     private sealed class MockApi : HttpMessageHandler
@@ -72,7 +92,9 @@ internal static class AsaasParcelasPainelWebTests
             if (request.Method != HttpMethod.Get)
                 throw new Exception("Painel tentou executar operacao HTTP de escrita.");
             Calls++; LastUri = request.RequestUri;
-            var payload = """{"pendentes":2,"reservados":0,"concluidos":1,"falhasDefinitivas":0,"reservasVencidas":0,"auditados":1,"estado":"Pendente","pagina":2,"temProximaPagina":false,"eventos":[]}""";
+            var payload = request.RequestUri!.AbsolutePath.Contains("/admin/parcelas/", StringComparison.Ordinal)
+                ? """{"vinculoId":"f7c16a5d-05ae-409a-9fd5-3d8d9992bdc1","quantidadeParcelas":3,"valorOriginal":100,"valorTotal":100,"estadoCobranca":"Criada","parcelasRegistradas":3,"parcelasRecebidas":1,"valorRecebido":33.33,"parcelasEstornadas":0,"parcelasEmChargeback":0,"todasRecebidas":false,"ledgerCompleto":true,"parcelas":[{"numero":1,"valor":33.33,"estado":"Recebida","criadoEmUtc":"2026-12-12T12:00:00Z","confirmadoEmUtc":"2026-12-12T13:00:00Z","estornadoEmUtc":null,"chargebackEmUtc":null}]}"""
+                : """{"pendentes":2,"reservados":0,"concluidos":1,"falhasDefinitivas":0,"reservasVencidas":0,"auditados":1,"estado":"Pendente","pagina":2,"temProximaPagina":false,"eventos":[]}""";
             return Task.FromResult(new HttpResponseMessage(Code) {
                 Content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json")
             });

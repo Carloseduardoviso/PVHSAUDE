@@ -1,0 +1,82 @@
+@model PVHSAUDE.Web.Areas.Administracao.Controllers.AsaasParcelasDetalhePaginaVm
+@{
+    ViewData["Title"] = "Detalhes do parcelamento — Asaas Sandbox";
+    var grupo = Model.Detalhe;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h1 class="h3 mb-1">Detalhes das parcelas — Sandbox</h1>
+        <p class="text-muted mb-0">Consulta financeira local, exclusivamente leitura.</p>
+    </div>
+    <a asp-area="Administracao" asp-controller="AsaasParcelas" asp-action="Index"
+       class="btn btn-outline-secondary">Voltar ao monitoramento</a>
+</div>
+@if (!string.IsNullOrWhiteSpace(Model.Mensagem))
+{
+    <div class="alert alert-warning" role="status">@Model.Mensagem</div>
+}
+@if (grupo is not null)
+{
+    <p class="text-muted">Identificador do vínculo: <code>@grupo.VinculoId</code></p>
+    <div class="row g-3 mb-3">
+        @foreach (var indicador in new (string Titulo, string Valor)[] {
+            ("Total contratado", grupo.ValorTotal.ToString("C")),
+            ("Valor recebido", grupo.ValorRecebido.ToString("C")),
+            ("Parcelas recebidas", $"{grupo.ParcelasRecebidas}/{grupo.QuantidadeParcelas}"),
+            ("Estornos", grupo.ParcelasEstornadas.ToString()),
+            ("Chargebacks", grupo.ParcelasEmChargeback.ToString()),
+            ("Registro completo", grupo.LedgerCompleto ? "Sim" : "Não")
+        })
+        {
+            <div class="col-12 col-sm-6 col-xl-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <h2 class="h6 text-muted">@indicador.Titulo</h2>
+                        <p class="h4 mb-0">@indicador.Valor</p>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+    @if (!grupo.LedgerCompleto)
+    {
+        <div class="alert alert-warning" role="alert">
+            As parcelas cadastradas não correspondem integralmente ao agrupamento.
+            Não considerar o contrato quitado.
+        </div>
+    }
+    else if (grupo.TodasRecebidas)
+    {
+        <div class="alert alert-info" role="status">
+            Todas as parcelas constam como recebidas no ledger.
+            Isso não significa autorização automática para liberar a carteirinha.
+        </div>
+    }
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>Parcela</th><th>Valor</th><th>Situação</th>
+                    <th>Confirmada (UTC)</th><th>Estornada (UTC)</th><th>Chargeback (UTC)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in grupo.Parcelas)
+                {
+                    <tr>
+                        <td>@item.Numero de @grupo.QuantidadeParcelas</td>
+                        <td>@item.Valor.ToString("C")</td>
+                        <td><span class="badge bg-secondary">@item.Estado</span></td>
+                        <td>@(item.ConfirmadoEmUtc?.ToString("dd/MM/yyyy HH:mm") ?? "—")</td>
+                        <td>@(item.EstornadoEmUtc?.ToString("dd/MM/yyyy HH:mm") ?? "—")</td>
+                        <td>@(item.ChargebackEmUtc?.ToString("dd/MM/yyyy HH:mm") ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+<div class="alert alert-secondary mt-3">
+    Esta tela não executa pagamentos, estornos, baixas ou liberação de carteirinhas.
+    O histórico depende de conciliação autenticada com o Asaas Sandbox.
+</div>

@@ -18,7 +18,8 @@ namespace PVHSAUDE.Api.Controllers;
 public sealed class AsaasParcelasAdminController(
     AsaasWebhookParcelasDecisaoSupervisionada decisoes,
     AsaasParcelasPendenciasService pendencias,
-    IConfiguration config) : ControllerBase
+    IConfiguration config,
+    AsaasParcelasPainelConsultaService detalhes) : ControllerBase
 {
     private bool Autorizado =>
         User.IsInRole("Administrador") &&
@@ -34,6 +35,20 @@ public sealed class AsaasParcelasAdminController(
             id == Guid.Empty) return false;
         responsavel = id.ToString("N");
         return true;
+    }
+
+    // Somente leitura do ledger local, sem consulta externa ou dados do pagador.
+    [HttpGet("{vinculoId:guid}")]
+    [EnableRateLimiting("login")]
+    public async Task<IActionResult> Detalhes(Guid vinculoId, CancellationToken ct)
+    {
+        if (!Autorizado) return Forbid();
+        if (!IdentidadeValida(out _)) return Unauthorized();
+        if (!detalhes.Habilitado)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (vinculoId == Guid.Empty) return BadRequest();
+        var resultado = await detalhes.ConsultarAsync(vinculoId, ct);
+        return resultado is null ? NotFound() : Ok(resultado);
     }
 
     [HttpPost("encaminhar")]

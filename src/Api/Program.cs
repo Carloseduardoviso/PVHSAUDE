@@ -111,6 +111,7 @@ builder.Services.AddScoped<AsaasWebhookParcelasDecisaoSupervisionada>();
 builder.Services.AddScoped<AsaasParcelasConciliador>();
 builder.Services.AddScoped<AsaasParcelasPendenciasService>();
 builder.Services.AddScoped<AsaasParcelasControleService>();
+builder.Services.AddScoped<AsaasParcelasPainelConsultaService>();
 // Painel de monitoramento de metadados Sandbox; leitura apenas, sob opt-in.
 builder.Services.AddScoped<AsaasWebhookMonitoramentoService>();
 // Conciliador interno apenas para homologacao; sem worker ou rota publica.

@@ -51,7 +51,8 @@ internal static class AsaasParcelasAdminTests
             var client = new AsaasSandboxOperacoesClient(new HttpClient(new FakeHandler()), config);
             var reconciler = new AsaasParcelasConciliador(db, client, config);
             var pendencias = new AsaasParcelasPendenciasService(db, reconciler, config);
-            var controller = new AsaasParcelasAdminController(decision, pendencias, config);
+            var detalhes = new AsaasParcelasPainelConsultaService(db, config);
+            var controller = new AsaasParcelasAdminController(decision, pendencias, config, detalhes);
             var http = new DefaultHttpContext();
             controller.ControllerContext = new ControllerContext { HttpContext = http };
             var userId = Guid.NewGuid();
@@ -82,6 +83,16 @@ internal static class AsaasParcelasAdminTests
             Check(await controller.ConciliarPendencias(new(Guid.NewGuid()), default)
                 is StatusCodeResult { StatusCode: 503 },
                 "Endpoint de conciliacao desabilitado por padrao.");
+            Check(await controller.Detalhes(Guid.NewGuid(), default)
+                is StatusCodeResult { StatusCode: 503 },
+                "Consulta de parcelas bloqueada por opt-in independente.");
+            config["Asaas:Sandbox:AdminInstallmentReadEnabled"] = "true";
+            Check(await controller.Detalhes(Guid.Empty, default) is BadRequestResult,
+                "Detalhes rejeitam vinculo vazio.");
+            Check(await controller.Detalhes(Guid.NewGuid(), default) is NotFoundResult,
+                "Detalhes nao inventam parcelamento inexistente.");
+            config["Asaas:Sandbox:AdminInstallmentReadEnabled"] = "false";
+
 
             config["Asaas:Sandbox:AdminInstallmentReviewEnabled"] = "true";
             Check(await controller.Encaminhar(null, default) is BadRequestResult,
