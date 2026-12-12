@@ -448,6 +448,94 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasParcelaControle", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AmbienteAsaas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("Sandbox");
+
+                    b.Property<Guid>("AsaasCobrancaVinculoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ChargebackEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ConfirmadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<DateTime?>("EstornadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EventoChargebackId")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("EventoConfirmacaoId")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("EventoEstornoId")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("Numero")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PagamentoAsaasId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ParcelamentoAsaasId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Estado");
+
+                    b.HasIndex("PagamentoAsaasId")
+                        .IsUnique();
+
+                    b.HasIndex("AsaasCobrancaVinculoId", "Numero")
+                        .IsUnique();
+
+                    b.HasIndex("ParcelamentoAsaasId", "Numero")
+                        .IsUnique();
+
+                    b.ToTable("AsaasParcelaControle", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AsaasParcela_Ambiente", "[AmbienteAsaas] IN ('Sandbox','Production')");
+
+                            t.HasCheckConstraint("CK_AsaasParcela_Estado", "[Estado] IN ('Pendente','Recebida','Estornada','Chargeback')");
+
+                            t.HasCheckConstraint("CK_AsaasParcela_Numero", "[Numero] BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("CK_AsaasParcela_Valor", "[Valor] > 0");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasWebhookDecisaoAuditoria", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1723,6 +1811,15 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.HasOne("PVHSAUDE.Domain.Entities.AsaasEventoRecepcao", null)
                         .WithOne()
                         .HasForeignKey("PVHSAUDE.Domain.Entities.AsaasEventoFila", "EventoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasParcelaControle", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.AsaasCobrancaVinculo", null)
+                        .WithMany()
+                        .HasForeignKey("AsaasCobrancaVinculoId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

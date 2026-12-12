@@ -35,6 +35,7 @@ namespace Infra.Data.Base
         public DbSet<Pagamento> Pagamentos { get; set; } = null!;
         public DbSet<AsaasClienteVinculo> AsaasClientes { get; set; } = null!;
         public DbSet<AsaasCobrancaVinculo> AsaasCobrancas { get; set; } = null!;
+        public DbSet<AsaasParcelaControle> AsaasParcelas { get; set; } = null!;
         public DbSet<AsaasEventoWebhook> AsaasEventos { get; set; } = null!;
         public DbSet<AsaasEventoRecepcao> AsaasEventosRecepcao { get; set; } = null!;
         public DbSet<AsaasEventoFila> AsaasEventosFila { get; set; } = null!;
