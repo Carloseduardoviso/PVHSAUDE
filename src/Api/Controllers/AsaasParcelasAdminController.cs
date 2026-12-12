@@ -21,7 +21,8 @@ public sealed class AsaasParcelasAdminController(
     IConfiguration config,
     AsaasParcelasPainelConsultaService detalhes,
     AsaasParcelasElegibilidadeService elegibilidade,
-    AsaasParcelasRiscoCarteirinhaService risco) : ControllerBase
+    AsaasParcelasRiscoCarteirinhaService risco,
+    AsaasParcelasVencimentosService vencimentos) : ControllerBase
 {
     private bool Autorizado =>
         User.IsInRole("Administrador") &&
@@ -81,6 +82,26 @@ public sealed class AsaasParcelasAdminController(
         try { return Ok(await risco.AvaliarAsync(vinculoId, ct)); }
         catch (ArgumentException) { return BadRequest(); }
         catch (InvalidOperationException) { return NotFound(); }
+    }
+
+    // POST supervisionado faz apenas GET Asaas e grava snapshots no SQL.
+    [HttpPost("{vinculoId:guid}/conferir-vencimentos")]
+    [EnableRateLimiting("login")]
+    public async Task<IActionResult> ConferirVencimentos(Guid vinculoId, CancellationToken ct)
+    {
+        if (!Autorizado) return Forbid();
+        if (!IdentidadeValida(out _)) return Unauthorized();
+        if (!vencimentos.Habilitado)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (vinculoId == Guid.Empty) return BadRequest();
+        try
+        {
+            var resultado = await vencimentos.ConferirAsync(vinculoId, ct);
+            HttpContext.Items["Auditoria.AlvoId"] = vinculoId.ToString("N");
+            return Ok(resultado);
+        }
+        catch (ArgumentException) { return BadRequest(); }
+        catch (InvalidOperationException) { return Conflict(); }
     }
 
     [HttpPost("encaminhar")]

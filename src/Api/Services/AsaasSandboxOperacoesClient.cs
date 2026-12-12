@@ -16,7 +16,8 @@ public sealed record AsaasParcelamentoRemoto(
     string ClienteId, string Meio, string? UrlFatura);
 
 public sealed record AsaasParcelaRemota(string Id, string GrupoId, int Numero, decimal Valor,
-    string ClienteId, string Meio, string ReferenciaExterna, string Status);
+    string ClienteId, string Meio, string ReferenciaExterna, string Status,
+    DateTime? Vencimento = null);
 
 
 /// <summary>
@@ -359,9 +360,16 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
             !valor.TryGetDecimal(out decimal quantia) || quantia <= 0m ||
             decimal.Round(quantia, 2) != quantia)
             throw new InvalidOperationException("Resposta individual de parcela invalida.");
+        DateTime? vencimento = null;
+        if (item.TryGetProperty("dueDate", out var data) &&
+            data.ValueKind == JsonValueKind.String &&
+            DateTime.TryParseExact(data.GetString(), "yyyy-MM-dd",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var extraida) &&
+            extraida.Year is >= 2000 and <= 2100)
+            vencimento = extraida;
         return new AsaasParcelaRemota(id, grupo, sequencia, quantia,
             CampoObrigatorio(item, "customer"), CampoObrigatorio(item, "billingType"),
-            referencia, CampoObrigatorio(item, "status"));
+            referencia, CampoObrigatorio(item, "status"), vencimento);
     }
 
     public async Task<AsaasCobrancaResumo> CriarCobrancaAsync(AsaasCobrancaVinculo vinculo,

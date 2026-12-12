@@ -557,6 +557,9 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.Property<DateTime?>("ChargebackEmUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("ConferidoEmUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("ConfirmadoEmUtc")
                         .HasColumnType("datetime2");
 
@@ -596,9 +599,16 @@ namespace PVHSAUDE.Infra.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("StatusRemotoConferido")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<decimal>("Valor")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("VencimentoConferido")
+                        .HasColumnType("date");
 
                     b.HasKey("Id");
 

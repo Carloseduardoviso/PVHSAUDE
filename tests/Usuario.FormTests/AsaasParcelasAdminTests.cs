@@ -55,7 +55,8 @@ internal static class AsaasParcelasAdminTests
             var controller = new AsaasParcelasAdminController(decision, pendencias, config, detalhes,
                 new AsaasParcelasElegibilidadeService(db, config),
                 new AsaasParcelasRiscoCarteirinhaService(db, config,
-                    new AsaasParcelasElegibilidadeService(db, config)));
+                    new AsaasParcelasElegibilidadeService(db, config)),
+                new AsaasParcelasVencimentosService(db, client, config));
             var http = new DefaultHttpContext();
             controller.ControllerContext = new ControllerContext { HttpContext = http };
             var userId = Guid.NewGuid();
@@ -73,12 +74,18 @@ internal static class AsaasParcelasAdminTests
                 "Operador comum nao pode encaminhar webhook de parcelas.");
             Check(await controller.ConciliarPendencias(new(Guid.NewGuid()), default) is ForbidResult,
                 "Operador comum nao pode executar conciliacao.");
+            Check(await controller.ConferirVencimentos(Guid.NewGuid(), default) is ForbidResult,
+                "Operador comum nao pode consultar vencimentos remotos.");
             http.User = User("Administrador", false, true);
             Check(await controller.Encaminhar(request, default) is ForbidResult,
                 "Administrador sem permissao Financeiro e bloqueado.");
+            Check(await controller.ConferirVencimentos(Guid.NewGuid(), default) is ForbidResult,
+                "Vencimentos exigem permissao Financeiro.");
             http.User = User("Administrador", true, false);
             Check(await controller.Encaminhar(request, default) is UnauthorizedResult,
                 "Identidade administrativa sem GUID valido e rejeitada.");
+            Check(await controller.ConferirVencimentos(Guid.NewGuid(), default) is UnauthorizedResult,
+                "Vencimentos exigem identidade administrativa valida.");
             http.User = User("Administrador", true, true);
             Check(await controller.Encaminhar(request, default)
                 is StatusCodeResult { StatusCode: 503 },
@@ -86,6 +93,16 @@ internal static class AsaasParcelasAdminTests
             Check(await controller.ConciliarPendencias(new(Guid.NewGuid()), default)
                 is StatusCodeResult { StatusCode: 503 },
                 "Endpoint de conciliacao desabilitado por padrao.");
+            Check(await controller.ConferirVencimentos(Guid.NewGuid(), default)
+                is StatusCodeResult { StatusCode: 503 },
+                "Conferencia de vencimentos desabilitada por opt-in proprio.");
+            config["Asaas:ApiKey"] = "$aact_hmlg_CHAVE_FICTICIA_SEM_ACESSO";
+            config["Asaas:Parcelamento:DueDateReviewSandboxEnabled"] = "true";
+            Check(await controller.ConferirVencimentos(Guid.Empty, default) is BadRequestResult,
+                "Conferencia rejeita vinculo vazio.");
+            Check(await controller.ConferirVencimentos(Guid.NewGuid(), default) is ConflictResult,
+                "Conferencia nao inventa vencimentos para vinculo inexistente.");
+            config["Asaas:Parcelamento:DueDateReviewSandboxEnabled"] = "false";
             Check(await controller.Detalhes(Guid.NewGuid(), default)
                 is StatusCodeResult { StatusCode: 503 },
                 "Consulta de parcelas bloqueada por opt-in independente.");
@@ -148,6 +165,10 @@ internal static class AsaasParcelasAdminTests
             Check(await controller.ConciliarPendencias(new(Guid.NewGuid()), default)
                 is StatusCodeResult { StatusCode: 503 },
                 "Production bloqueia conciliacao.");
+            config["Asaas:Parcelamento:DueDateReviewSandboxEnabled"] = "true";
+            Check(await controller.ConferirVencimentos(Guid.NewGuid(), default)
+                is StatusCodeResult { StatusCode: 503 },
+                "Production bloqueia conferencia de vencimentos.");
             Console.WriteLine($"API administrativa de parcelas: {checks} verificacoes.");
         }
         finally { await db.Database.EnsureDeletedAsync(); }

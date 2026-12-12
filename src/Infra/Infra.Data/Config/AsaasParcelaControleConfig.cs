@@ -16,6 +16,8 @@ public sealed class AsaasParcelaControleConfig : IEntityTypeConfiguration<AsaasP
         b.Property(x => x.PagamentoAsaasId).HasMaxLength(100).IsRequired();
         b.Property(x => x.Estado).HasMaxLength(24).IsRequired();
         b.Property(x => x.Valor).HasPrecision(18, 2);
+        b.Property(x => x.VencimentoConferido).HasColumnType("date");
+        b.Property(x => x.StatusRemotoConferido).HasMaxLength(40);
         b.Property(x => x.EventoConfirmacaoId).HasMaxLength(150);
         b.Property(x => x.EventoEstornoId).HasMaxLength(150);
         b.Property(x => x.EventoChargebackId).HasMaxLength(150);

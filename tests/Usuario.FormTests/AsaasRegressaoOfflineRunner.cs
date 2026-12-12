@@ -29,6 +29,7 @@ internal static class AsaasRegressaoOfflineRunner
         ("--asaas-parcelas-elegibilidade-sql", AsaasParcelasElegibilidadeSqlTests.Run),
         ("--asaas-parcelas-risco-carteirinha-sql", AsaasParcelasRiscoCarteirinhaSqlTests.Run),
         ("--asaas-parcelas-reversoes-sql", AsaasParcelasReversoesSqlTests.Run),
+        ("--asaas-parcelas-vencimentos-sql", AsaasParcelasVencimentosSqlTests.Run),
         ("--asaas-assinaturas-previa-sql", AsaasAssinaturaRecorrenciaPreviaSqlTests.Run),
         ("--asaas-assinaturas-reserva-sql", AsaasAssinaturaReservaSqlTests.Run),
         ("--asaas-probe", AsaasReadProbeTests.Run),

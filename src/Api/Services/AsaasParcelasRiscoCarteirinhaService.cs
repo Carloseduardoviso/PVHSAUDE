@@ -31,7 +31,8 @@ public sealed class AsaasParcelasRiscoCarteirinhaService(
                 x.AmbienteAsaas == AsaasEnvironmentPolicy.Sandbox &&
                 x.ParcelamentoAsaasId == vinculo.ParcelamentoAsaasId)
             .Select(x => new {x.Estado, x.Valor, x.EventoConfirmacaoId,
-                x.EventoEstornoId, x.EventoChargebackId})
+                x.EventoEstornoId, x.EventoChargebackId,
+                x.VencimentoConferido, x.StatusRemotoConferido, x.ConferidoEmUtc})
             .ToArrayAsync(ct);
 
         // A conclusao do chargeback como REFUNDED muda o estado final
@@ -44,17 +45,31 @@ public sealed class AsaasParcelasRiscoCarteirinhaService(
             !previa.TodasRecebidas;
         var temPendentes = parcelas.Any(x => x.Estado == "Pendente");
         var naoConfiavel = !previa.LedgerIntegro || !previa.EventosIntegro;
+        var agora = DateTime.UtcNow;
+        // dueDate e uma data civil; usar o calendario de Porto Velho (UTC-4),
+        // evitando sinalizacao antecipada de atraso no fim do dia local.
+        var hojeLocal = TimeZoneInfo.ConvertTimeFromUtc(agora,
+            TimeZoneInfo.FindSystemTimeZoneById("America/Porto_Velho")).Date;
+        var vencidasConferidas = naoConfiavel ? 0 : parcelas.Count(x =>
+            x.Estado == "Pendente" &&
+            x.VencimentoConferido.HasValue &&
+            x.VencimentoConferido.Value.Date < hojeLocal &&
+            x.StatusRemotoConferido == "OVERDUE" &&
+            x.ConferidoEmUtc.HasValue &&
+            x.ConferidoEmUtc.Value <= agora &&
+            agora - x.ConferidoEmUtc.Value <= TimeSpan.FromHours(24));
         var estado = naoConfiavel ? "RevisaoDeIntegridade" :
             disputa ? "BloqueioPreventivoSugeridoChargeback" :
             estorno ? "BloqueioPreventivoSugeridoEstorno" :
             previa.TodasRecebidas ? "QuitacaoSobRevisao" :
+            vencidasConferidas > 0 ? "AtrasoConferidoSobRevisao" :
             recebidoParcial ? "PagamentoParcialSobRevisao" :
             temPendentes ? "ParcelasPendentesSemProvaDeAtraso" :
             "RevisaoManual";
 
-        // Nao basta comparar com vencimento da primeira cobranca. A data de
-        // cada parcela deve vir de fonte Asaas autenticada e persistida.
-        const bool atrasoComprovado = false;
+        // Exige simultaneamente data individual, status OVERDUE autenticado
+        // e conferido nas ultimas 24h. Nunca bloqueia automaticamente.
+        bool atrasoComprovado = vencidasConferidas > 0;
         const bool suspenderAutomaticamente = false;
         const bool reativarAutomaticamente = false;
         return new AsaasParcelasRiscoCarteirinhaVm(
@@ -64,7 +79,8 @@ public sealed class AsaasParcelasRiscoCarteirinhaService(
             suspenderAutomaticamente, reativarAutomaticamente,
             previa.LiberacaoAutomaticaAutorizada,
             "Previa informativa; decisao exige politica financeira aprovada e "
-              + "conciliacao Asaas autenticada.", historicoDisputa);
+              + "conciliacao Asaas autenticada.", historicoDisputa,
+            vencidasConferidas);
     }
 }
 public sealed record AsaasParcelasRiscoCarteirinhaVm(
@@ -73,4 +89,5 @@ public sealed record AsaasParcelasRiscoCarteirinhaVm(
     decimal ValorRecebido, decimal ValorTotal, bool AtrasoComprovado,
     bool SuspensaoAutomaticaAutorizada, bool ReativacaoAutomaticaAutorizada,
     bool LiberacaoAutomaticaAutorizada, string Observacao,
-    int ParcelasComHistoricoChargeback = 0);
+    int ParcelasComHistoricoChargeback = 0,
+    int ParcelasComAtrasoConferido = 0);

@@ -14,6 +14,9 @@ public sealed class AsaasParcelaControle
     public int Numero { get; private set; }
     public decimal Valor { get; private set; }
     public string Estado { get; private set; } = "Pendente";
+    public DateTime? VencimentoConferido { get; private set; }
+    public string? StatusRemotoConferido { get; private set; }
+    public DateTime? ConferidoEmUtc { get; private set; }
     public string? EventoConfirmacaoId { get; private set; }
     public string? EventoEstornoId { get; private set; }
     public string? EventoChargebackId { get; private set; }
@@ -44,6 +47,24 @@ public sealed class AsaasParcelaControle
         PagamentoAsaasId = pagamentoId;
         Numero = numero;
         Valor = valor;
+    }
+
+    /// <summary>Snapshot conferido por GET autenticado, nao dispara cobranca nem baixa.</summary>
+    public void RegistrarVencimentoConferido(DateTime vencimento, string status)
+    {
+        if (vencimento.TimeOfDay != TimeSpan.Zero ||
+            vencimento.Year is < 2000 or > 2100)
+            throw new InvalidOperationException("Vencimento remoto invalido.");
+        if (status is not ("PENDING" or "OVERDUE" or "CONFIRMED" or "RECEIVED" or
+            "REFUNDED" or "CHARGEBACK_REQUESTED" or "CHARGEBACK_DISPUTE" or
+            "AWAITING_CHARGEBACK_REVERSAL"))
+            throw new InvalidOperationException("Status remoto desconhecido.");
+        if (VencimentoConferido.HasValue && VencimentoConferido.Value != vencimento)
+            throw new InvalidOperationException(
+                "Vencimento remoto alterado: requer revisao de historico.");
+        VencimentoConferido = vencimento;
+        StatusRemotoConferido = status;
+        ConferidoEmUtc = DateTime.UtcNow;
     }
 
     public void Confirmar(string eventoId)
