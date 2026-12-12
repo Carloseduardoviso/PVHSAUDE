@@ -80,7 +80,7 @@ internal static class AsaasCheckoutParceladoPublicoSqlTests
                 "Contrato antigo sem parcelas segue com 1x por padrao no API e Web.");
             await checkout.CriarAsync(token,proposta,default);
             await Reject<InvalidOperationException>(
-                () => checkout.EmitirAsync(token,"CREDIT_CARD",default,3,100m),
+                () => checkout.EmitirAsync(token,"CREDIT_CARD",default,3,100m,"v1-teste"),
                 "Flag desativada bloqueia antes de cliente ou cobranca Asaas.");
             Check(fake.Posts==0 && await db.AsaasCobrancas.CountAsync()==0,
                 "Bloqueio nao reserva, nao cria nem envia POST.");
@@ -97,11 +97,17 @@ internal static class AsaasCheckoutParceladoPublicoSqlTests
                 () => checkout.EmitirAsync(token,"CREDIT_CARD",default,3,null),
                 "Preco total aceito obrigatorio.");
             await Reject<InvalidOperationException>(
-                () => checkout.EmitirAsync(token,"CREDIT_CARD",default,3,99.99m),
+                () => checkout.EmitirAsync(token,"CREDIT_CARD",default,3,100m),
+                "Sem aceite da versao comercial a emissao e bloqueada.");
+            await Reject<InvalidOperationException>(
+                () => checkout.EmitirAsync(token,"CREDIT_CARD",default,3,100m,"v0-antiga"),
+                "Versao comercial obsoleta bloqueia antes de qualquer envio.");
+            await Reject<InvalidOperationException>(
+                () => checkout.EmitirAsync(token,"CREDIT_CARD",default,3,99.99m,"v1-teste"),
                 "Preco adulterado no navegador rejeitado pelo SQL comercial.");
             Check(fake.Posts==0 && await db.AsaasCobrancas.CountAsync()==0,
                 "Escolhas adulteradas nao geram HTTP nem reserva.");
-            var criado = await checkout.EmitirAsync(token,"CREDIT_CARD",default,3,100m)
+            var criado = await checkout.EmitirAsync(token,"CREDIT_CARD",default,3,100m,"v1-teste")
                 ?? throw new Exception("FAIL: checkout nao retornou");
             Check(criado.QuantidadeParcelas==3 && criado.Valor==100m &&
                 criado.ValorOriginal==100m && criado.Meio=="CREDIT_CARD" &&
@@ -122,12 +128,12 @@ internal static class AsaasCheckoutParceladoPublicoSqlTests
                 vinculo.VersaoPoliticaParcelamento=="v1-teste" &&
                 await db.AsaasParcelas.CountAsync(x=>x.AsaasCobrancaVinculoId==vinculo.Id)==3,
                 "Snapshot de preco e ledger individual persistidos.");
-            var novo = await checkout.EmitirAsync(token,"CREDIT_CARD",default,3,100m);
+            var novo = await checkout.EmitirAsync(token,"CREDIT_CARD",default,3,100m,"v1-teste");
             Check(novo?.UrlPagamento==criado.UrlPagamento &&
                 fake.Posts==1 && fake.CustomerPosts==1,
                 "Reenvio identico usa GET autenticado, nunca segundo POST.");
             await Reject<InvalidOperationException>(
-                () => checkout.EmitirAsync(token,"CREDIT_CARD",default,2,100m),
+                () => checkout.EmitirAsync(token,"CREDIT_CARD",default,2,100m,"v1-teste"),
                 "Tentativa de mudar quantidade apos reserva bloqueada.");
             Check(fake.Posts==1,"Alteracao de plano nao permite segunda cobranca.");
             fake.Status="RECEIVED";

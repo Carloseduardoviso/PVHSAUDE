@@ -14,6 +14,7 @@
     const aceiteParcela = document.getElementById('parcelamento-aceite');
     let ofertasParceladas = [];
     let emissaoParceladaLiberada = false;
+    let versaoPoliticaCotacao = null;
     const pix = document.getElementById('checkout-pix');
     const qr = document.getElementById('checkout-pix-qr');
     const pixCode = document.getElementById('checkout-pix-code');
@@ -58,6 +59,7 @@
         parcelaSelect.replaceChildren();
         ofertasParceladas = [];
         emissaoParceladaLiberada = false;
+        versaoPoliticaCotacao = null;
         if (aceiteBox) aceiteBox.hidden = true;
         if (aceiteParcela) aceiteParcela.checked = false;
         const pagamento = form.querySelector('input[name="pagamento"]:checked')?.value || '';
@@ -72,7 +74,10 @@
             const cotacao = await resposta.json();
             if (!cotacao.apenasCotacao || !Array.isArray(cotacao.opcoes) || cotacao.opcoes.length === 0)
                 return;
-            emissaoParceladaLiberada = cotacao.emissaoParceladaDisponivel === true;
+            emissaoParceladaLiberada = cotacao.emissaoParceladaDisponivel === true &&
+                typeof cotacao.versaoPolitica === 'string' &&
+                cotacao.versaoPolitica.length > 0 && cotacao.versaoPolitica.length <= 80;
+            versaoPoliticaCotacao = emissaoParceladaLiberada ? cotacao.versaoPolitica : null;
             // A vista usa a cobranca avulsa e seu preco-base, nao a tabela de
             // repasse de tarifas do parcelamento, que pode incluir acrescimo em 1x.
             const avista = Number(cotacao.valorBase);
@@ -98,9 +103,12 @@
                 if (aceiteBox) aceiteBox.hidden = !exigeAceite;
                 const selecionada = opcoes.find(x => String(x.quantidade) === parcelaSelect.value);
                 if (selecionada) {
-                    parcelaStatus.textContent = 'Valor total simulado: ' + brl(selecionada.valorTotal) +
+                    parcelaStatus.textContent = 'Valor original: ' + brl(avista) +
+                        '. Juros incluidos: ' + brl(selecionada.valorJuros || 0) +
+                        '. Tarifas repassadas: ' + brl(selecionada.valorTarifas || 0) +
+                        '. Valor total: ' + brl(selecionada.valorTotal) +
                         '. Ultima parcela: ' + brl(selecionada.valorUltimaParcela) +
-                        '. Taxas operacionais: responsabilidade do ' +
+                        '. Taxas operacionais a cargo do ' +
                         (selecionada.responsavelTaxas === 'Recebedor' ? 'recebedor' : 'comprador') +
                         (selecionada.quantidade > 1
                             ? emissaoParceladaLiberada
@@ -154,11 +162,12 @@
             x => String(x.quantidade) === parcelaSelect?.value);
         if (!escolhida || escolhida.quantidade === 1)
             return { meio: 'CREDIT_CARD' };
-        if (!emissaoParceladaLiberada || !aceiteParcela?.checked)
-            throw new Error('Confirme as parcelas e o valor total antes de prosseguir.');
+        if (!emissaoParceladaLiberada || !versaoPoliticaCotacao || !aceiteParcela?.checked)
+            throw new Error('Confirme a cotacao atualizada e o valor total antes de prosseguir.');
         return { meio: 'CREDIT_CARD',
             quantidadeParcelas: escolhida.quantidade,
-            valorTotalAceito: escolhida.valorTotal };
+            valorTotalAceito: escolhida.valorTotal,
+            versaoPoliticaAceita: versaoPoliticaCotacao };
     }
     async function request(action, method, data) {
         const headers = {

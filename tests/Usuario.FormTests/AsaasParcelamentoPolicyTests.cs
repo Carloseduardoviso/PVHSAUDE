@@ -84,5 +84,54 @@ internal static class AsaasParcelamentoPolicyTests
         Check(tarifa.Count == 2 && tarifa[0].ValorTotal == 106.84m &&
             tarifa[1].ValorTotal == 106.84m && tarifa[1].ResponsavelTaxas == "Comprador",
             "Repasse homologado usa gross-up da tarifa configurada, sem valor inventado.");
+        Check(tarifa[1].ValorTarifas == 6.84m &&
+            tarifa[1].ValorJuros == 0m &&
+            tarifa[1].PercentualTarifa == 5m &&
+            tarifa[1].TarifaFixa == 1.50m,
+            "Componentes de repasse separados do valor original sem taxas inventadas.");
+        var comJurosETarifas = AsaasParcelamentoPolicy.Simular(100m,
+            Config(("Asaas:Parcelamento:ResponsavelTaxas", "Comprador"),
+                ("Asaas:Parcelamento:RepasseTaxasHomologado", "true"),
+                ("Asaas:Parcelamento:ModoJuros", "ComJuros"),
+                ("Asaas:Parcelamento:MaximoParcelas", "2"),
+                ("Asaas:Parcelamento:JurosPercentuais:2", "2.5"),
+                ("Asaas:Parcelamento:TarifaPercentual:1", "5"),
+                ("Asaas:Parcelamento:TarifaFixa:1", "1.50"),
+                ("Asaas:Parcelamento:TarifaPercentual:2", "5"),
+                ("Asaas:Parcelamento:TarifaFixa:2", "1.50")));
+        var comRepasse = comJurosETarifas.Single(x => x.Quantidade == 2);
+        Check(comRepasse.ValorJuros == 2.50m && comRepasse.ValorTarifas == 6.97m &&
+            comRepasse.ValorTotal == 109.47m &&
+            comRepasse.ValorTotal == 100m + comRepasse.ValorJuros + comRepasse.ValorTarifas &&
+            comRepasse.ValorParcela + comRepasse.ValorUltimaParcela == comRepasse.ValorTotal,
+            "Juros, gross-up homologado e residual em centavos fecham exatamente.");
+        DeveFalhar(() => AsaasParcelamentoPolicy.Simular(100m,
+            Config(("Asaas:Parcelamento:MaximoParcelas", "2"),
+                ("Asaas:Parcelamento:ModoJuros", "ComJuros"),
+                ("Asaas:Parcelamento:JurosPercentuais:2", "1,5"))),
+            "Percentual com separador ambiguo e rejeitado.");
+        DeveFalhar(() => AsaasParcelamentoPolicy.Simular(100m,
+            Config(("Asaas:Parcelamento:MaximoParcelas", "2"),
+                ("Asaas:Parcelamento:ModoJuros", "ComJuros"),
+                ("Asaas:Parcelamento:JurosPercentuais:2", "2.12345"))),
+            "Taxa com precisao excessiva e rejeitada.");
+        DeveFalhar(() => AsaasParcelamentoPolicy.Simular(100m,
+            Config(("Asaas:Parcelamento:ResponsavelTaxas", "Comprador"),
+                ("Asaas:Parcelamento:RepasseTaxasHomologado", "true"),
+                ("Asaas:Parcelamento:MaximoParcelas", "2"),
+                ("Asaas:Parcelamento:TarifaPercentual:1", "5"),
+                ("Asaas:Parcelamento:TarifaFixa:1", "1.555"),
+                ("Asaas:Parcelamento:TarifaPercentual:2", "5"),
+                ("Asaas:Parcelamento:TarifaFixa:2", "1.5"))),
+            "Tarifa fixa com mais de dois decimais e rejeitada.");
+        DeveFalhar(() => AsaasParcelamentoPolicy.Simular(100m,
+            Config(("Asaas:Parcelamento:ResponsavelTaxas", "Comprador"),
+                ("Asaas:Parcelamento:RepasseTaxasHomologado", "true"),
+                ("Asaas:Parcelamento:MaximoParcelas", "2"),
+                ("Asaas:Parcelamento:TarifaPercentual:1", "5,0"),
+                ("Asaas:Parcelamento:TarifaFixa:1", "1.50"),
+                ("Asaas:Parcelamento:TarifaPercentual:2", "5"),
+                ("Asaas:Parcelamento:TarifaFixa:2", "1.5"))),
+            "Tarifa percentual com formatacao ambigua e rejeitada.");
     }
 }

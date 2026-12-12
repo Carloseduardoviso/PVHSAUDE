@@ -36,6 +36,9 @@ internal static class AsaasCheckoutInterfaceTests
               jsPublico.Contains("CotarParcelamento?planoId") &&
               jsPublico.Contains("emissaoParceladaLiberada") &&
               jsPublico.Contains("valorTotalAceito") &&
+              jsPublico.Contains("versaoPoliticaAceita") &&
+              jsPublico.Contains("valorJuros") &&
+              jsPublico.Contains("valorTarifas") &&
               jsPublico.Contains("aceiteParcela?.checked") &&
               view.Contains("id=\"parcelamento-aceite\"") &&
               !jsPublico.Contains("installmentCount"),

@@ -34,6 +34,7 @@ public sealed class AsaasCheckoutPublicoController(AsaasCheckoutPublicoService s
         {
             return Ok(new { planoId, valorBase = plano.Valor,
                 opcoes = AsaasParcelamentoPolicy.Simular(plano.Valor, config),
+                versaoPolitica = config["Asaas:Parcelamento:VersaoPolitica"],
                 apenasCotacao = true,
                 emissaoParceladaDisponivel =
                     AsaasParcelamentoEmissaoPolicy.EscritaLiberada(config) &&
@@ -65,7 +66,7 @@ public sealed class AsaasCheckoutPublicoController(AsaasCheckoutPublicoService s
     }
 
     public sealed record EmissaoPedido(string Meio, int QuantidadeParcelas = 1,
-        decimal? ValorTotalAceito = null);
+        decimal? ValorTotalAceito = null, string? VersaoPoliticaAceita = null);
 
     [HttpPost("cobrancas"), EnableRateLimiting("login"), RequestSizeLimit(2048)]
     public async Task<IActionResult> Emitir(
@@ -76,7 +77,8 @@ public sealed class AsaasCheckoutPublicoController(AsaasCheckoutPublicoService s
         try
         {
             var resultado = await service.EmitirAsync(token, pedido.Meio, ct,
-                pedido.QuantidadeParcelas, pedido.ValorTotalAceito);
+                pedido.QuantidadeParcelas, pedido.ValorTotalAceito,
+                pedido.VersaoPoliticaAceita);
             return resultado is null ? NotFound() : Ok(resultado);
         }
         catch (ArgumentException) { return BadRequest(); }

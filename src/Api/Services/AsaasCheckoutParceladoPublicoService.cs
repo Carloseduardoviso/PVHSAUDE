@@ -22,7 +22,7 @@ public sealed class AsaasCheckoutParceladoPublicoService(
         cfg["Asaas:Parcelamento:VersaoPolitica"]!.Length <= 80;
 
     public async Task<AsaasParcelamentoRemoto?> EmitirAsync(Guid intencaoId, int quantidade,
-        decimal valorAceito, CancellationToken ct)
+        decimal valorAceito, CancellationToken ct, string? versaoAceita = null)
     {
         if (!Habilitado)
             throw new InvalidOperationException("Checkout parcelado publico Sandbox indisponivel.");
@@ -33,6 +33,9 @@ public sealed class AsaasCheckoutParceladoPublicoService(
         var politica = cfg["Asaas:Parcelamento:VersaoPolitica"];
         if (string.IsNullOrWhiteSpace(politica) || politica.Length > 80)
             throw new InvalidOperationException("Versao da politica comercial ausente.");
+        if (!string.Equals(versaoAceita, politica, StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                "Politica comercial mudou ou nao foi aceita. Atualize a cotacao.");
 
         var origem = await db.IntencoesVenda.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == intencaoId, ct)

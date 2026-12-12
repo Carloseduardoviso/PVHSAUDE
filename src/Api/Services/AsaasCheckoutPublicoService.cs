@@ -187,7 +187,8 @@ public sealed class AsaasCheckoutPublicoService(
 
     public async Task<CheckoutPublicoSituacao?> EmitirAsync(
         string? token, string meio, CancellationToken ct,
-        int quantidadeParcelas = 1, decimal? valorTotalAceito = null)
+        int quantidadeParcelas = 1, decimal? valorTotalAceito = null,
+        string? versaoPoliticaAceita = null)
     {
         if (!Habilitado() || !TokenValido(token)) return null;
         if (meio is not ("PIX" or "BOLETO" or "CREDIT_CARD"))
@@ -203,7 +204,7 @@ public sealed class AsaasCheckoutPublicoService(
         if (acesso is null) return null;
         if (quantidadeParcelas > 1)
             await parcelamento!.EmitirAsync(acesso.IntencaoVendaId, quantidadeParcelas,
-                valorTotalAceito!.Value, ct);
+                valorTotalAceito!.Value, ct, versaoPoliticaAceita);
         else
             await checkout.PrepararCobrancaAsync(acesso.IntencaoVendaId,
                 meio, DateTime.UtcNow.Date.AddDays(5), ct);

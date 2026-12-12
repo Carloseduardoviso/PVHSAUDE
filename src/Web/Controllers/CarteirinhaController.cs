@@ -83,7 +83,7 @@ public class CarteirinhaController(PlanoApiClient planos, IntencaoVendaApiClient
     }
 
     public sealed record MeioCheckout(string Meio, int QuantidadeParcelas = 1,
-        decimal? ValorTotalAceito = null);
+        decimal? ValorTotalAceito = null, string? VersaoPoliticaAceita = null);
 
     [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("checkout-publico")]
     [RequestSizeLimit(2048), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -93,7 +93,8 @@ public class CarteirinhaController(PlanoApiClient planos, IntencaoVendaApiClient
     {
         if (!CheckoutSandboxHabilitado) return NotFound();
         try { return Ok(await intencoes.EmitirCheckoutAsync(token ?? "",
-            pedido.Meio, ct, pedido.QuantidadeParcelas, pedido.ValorTotalAceito)); }
+            pedido.Meio, ct, pedido.QuantidadeParcelas, pedido.ValorTotalAceito,
+            pedido.VersaoPoliticaAceita)); }
         catch (HttpRequestException ex) { return ErroApi(ex); }
     }
 

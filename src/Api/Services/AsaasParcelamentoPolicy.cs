@@ -8,7 +8,9 @@ namespace PVHSAUDE.Api.Services;
 /// </summary>
 public sealed record AsaasOpcaoParcela(
     int Quantidade, decimal ValorTotal, decimal ValorParcela, decimal ValorUltimaParcela,
-    decimal Acrescimo, decimal PercentualAcrescimo, string ResponsavelTaxas);
+    decimal Acrescimo, decimal PercentualAcrescimo, string ResponsavelTaxas,
+    decimal ValorJuros = 0m, decimal ValorTarifas = 0m,
+    decimal PercentualTarifa = 0m, decimal TarifaFixa = 0m);
 
 public static class AsaasParcelamentoPolicy
 {
@@ -50,25 +52,31 @@ public static class AsaasParcelamentoPolicy
             {
                 var informada = config[$"Asaas:Parcelamento:JurosPercentuais:{n}"];
                 if (string.IsNullOrWhiteSpace(informada) ||
-                    !decimal.TryParse(informada, System.Globalization.NumberStyles.Number,
+                    !decimal.TryParse(informada, System.Globalization.NumberStyles.AllowDecimalPoint,
                         System.Globalization.CultureInfo.InvariantCulture, out taxa) ||
-                    taxa < 0m || taxa > 100m)
+                    taxa < 0m || taxa > 100m || decimal.Round(taxa, 4) != taxa)
                     throw new InvalidOperationException($"Taxa de juros para {n} parcelas nao homologada.");
             }
-            decimal valorComJuros = valorBase * (1m + taxa / 100m);
+            // Valores monetarios e tarifas contabilizados em centavos.
+            var valorComJuros = decimal.Round(valorBase * (1m + taxa / 100m),
+                2, MidpointRounding.AwayFromZero);
             decimal total = valorComJuros;
+            decimal percentualTarifa = 0m;
+            decimal taxaFixa = 0m;
             if (responsavel == "Comprador")
             {
                 // O Asaas nao fornece tarifas contratadas nesta cotacao: exigir uma
                 // tabela previamente homologada para cada quantidade de parcelas.
                 string? percentual = config[$"Asaas:Parcelamento:TarifaPercentual:{n}"];
                 string? fixa = config[$"Asaas:Parcelamento:TarifaFixa:{n}"];
-                if (!decimal.TryParse(percentual, System.Globalization.NumberStyles.Number,
-                        System.Globalization.CultureInfo.InvariantCulture, out var percentualTarifa) ||
-                    !decimal.TryParse(fixa, System.Globalization.NumberStyles.Number,
-                        System.Globalization.CultureInfo.InvariantCulture, out var taxaFixa) ||
+                if (!decimal.TryParse(percentual, System.Globalization.NumberStyles.AllowDecimalPoint,
+                        System.Globalization.CultureInfo.InvariantCulture, out percentualTarifa) ||
+                    !decimal.TryParse(fixa, System.Globalization.NumberStyles.AllowDecimalPoint,
+                        System.Globalization.CultureInfo.InvariantCulture, out taxaFixa) ||
                     percentualTarifa < 0m || percentualTarifa >= 30m ||
-                    taxaFixa < 0m || taxaFixa > 100m)
+                    taxaFixa < 0m || taxaFixa > 100m ||
+                    decimal.Round(percentualTarifa, 4) != percentualTarifa ||
+                    decimal.Round(taxaFixa, 2) != taxaFixa)
                     throw new InvalidOperationException($"Tabela de tarifas nao homologada para {n} parcelas.");
                 // Gross-up: o desconto percentual incide sobre o valor total cobrado.
                 total = (valorComJuros + taxaFixa) / (1m - percentualTarifa / 100m);
@@ -78,7 +86,9 @@ public static class AsaasParcelamentoPolicy
             decimal ultima = total - valorParcela * (n - 1);
             if (valorParcela < minimo) continue;
             ofertas.Add(new AsaasOpcaoParcela(n, total, valorParcela, ultima,
-                total - valorBase, taxa, responsavel));
+                total - valorBase, taxa, responsavel,
+                valorComJuros - valorBase, total - valorComJuros,
+                percentualTarifa, taxaFixa));
         }
         return ofertas;
     }
