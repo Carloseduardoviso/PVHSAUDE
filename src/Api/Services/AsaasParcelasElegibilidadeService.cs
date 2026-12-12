@@ -73,8 +73,9 @@ public sealed class AsaasParcelasElegibilidadeService(Context db, IConfiguration
                 "Recebida" => !string.IsNullOrWhiteSpace(x.EventoConfirmacaoId) &&
                     string.IsNullOrWhiteSpace(x.EventoEstornoId) &&
                     string.IsNullOrWhiteSpace(x.EventoChargebackId),
-                "Estornada" => !string.IsNullOrWhiteSpace(x.EventoConfirmacaoId) &&
-                    !string.IsNullOrWhiteSpace(x.EventoEstornoId),
+                // Estorno remoto autenticado pode preceder a confirmacao
+                // e tambem concluir chargeback; preservar ambas as provas.
+                "Estornada" => !string.IsNullOrWhiteSpace(x.EventoEstornoId),
                 "Chargeback" => !string.IsNullOrWhiteSpace(x.EventoChargebackId),
                 "Pendente" => string.IsNullOrWhiteSpace(x.EventoConfirmacaoId) &&
                     string.IsNullOrWhiteSpace(x.EventoEstornoId) &&

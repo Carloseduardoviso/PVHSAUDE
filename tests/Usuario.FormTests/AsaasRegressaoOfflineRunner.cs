@@ -28,6 +28,7 @@ internal static class AsaasRegressaoOfflineRunner
         ("--asaas-checkout-parcelado-publico-sql", AsaasCheckoutParceladoPublicoSqlTests.Run),
         ("--asaas-parcelas-elegibilidade-sql", AsaasParcelasElegibilidadeSqlTests.Run),
         ("--asaas-parcelas-risco-carteirinha-sql", AsaasParcelasRiscoCarteirinhaSqlTests.Run),
+        ("--asaas-parcelas-reversoes-sql", AsaasParcelasReversoesSqlTests.Run),
         ("--asaas-probe", AsaasReadProbeTests.Run),
         ("--asaas-admin-consulta", AsaasConsultaAdministrativaTests.Run),
         ("--asaas-diagnostico", () => {AsaasDiagnosticoFinanceiroTests.Run(); return Task.CompletedTask;}),

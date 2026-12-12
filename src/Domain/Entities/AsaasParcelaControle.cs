@@ -61,8 +61,12 @@ public sealed class AsaasParcelaControle
     {
         ValidarEvento(eventoId);
         if (Estado == "Estornada" && EventoEstornoId == eventoId) return;
-        if (Estado != "Recebida")
-            throw new InvalidOperationException("Somente parcela recebida pode ser estornada.");
+        // O Asaas pode estornar antes de entregar PAYMENT_CONFIRMED ou
+        // depois de um chargeback. O GET autenticado do reconciliador deve
+        // confirmar o status REFUNDED antes de chamar esta transicao.
+        if (Estado is not ("Recebida" or "Pendente" or "Chargeback"))
+            throw new InvalidOperationException("Parcela nao pode ser estornada neste estado.");
+        // Nao limpar o evento de chargeback: sua origem integra a auditoria.
         Estado = "Estornada";
         EventoEstornoId = eventoId;
         EstornadoEmUtc = DateTime.UtcNow;

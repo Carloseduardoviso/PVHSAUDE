@@ -34,7 +34,11 @@ public sealed class AsaasParcelasRiscoCarteirinhaService(
                 x.EventoEstornoId, x.EventoChargebackId})
             .ToArrayAsync(ct);
 
-        var disputa = previa.ParcelasEmChargeback > 0;
+        // A conclusao do chargeback como REFUNDED muda o estado final
+        // para Estornada, mas nao apaga a existencia da disputa anterior.
+        var historicoDisputa = parcelas.Count(x =>
+            !string.IsNullOrWhiteSpace(x.EventoChargebackId));
+        var disputa = previa.ParcelasEmChargeback > 0 || historicoDisputa > 0;
         var estorno = previa.ParcelasEstornadas > 0;
         var recebidoParcial = previa.ParcelasRecebidas is > 0 &&
             !previa.TodasRecebidas;
@@ -60,7 +64,7 @@ public sealed class AsaasParcelasRiscoCarteirinhaService(
             suspenderAutomaticamente, reativarAutomaticamente,
             previa.LiberacaoAutomaticaAutorizada,
             "Previa informativa; decisao exige politica financeira aprovada e "
-              + "conciliacao Asaas autenticada.");
+              + "conciliacao Asaas autenticada.", historicoDisputa);
     }
 }
 public sealed record AsaasParcelasRiscoCarteirinhaVm(
@@ -68,4 +72,5 @@ public sealed record AsaasParcelasRiscoCarteirinhaVm(
     int ParcelasRecebidas, int ParcelasEstornadas, int ParcelasEmChargeback,
     decimal ValorRecebido, decimal ValorTotal, bool AtrasoComprovado,
     bool SuspensaoAutomaticaAutorizada, bool ReativacaoAutomaticaAutorizada,
-    bool LiberacaoAutomaticaAutorizada, string Observacao);
+    bool LiberacaoAutomaticaAutorizada, string Observacao,
+    int ParcelasComHistoricoChargeback = 0);
