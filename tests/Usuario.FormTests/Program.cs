@@ -24,6 +24,7 @@ if (args.Contains("--asaas-diagnostico")) { AsaasDiagnosticoFinanceiroTests.Run(
 if (args.Contains("--asaas-admin-consulta")) { await AsaasConsultaAdministrativaTests.Run(); return; }
 if (args.Contains("--asaas-probe")) { await AsaasReadProbeTests.Run(); return; }
 if (args.Contains("--asaas-worker")) { await AsaasWorkerTests.Run(); return; }
+if (args.Contains("--asaas-webhook-parcelas-decisao-sql")) { await AsaasWebhookParcelasDecisaoSqlTests.Run(); return; }
 if (args.Contains("--asaas-webhook-parcelas-ponte-sql")) { await AsaasWebhookParcelasPonteSqlTests.Run(); return; }
 if (args.Contains("--asaas-parcelas-conciliacao-sql")) { await AsaasParcelasConciliacaoSqlTests.Run(); return; }
 if (args.Contains("--asaas-parcelas-ledger-sql")) { await AsaasParcelasControleSqlTests.Run(); return; }
