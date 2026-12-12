@@ -16,7 +16,7 @@ try {
         if (-not $?) { throw ('Mock falhou: ' + $name) }
     }
     $project = Join-Path $repo 'tests\Usuario.FormTests\Usuario.FormTests.csproj'
-    $suites = @('--asaas','--asaas-sql','--asaas-webhook','--asaas-conciliacao','--asaas-baixa','--asaas-worker','--asaas-checkout-publico','--asaas-disponibilidade','--asaas-meios','--asaas-checkout-sql','--asaas-parcelamento','--asaas-parcelamento-sql','--asaas-parcelamento-emissao-sql','--asaas-parcelas-ledger-sql','--asaas-parcelas-conciliacao-sql','--asaas-webhook-parcelas-ponte-sql','--asaas-webhook-parcelas-decisao-sql','--asaas-parcelas-admin-sql','--asaas-probe','--asaas-admin-consulta','--asaas-diagnostico','--financeiro-beneficiario-sql','--asaas-segunda-via','--asaas-mensalidade-checkout')
+    $suites = @('--asaas','--asaas-sql','--asaas-webhook','--asaas-conciliacao','--asaas-baixa','--asaas-worker','--asaas-checkout-publico','--asaas-disponibilidade','--asaas-meios','--asaas-checkout-sql','--asaas-parcelamento','--asaas-parcelamento-sql','--asaas-parcelamento-emissao-sql','--asaas-parcelas-ledger-sql','--asaas-parcelas-conciliacao-sql','--asaas-webhook-parcelas-ponte-sql','--asaas-webhook-parcelas-decisao-sql','--asaas-parcelas-admin-sql','--asaas-parcelas-painel-web','--asaas-probe','--asaas-admin-consulta','--asaas-diagnostico','--financeiro-beneficiario-sql','--asaas-segunda-via','--asaas-mensalidade-checkout')
     $total = 0
     foreach ($suite in $suites) {
         Write-Host ('Executando suite offline: ' + $suite)

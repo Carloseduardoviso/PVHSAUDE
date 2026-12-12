@@ -1,0 +1,102 @@
+@model PVHSAUDE.Web.Areas.Administracao.Controllers.AsaasParcelasPainelVm
+@{
+    ViewData["Title"] = "Parcelas Asaas — Sandbox";
+    var painel = Model.Painel;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <h1 class="h3 mb-1">Parcelamento Asaas — Sandbox</h1>
+        <p class="text-muted mb-0">Monitoramento administrativo. Ações financeiras automáticas permanecem desabilitadas.</p>
+    </div>
+    <a asp-area="Administracao" asp-controller="AsaasWebhooks" asp-action="Index"
+       class="btn btn-outline-secondary">Ver fila geral</a>
+</div>
+@if (!string.IsNullOrWhiteSpace(Model.Mensagem))
+{
+    <div class="alert alert-warning" role="status">@Model.Mensagem</div>
+}
+@if (painel is not null)
+{
+    <div class="row g-3 mb-3">
+        @foreach (var item in new (string Label, int Valor)[] {
+            ("Pendentes", painel.Pendentes), ("Reservados", painel.Reservados),
+            ("Concluídos na fila", painel.Concluidos),
+            ("Falhas definitivas", painel.FalhasDefinitivas),
+            ("Leases vencidos", painel.ReservasVencidas),
+            ("Decisões auditadas", painel.Auditados)
+        })
+        {
+            <div class="col-12 col-sm-6 col-xl-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <h2 class="h6 text-muted">@item.Label</h2>
+                        <p class="h3 mb-0">@item.Valor</p>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+    <form method="get" asp-action="Index" class="row g-2 align-items-end mb-3">
+        <div class="col-sm-6 col-lg-4">
+            <label class="form-label" for="estado">Estado da fila</label>
+            <select id="estado" class="form-select" name="estado">
+                <option value="">Todos</option>
+                @foreach (var opcao in new[] { "Pendente", "Reservado", "Concluido", "FalhaDefinitiva" })
+                {
+                    <option value="@opcao" selected="@(Model.Estado == opcao)">@opcao</option>
+                }
+            </select>
+        </div>
+        <div class="col-sm-2">
+            <button class="btn btn-primary" type="submit">Consultar</button>
+        </div>
+    </form>
+    @if (painel.Eventos.Count == 0)
+    {
+        <div class="alert alert-info">Nenhum evento encontrado.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Evento</th><th>Tipo</th><th>Categoria</th><th>Estado</th>
+                        <th>Tentativas</th><th>Registrado (UTC)</th><th>Decisão</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var evento in painel.Eventos)
+                {
+                    <tr>
+                        <td><code>@evento.EventoId</code></td>
+                        <td>@evento.Tipo</td><td>@evento.Categoria</td>
+                        <td><span class="badge bg-secondary">@evento.Estado</span></td>
+                        <td>@evento.Tentativas / 3</td>
+                        <td>@evento.EnfileiradoEmUtc.ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@(evento.Decisao ?? "Aguardando revisão")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <nav aria-label="Paginação da fila" class="d-flex align-items-center gap-3">
+            @if (painel.Pagina > 1)
+            {
+                <a asp-action="Index" asp-route-estado="@Model.Estado"
+                   asp-route-pagina="@(painel.Pagina - 1)" class="btn btn-outline-primary">Anterior</a>
+            }
+            <span>Página @painel.Pagina</span>
+            @if (painel.TemProximaPagina)
+            {
+                <a asp-action="Index" asp-route-estado="@Model.Estado"
+                   asp-route-pagina="@(painel.Pagina + 1)" class="btn btn-outline-primary">Próxima</a>
+            }
+        </nav>
+    }
+}
+<div class="alert alert-secondary mt-4">
+    <strong>Operação protegida:</strong> este painel é somente leitura.
+    Encaminhamento supervisionado e conciliação exigem autorização adicional na API
+    e permanecem desligados por padrão.
+</div>
