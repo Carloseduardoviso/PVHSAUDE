@@ -1,0 +1,98 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using PVHSAUDE.Api.Services;
+using PVHSAUDE.Application.ViewModels;
+
+namespace PVHSAUDE.Api.Controllers;
+
+/// <summary>
+/// Operacao manual de webhooks parcelados no Sandbox, sem baixa financeira.
+/// Nenhuma rota e operacional sem as flags e autorizacoes independentes.
+/// </summary>
+[ApiController]
+[Authorize(Roles = "Administrador")]
+[Route("api/integracoes/asaas/admin/parcelas")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class AsaasParcelasAdminController(
+    AsaasWebhookParcelasDecisaoSupervisionada decisoes,
+    AsaasParcelasPendenciasService pendencias,
+    IConfiguration config) : ControllerBase
+{
+    private bool Autorizado =>
+        User.IsInRole("Administrador") &&
+        AcessoFinanceiro.PodeExecutar(User, OperacaoFinanceira.Configurar);
+
+    private bool Habilitado => decisoes.Habilitado &&
+        config.GetValue<bool>("Asaas:Sandbox:AdminInstallmentReviewEnabled");
+
+    private bool IdentidadeValida(out string responsavel)
+    {
+        responsavel = "";
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ||
+            id == Guid.Empty) return false;
+        responsavel = id.ToString("N");
+        return true;
+    }
+
+    [HttpPost("encaminhar")]
+    [EnableRateLimiting("login")]
+    public async Task<IActionResult> Encaminhar(
+        [FromBody] AsaasParcelasEncaminharAdminVm? model, CancellationToken ct)
+    {
+        if (!Autorizado) return Forbid();
+        if (!IdentidadeValida(out var responsavel)) return Unauthorized();
+        if (!Habilitado) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (model is null || model.Reserva is null ||
+            string.IsNullOrWhiteSpace(model.Reserva.EventoId) ||
+            model.Reserva.EventoId.Length > 150 ||
+            model.Reserva.LeaseId == Guid.Empty ||
+            model.Reserva.Tentativas is < 1 or > 3 ||
+            model.Reserva.LeaseAteUtc.Kind != DateTimeKind.Utc ||
+            string.IsNullOrWhiteSpace(model.Justificativa) ||
+            model.Justificativa.Length is < 12 or > 500 ||
+            model.Justificativa.Any(char.IsControl))
+            return BadRequest();
+
+        var lease = new AsaasEventoFilaReserva(model.Reserva.EventoId,
+            model.Reserva.LeaseId, model.Reserva.LeaseAteUtc, model.Reserva.Tentativas);
+        try
+        {
+            if (!await decisoes.EncaminharEConcluirAsync(
+                lease, responsavel, model.Justificativa, ct)) return Conflict();
+            HttpContext.Items["Auditoria.AlvoId"] = lease.EventoId;
+            return NoContent();
+        }
+        catch (ArgumentException) { return BadRequest(); }
+        catch (InvalidOperationException) { return Conflict(); }
+    }
+
+    [HttpPost("conciliar-pendencias")]
+    [EnableRateLimiting("login")]
+    public async Task<IActionResult> ConciliarPendencias(
+        [FromBody] AsaasParcelasConciliarAdminVm? model, CancellationToken ct)
+    {
+        if (!Autorizado) return Forbid();
+        if (!IdentidadeValida(out _)) return Unauthorized();
+        if (!Habilitado ||
+            !config.GetValue<bool>("Asaas:Sandbox:AdminInstallmentReconciliationEnabled"))
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (model is null || model.VinculoId == Guid.Empty)
+            return BadRequest();
+        try
+        {
+            // No maximo 25 eventos por chamada, sem worker ou agendamento.
+            // Resultados nao incluem payloads, credenciais nem dados do pagador.
+            var resultado = await pendencias.ReprocessarAsync(model.VinculoId, ct);
+            HttpContext.Items["Auditoria.AlvoId"] = model.VinculoId.ToString("N");
+            return Ok(resultado);
+        }
+        catch (ArgumentException) { return BadRequest(); }
+        catch (InvalidOperationException) { return Conflict(); }
+    }
+}
+
+public sealed record AsaasParcelasEncaminharAdminVm(
+    AsaasWebhookReservaAdminVm Reserva, string Justificativa);
+public sealed record AsaasParcelasConciliarAdminVm(Guid VinculoId);

@@ -105,6 +105,12 @@ builder.Services.AddScoped<AsaasWebhookFilaStore>();
 // Revisao humana isolada de webhooks Sandbox. Sem worker ou ativacao automatica.
 builder.Services.AddScoped<AsaasWebhookInspecaoSupervisionada>();
 builder.Services.AddScoped<AsaasWebhookDecisaoSupervisionadaService>();
+// Ponte de parcelas: administrativo supervisionado e desligado por padrao.
+builder.Services.AddScoped<AsaasWebhookParcelasPonteSupervisionada>();
+builder.Services.AddScoped<AsaasWebhookParcelasDecisaoSupervisionada>();
+builder.Services.AddScoped<AsaasParcelasConciliador>();
+builder.Services.AddScoped<AsaasParcelasPendenciasService>();
+builder.Services.AddScoped<AsaasParcelasControleService>();
 // Painel de monitoramento de metadados Sandbox; leitura apenas, sob opt-in.
 builder.Services.AddScoped<AsaasWebhookMonitoramentoService>();
 // Conciliador interno apenas para homologacao; sem worker ou rota publica.
