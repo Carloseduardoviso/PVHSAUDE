@@ -67,7 +67,8 @@ internal static class AsaasParcelamentoEmissaoSqlTests
             using var http1 = new HttpClient(handler1);
             var store1 = new AsaasCobrancaReservaStore(db);
             var api1 = new AsaasSandboxOperacoesClient(http1, cfg);
-            var orch1 = new AsaasParcelamentoOrquestrador(store1, api1, cfg);
+            var ledger = new AsaasParcelasControleService(db);
+            var orch1 = new AsaasParcelamentoOrquestrador(store1, api1, ledger, cfg);
             var ok = await orch1.ProcessarAsync(pedidos[0].Id, "cus_teste", default);
             Check(ok?.ParcelamentoId == "ins_teste" && ok.PrimeiroPagamentoId == "pay_1" &&
                 handler1.Posts == 1 && handler1.Gets == 2,
@@ -77,6 +78,14 @@ internal static class AsaasParcelamentoEmissaoSqlTests
             Check(persistida.Estado == "Criada" && persistida.ParcelamentoAsaasId == "ins_teste" &&
                 persistida.CobrancaAsaasId == "pay_1",
                 "Primeiro pagamento e grupo vinculados juntos apos conferencia.");
+            var contabilizadas = await db.AsaasParcelas.AsNoTracking()
+                .Where(x => x.AsaasCobrancaVinculoId == persistida.Id)
+                .OrderBy(x => x.Numero).ToArrayAsync();
+            Check(contabilizadas.Length == 3 &&
+                contabilizadas.Sum(x => x.Valor) == persistida.Valor &&
+                contabilizadas[0].PagamentoAsaasId == "pay_1" &&
+                contabilizadas[2].PagamentoAsaasId == "pay_3",
+                "Orquestrador grava todas as parcelas autenticadas no SQL sem baixa financeira.");
             using (var doc = JsonDocument.Parse(handler1.LastPost!))
                 Check(doc.RootElement.GetProperty("installmentCount").GetInt32() == 3 &&
                     doc.RootElement.GetProperty("totalValue").GetDecimal() == 100m &&
@@ -84,10 +93,22 @@ internal static class AsaasParcelamentoEmissaoSqlTests
                     !doc.RootElement.TryGetProperty("creditCard", out _) &&
                     !doc.RootElement.TryGetProperty("creditCardToken", out _),
                     "POST oficial parcelado sem valor avulso nem dados de cartao.");
+            // Simula interrupcao apos o vinculo do grupo, mas antes do registro do ledger.
+            db.AsaasParcelas.RemoveRange(await db.AsaasParcelas
+                .Where(x => x.AsaasCobrancaVinculoId == persistida.Id).ToListAsync());
+            await db.SaveChangesAsync();
+            Check(await db.AsaasParcelas.CountAsync(x => x.AsaasCobrancaVinculoId == persistida.Id) == 0,
+                "Falha artificial do ledger reproduzida apenas no SQL de teste.");
             var reentrada = await orch1.ProcessarAsync(pedidos[0].Id, "cus_teste", default);
             Check(reentrada?.ParcelamentoId == "ins_teste" &&
                 handler1.Posts == 1 && handler1.Gets == 4,
                 "Reentrada vinculada valida grupo com GET, sem repetir POST.");
+            Check(await db.AsaasParcelas.CountAsync(x => x.AsaasCobrancaVinculoId == persistida.Id) == 3,
+                "Reentrada reconstitui as tres parcelas pelo GET autentico do grupo.");
+            var novamente = await orch1.ProcessarAsync(pedidos[0].Id, "cus_teste", default);
+            Check(novamente?.ParcelamentoId == "ins_teste" &&
+                await db.AsaasParcelas.CountAsync(x => x.AsaasCobrancaVinculoId == persistida.Id) == 3 &&
+                handler1.Posts == 1, "Repetir sincronizacao nao cria registro nem POST duplicado.");
 
             // Uma parcela isolada jamais pode quitar a adesao nem gerar baixa avulsa.
             var eventoRecebido = new AsaasEventoWebhook(
@@ -125,7 +146,7 @@ internal static class AsaasParcelamentoEmissaoSqlTests
             var handler2 = new MockParcelas { TimeoutNoPost = true };
             using var http2 = new HttpClient(handler2);
             var orch2 = new AsaasParcelamentoOrquestrador(
-                store1, new AsaasSandboxOperacoesClient(http2, cfg), cfg);
+                store1, new AsaasSandboxOperacoesClient(http2, cfg), ledger, cfg);
             await Falha<HttpRequestException>(
                 () => orch2.ProcessarAsync(pedidos[1].Id, "cus_teste", default),
                 "Timeout simulado interrompe primeira tentativa.");
@@ -141,7 +162,7 @@ internal static class AsaasParcelamentoEmissaoSqlTests
             var handler3 = new MockParcelas { Existing = true, GroupId = "ins_recuperada", PaymentPrefix = "pay_recuperada_" };
             using var http3 = new HttpClient(handler3);
             var orch3 = new AsaasParcelamentoOrquestrador(
-                store1, new AsaasSandboxOperacoesClient(http3, cfg), cfg);
+                store1, new AsaasSandboxOperacoesClient(http3, cfg), ledger, cfg);
             var recuperada = await orch3.ProcessarAsync(pedidos[2].Id, "cus_teste", default);
             Check(recuperada?.ParcelamentoId == "ins_recuperada" && handler3.Posts == 0,
                 "Grupo externo previamente criado e reconciliado apenas por GET.");
@@ -149,7 +170,7 @@ internal static class AsaasParcelamentoEmissaoSqlTests
             var handler4 = new MockParcelas { DivergentSum = true, GroupId = "ins_divergente", PaymentPrefix = "pay_divergente_" };
             using var http4 = new HttpClient(handler4);
             var orch4 = new AsaasParcelamentoOrquestrador(
-                store1, new AsaasSandboxOperacoesClient(http4, cfg), cfg);
+                store1, new AsaasSandboxOperacoesClient(http4, cfg), ledger, cfg);
             await Falha<InvalidOperationException>(
                 () => orch4.ProcessarAsync(pedidos[3].Id, "cus_teste", default),
                 "Grupo com soma diferente do total persistido e recusado.");
@@ -167,7 +188,7 @@ internal static class AsaasParcelamentoEmissaoSqlTests
             var handlerOff = new MockParcelas();
             using var httpOff = new HttpClient(handlerOff);
             var orchOff = new AsaasParcelamentoOrquestrador(
-                store1, new AsaasSandboxOperacoesClient(httpOff, cfgOff), cfgOff);
+                store1, new AsaasSandboxOperacoesClient(httpOff, cfgOff), ledger, cfgOff);
             await Falha<InvalidOperationException>(
                 () => orchOff.ProcessarAsync(pedidos[0].Id, "cus_teste", default),
                 "Flag de emissao desligada bloqueia tudo.");

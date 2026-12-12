@@ -285,7 +285,7 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
     }
 
     /// <summary>Confronta todas as parcelas, e nunca apenas o valor da primeira cobranca.</summary>
-    public async Task ConferirParcelamentoAsync(AsaasParcelamentoRemoto remoto,
+    public async Task<IReadOnlyList<AsaasParcelaVerificada>> ConferirParcelamentoAsync(AsaasParcelamentoRemoto remoto,
         int quantidade, decimal total, CancellationToken ct)
     {
         if (quantidade is < 2 or > 12 || total <= 0 ||
@@ -306,6 +306,7 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
         decimal soma = 0m;
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var numeros = new HashSet<int>();
+        var verificadas = new List<AsaasParcelaVerificada>(parcelas.Length);
         foreach (var item in parcelas)
         {
             if (CampoObrigatorio(item, "installment") != remoto.ParcelamentoId ||
@@ -319,11 +320,20 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
                 !item.TryGetProperty("value", out var valor) ||
                 valor.ValueKind != JsonValueKind.Number)
                 throw new InvalidOperationException("Dados ou numeracao das parcelas divergentes.");
-            soma += valor.GetDecimal();
+            var id = CampoObrigatorio(item, "id");
+            int indice = numero.GetInt32();
+            decimal quantia = valor.GetDecimal();
+            if (indice == 1 && id != remoto.PrimeiroPagamentoId)
+                throw new InvalidOperationException("Primeiro pagamento nao corresponde a parcela 1.");
+            if (quantia <= 0m || decimal.Round(quantia, 2) != quantia)
+                throw new InvalidOperationException("Valor de parcela invalido.");
+            verificadas.Add(new AsaasParcelaVerificada(id, indice, quantia));
+            soma += quantia;
         }
         if (!ids.Contains(remoto.PrimeiroPagamentoId) ||
             !Enumerable.Range(1, quantidade).All(numeros.Contains) || soma != total)
             throw new InvalidOperationException("Conferencia de parcelas falhou.");
+        return verificadas.OrderBy(x => x.Numero).ToArray();
     }
 
     /// <summary>Consulta autenticada individual, exclusivamente GET. Sem efeitos financeiros.</summary>

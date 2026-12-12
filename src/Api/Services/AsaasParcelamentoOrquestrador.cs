@@ -9,7 +9,7 @@ namespace PVHSAUDE.Api.Services;
 /// </summary>
 public sealed class AsaasParcelamentoOrquestrador(
     AsaasCobrancaReservaStore reservas, AsaasSandboxOperacoesClient asaas,
-    IConfiguration config)
+    AsaasParcelasControleService ledger, IConfiguration config)
 {
     public async Task<AsaasParcelamentoRemoto?> ProcessarAsync(
         Guid solicitacaoId, string clienteAsaasId, CancellationToken ct)
@@ -32,8 +32,10 @@ public sealed class AsaasParcelamentoOrquestrador(
                 vinculada.ParcelamentoId != registro.ParcelamentoAsaasId ||
                 vinculada.ClienteId != clienteAsaasId || vinculada.Meio != registro.Meio)
                 throw new InvalidOperationException("Grupo previamente vinculado diverge do Asaas.");
-            await asaas.ConferirParcelamentoAsync(vinculada,
+            var parcelasVinculadas = await asaas.ConferirParcelamentoAsync(vinculada,
                 registro.QuantidadeParcelas, registro.Valor, ct);
+            // Recupera ledger apos interrupcao entre vinculo SQL e registro individual.
+            await ledger.RegistrarGrupoConferidoAsync(registro.Id, parcelasVinculadas, ct);
             return vinculada;
         }
 
@@ -57,10 +59,11 @@ public sealed class AsaasParcelamentoOrquestrador(
         if (remoto.ClienteId != clienteAsaasId || remoto.Meio != registro.Meio ||
             remoto.ReferenciaExterna != registro.ReferenciaExterna)
             throw new InvalidOperationException("Parcelamento nao corresponde ao cliente ou reserva.");
-        await asaas.ConferirParcelamentoAsync(remoto,
+        var parcelasConferidas = await asaas.ConferirParcelamentoAsync(remoto,
             registro.QuantidadeParcelas, registro.Valor, ct);
         await reservas.VincularParcelamentoAsync(solicitacaoId,
             remoto.PrimeiroPagamentoId, remoto.ParcelamentoId, ct);
+        await ledger.RegistrarGrupoConferidoAsync(registro.Id, parcelasConferidas, ct);
         return remoto;
     }
 }

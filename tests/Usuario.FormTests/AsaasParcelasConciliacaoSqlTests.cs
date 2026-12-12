@@ -22,12 +22,13 @@ internal static class AsaasParcelasConciliacaoSqlTests
         try { await action(); } catch (Exception erro) when (erro is InvalidOperationException or ArgumentException) { Check(true, message); return; }
         throw new Exception("FAIL: " + message);
     }
-    private static IConfiguration Flags(bool enabled = true) =>
+    private static IConfiguration Flags(bool enabled = true, bool reprocessamento = false) =>
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Asaas:Environment"] = "Sandbox",
             ["Asaas:Enabled"] = enabled.ToString(),
             ["Asaas:SandboxWebhooksEnabled"] = "true",
+            ["Asaas:Parcelamento:ReprocessamentoSandboxEnabled"] = reprocessamento.ToString(),
             ["Asaas:ApiKey"] = "$aact_hmlg_mock-sem-valor-real"
         }).Build();
 
@@ -143,6 +144,31 @@ internal static class AsaasParcelasConciliacaoSqlTests
             Check((await ledger.ResumirAsync(reserva.Id, default)).ParcelasEmChargeback==1,
                 "Chargeback impede elegibilidade para carteirinha.");
 
+            // Um webhook pode chegar antes do pagamento remoto mudar de estado.
+            // O reprocessamento supervisionado so usa GET e nao cria cobranca.
+            await CriarEvento("evt_atrasado", "PAYMENT_RECEIVED", "pay_recon_3");
+            mock.Id = "pay_recon_3"; mock.Number = 3;
+            mock.Value = 33.34m; mock.Status = "PENDING";
+            var pendenciasOff = new AsaasParcelasPendenciasService(db, svc, Flags());
+            await Reject(() => pendenciasOff.ReprocessarAsync(reserva.Id, default),
+                "Replay desligado por padrao, mesmo com webhook Sandbox ativo.");
+            var pendencias = new AsaasParcelasPendenciasService(db, svc, Flags(reprocessamento: true));
+            var semStatus = await pendencias.ReprocessarAsync(reserva.Id, default);
+            Check(semStatus.Analisados == 1 && semStatus.Conciliados == 0 &&
+                semStatus.PermaneceramPendentes == 1,
+                "Evento fora de ordem fica pendente enquanto Asaas esta PENDING.");
+            mock.Status = "RECEIVED";
+            var resolvido = await pendencias.ReprocessarAsync(reserva.Id, default);
+            Check(resolvido.Analisados == 1 && resolvido.Conciliados == 1 &&
+                resolvido.PermaneceramPendentes == 0,
+                "Replay supervisionado concilia a parcela apos GET de status RECEIVED.");
+            var semRepeticao = await pendencias.ReprocessarAsync(reserva.Id, default);
+            Check(semRepeticao.Analisados == 0 && semRepeticao.Conciliados == 0,
+                "Segundo replay nao duplica a baixa nem consulta evento processado.");
+            Check((await ledger.ResumirAsync(reserva.Id, default)).ValorRecebido == 33.34m &&
+                (await db.IntencoesVenda.AsNoTracking().SingleAsync()).Status ==
+                    StatusIntencaoVenda.AguardandoPagamento,
+                "Replay nao libera a carteirinha com recebimento parcial.");
             var disabled = new AsaasParcelasConciliador(db,
                 new AsaasSandboxOperacoesClient(http, Flags(false)), Flags(false));
             await Reject(() => disabled.ConciliarAsync("evt_disputa", default),
@@ -151,6 +177,16 @@ internal static class AsaasParcelasConciliacaoSqlTests
             Check((await db.IntencoesVenda.AsNoTracking().SingleAsync()).Status ==
                 StatusIntencaoVenda.AguardandoPagamento && await db.AsaasBaixas.CountAsync()==0,
                 "Sem baixa da adesao, contrato ou liberacao de carteirinha.");
+            await CriarEvento("evt_nao_financeiro", "PAYMENT_CREATED", "pay_recon_3");
+            var naoFinanceiro = await pendencias.ReprocessarAsync(reserva.Id, default);
+            Check(naoFinanceiro.Analisados == 1 &&
+                naoFinanceiro.Conciliados == 0 && naoFinanceiro.PermaneceramPendentes == 1,
+                "Replay ignora evento nao financeiro sem gerar HTTP adicional.");
+            var parcialLedger = await db.AsaasParcelas.SingleAsync(x => x.Numero == 3);
+            db.AsaasParcelas.Remove(parcialLedger);
+            await db.SaveChangesAsync();
+            await Reject(() => pendencias.ReprocessarAsync(reserva.Id, default),
+                "Replay bloqueia grupo com ledger incompleto antes de consultar Asaas.");
             Console.WriteLine($"Conciliação individual SQL+mock: {checks} verificacoes.");
         }
         finally { await db.Database.EnsureDeletedAsync(); }
