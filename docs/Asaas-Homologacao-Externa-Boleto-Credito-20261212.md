@@ -28,3 +28,10 @@ Foram executadas consultas GET e, exclusivamente na API oficial Sandbox (`https:
 
 ## Segurança
 Todos os lançamentos desta etapa foram feitos em **Sandbox**, sem movimentação de dinheiro real. Reverter ou confirmar cobranças de teste requer operação separada. Nenhuma mudança em VPS, serviços de produção, banco ou flags.
+
+## Atualizacao supervisionada: confirmacao de boleto Sandbox
+- Mediante aprovacao expressa no painel Remote Desktop Commander, foi executada **uma unica** simulacao de confirmacao da cobranca BOLETO Sandbox identificada por `externalReference=pvh-hmlg-meios-20261212-boleto` (valor R$ 10,00, modalidade BOLETO, status anterior PENDING).
+- POST ao endpoint oficial Sandbox de simulacao retornou `status=RECEIVED`; GET subsequente da mesma cobranca confirmou `status=RECEIVED`. Nenhum POST de confirmacao foi repetido.
+- Consulta SQL de homologacao apos a confirmacao: `AsaasEventoWebhook=3`, `AsaasEventoRecepcao=0` e `AsaasEventoFila=0`. O numero de registros legados aumentou em relacao a leitura anterior (2), mas a correlacao pelo evento e a entrega HTTP exata ainda precisam ser auditadas antes de afirmar sucesso ponta a ponta. Nenhuma baixa financeira nem concessao de carteirinha confirmada.
+- Caddy na VPS permaneceu `healthy`, flags de producao e de homologacao permaneceram bloqueadas conforme auditoria anterior.
+- CREDIT_CARD continua `PENDING`, com fatura Sandbox oficial disponivel; nenhum cartao foi processado/confirmado. DEBIT_CARD nao implementado.
