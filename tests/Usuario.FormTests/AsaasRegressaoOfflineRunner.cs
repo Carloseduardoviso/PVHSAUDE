@@ -30,6 +30,7 @@ internal static class AsaasRegressaoOfflineRunner
         ("--asaas-parcelas-risco-carteirinha-sql", AsaasParcelasRiscoCarteirinhaSqlTests.Run),
         ("--asaas-parcelas-reversoes-sql", AsaasParcelasReversoesSqlTests.Run),
         ("--asaas-assinaturas-previa-sql", AsaasAssinaturaRecorrenciaPreviaSqlTests.Run),
+        ("--asaas-assinaturas-reserva-sql", AsaasAssinaturaReservaSqlTests.Run),
         ("--asaas-probe", AsaasReadProbeTests.Run),
         ("--asaas-admin-consulta", AsaasConsultaAdministrativaTests.Run),
         ("--asaas-diagnostico", () => {AsaasDiagnosticoFinanceiroTests.Run(); return Task.CompletedTask;}),

@@ -57,6 +57,10 @@ public sealed class AsaasAssinaturaRecorrenciaPreviaService(Context db, IConfigu
         if (contrato.PrimeiroVencimento.Date < DateTime.UtcNow.Date)
             bloqueios.Add("PrimeiroVencimentoHistorico");
 
+        if (await db.AsaasAssinaturas.AsNoTracking()
+            .AnyAsync(x => x.ContratoId == contratoId, ct))
+            bloqueios.Add("AssinaturaLocalPreexistente");
+
         var mensalidades = await db.Mensalidades.AsNoTracking()
             .Where(x => x.ContratoId == contratoId)
             .OrderBy(x => x.NumeroParcela)

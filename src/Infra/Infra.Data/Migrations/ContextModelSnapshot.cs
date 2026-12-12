@@ -56,6 +56,97 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasAssinaturaControle", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AmbienteAsaas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("Sandbox");
+
+                    b.Property<string>("AssinaturaAsaasId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("CanceladoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Ciclo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ClienteAsaasId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("ContratoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("JustificativaCancelamento")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("PrimeiroVencimento")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ReferenciaExterna")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid?>("ResponsavelCancelamentoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("TentativaRemotaEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("VinculadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssinaturaAsaasId")
+                        .IsUnique()
+                        .HasFilter("[AssinaturaAsaasId] IS NOT NULL");
+
+                    b.HasIndex("ContratoId")
+                        .IsUnique();
+
+                    b.HasIndex("ReferenciaExterna")
+                        .IsUnique();
+
+                    b.ToTable("AsaasAssinaturaControle", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AsaasAssinatura_Ambiente", "[AmbienteAsaas] = 'Sandbox'");
+
+                            t.HasCheckConstraint("CK_AsaasAssinatura_Ciclo", "[Ciclo] IN ('MONTHLY','QUARTERLY','SEMIANNUALLY','YEARLY')");
+
+                            t.HasCheckConstraint("CK_AsaasAssinatura_Estado", "[Estado] IN ('Preparada','ReconciliacaoPendente','Vinculada','CanceladaLocalmente')");
+
+                            t.HasCheckConstraint("CK_AsaasAssinatura_Valor", "[Valor] > 0");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasBaixaFinanceira", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1757,6 +1848,15 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.HasOne("PVHSAUDE.Domain.Entities.IntencaoVenda", null)
                         .WithMany()
                         .HasForeignKey("IntencaoVendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasAssinaturaControle", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.Contrato", null)
+                        .WithMany()
+                        .HasForeignKey("ContratoId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

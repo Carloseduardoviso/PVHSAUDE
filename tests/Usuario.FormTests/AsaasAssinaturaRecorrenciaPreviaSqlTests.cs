@@ -37,7 +37,8 @@ internal static class AsaasAssinaturaRecorrenciaPreviaSqlTests
         {
             await db.Database.MigrateAsync();
             var svc = new AsaasAssinaturaRecorrenciaPreviaService(db,cfg);
-            var ctrl = new AsaasAssinaturasAdminController(svc) {
+            var ctrl = new AsaasAssinaturasAdminController(svc,
+                new AsaasAssinaturaReservaService(db,svc,cfg)) {
                 ControllerContext = new ControllerContext {
                     HttpContext = new DefaultHttpContext()
                 }
