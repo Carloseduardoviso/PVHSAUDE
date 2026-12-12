@@ -24,6 +24,8 @@ public sealed class AsaasCobrancaReservaStore(Context db)
         if (existente is not null)
         {
             existente.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
+            if (existente.QuantidadeParcelas > 1)
+                throw new InvalidOperationException("Reserva parcelada nao pode ser reutilizada como cobranca avulsa.");
             if (existente.SolicitacaoId != proposta.SolicitacaoId ||
                 existente.MensalidadeId != proposta.MensalidadeId ||
                 existente.IntencaoVendaId != proposta.IntencaoVendaId ||
@@ -152,9 +154,57 @@ public sealed class AsaasCobrancaReservaStore(Context db)
         var registro = await db.AsaasCobrancas.SingleOrDefaultAsync(x => x.SolicitacaoId == solicitacaoId, ct)
             ?? throw new InvalidOperationException("Reserva Asaas nao encontrada.");
         registro.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
+        if (registro.QuantidadeParcelas > 1)
+            throw new InvalidOperationException("Parcelamento exige vinculo de grupo e conciliacao proprios.");
         if (registro.Estado == "Pendente")
             throw new InvalidOperationException("Envio nao foi preparado antes da confirmacao.");
         registro.VincularCobranca(cobrancaExternaId);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+
+    /// <summary>
+    /// Marca resultado incerto ANTES de autorizar o unico POST parcelado.
+    /// A partir desse ponto, repeticoes somente reconciliam via GET.
+    /// </summary>
+    public async Task<(AsaasCobrancaVinculo Registro, bool PrimeiroEnvio)>
+        PrepararParcelamentoAsync(Guid solicitacaoId, CancellationToken ct)
+    {
+        if (solicitacaoId == Guid.Empty) throw new ArgumentException("Solicitacao invalida.");
+        await using var tx = await BloquearAsync("solicitacao:" + solicitacaoId.ToString("N"), ct);
+        var registro = await db.AsaasCobrancas.SingleOrDefaultAsync(
+            x => x.SolicitacaoId == solicitacaoId, ct)
+            ?? throw new InvalidOperationException("Reserva parcelada nao encontrada.");
+        registro.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
+        if (registro.QuantidadeParcelas is < 2 or > 12 ||
+            registro.Meio != "CREDIT_CARD" ||
+            string.IsNullOrWhiteSpace(registro.VersaoPoliticaParcelamento) ||
+            registro.ValorOriginal <= 0 || registro.Valor < registro.ValorOriginal)
+            throw new InvalidOperationException("Reserva nao corresponde a parcelamento valido.");
+        bool primeiro = registro.Estado == "Pendente";
+        if (primeiro)
+        {
+            registro.MarcarResultadoIncerto();
+            await db.SaveChangesAsync(ct);
+        }
+        else if (registro.Estado is not ("ReconciliacaoPendente" or "Criada"))
+            throw new InvalidOperationException("Estado de parcelamento desconhecido.");
+        await tx.CommitAsync(ct);
+        return (registro, primeiro);
+    }
+
+    public async Task VincularParcelamentoAsync(
+        Guid solicitacaoId, string primeiroPagamentoId, string agrupamentoId, CancellationToken ct)
+    {
+        await using var tx = await BloquearAsync("solicitacao:" + solicitacaoId.ToString("N"), ct);
+        var registro = await db.AsaasCobrancas.SingleOrDefaultAsync(
+            x => x.SolicitacaoId == solicitacaoId, ct)
+            ?? throw new InvalidOperationException("Reserva nao encontrada.");
+        registro.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
+        if (registro.QuantidadeParcelas <= 1 || registro.Estado == "Pendente")
+            throw new InvalidOperationException("Parcelamento nao preparado para conciliacao.");
+        registro.VincularCobranca(primeiroPagamentoId);
+        registro.VincularParcelamentoAsaas(agrupamentoId);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }

@@ -40,6 +40,9 @@ public sealed class AsaasBaixaFinanceiraService(
             .SingleOrDefaultAsync(x => x.CobrancaAsaasId == eventoPendente.CobrancaAsaasId, ct);
         if (cobrancaPendente is null) return false;
         cobrancaPendente.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
+        // O primeiro pagamento de um parcelamento nao quita a adesao inteira.
+        // A baixa de grupos exige conciliador proprio por parcela.
+        if (cobrancaPendente.QuantidadeParcelas > 1) return false;
 
         // Consulta novamente a API autenticada: webhook sozinho nao demonstra pagamento.
         var remoto = await asaas.BuscarCobrancaAsync(cobrancaPendente.ReferenciaExterna, ct);
@@ -78,6 +81,7 @@ public sealed class AsaasBaixaFinanceiraService(
         if (cobranca is not null) cobranca.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         evento.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         if (cobranca is null || !evento.ProcessadoEmUtc.HasValue ||
+            cobranca.QuantidadeParcelas > 1 ||
             cobranca.CobrancaAsaasId != remoto.Id || cobranca.Estado != "Criada")
             return false;
 

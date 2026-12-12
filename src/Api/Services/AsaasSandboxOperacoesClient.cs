@@ -11,6 +11,11 @@ public sealed record AsaasClienteResumo(string Id, string ReferenciaExterna);
 public sealed record AsaasCobrancaResumo(string Id, string ReferenciaExterna, string Status, string? UrlFatura,
     decimal? Valor = null, string? ClienteId = null, string? Meio = null);
 
+public sealed record AsaasParcelamentoRemoto(
+    string PrimeiroPagamentoId, string ParcelamentoId, string ReferenciaExterna,
+    string ClienteId, string Meio, string? UrlFatura);
+
+
 /// <summary>
 /// Operacoes primitivas de homologacao. Nao executar POST sem reserva persistente,
 /// exclusao mutua por solicitacao e reconciliacao via referencia externa.
@@ -198,12 +203,134 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
         return new AsaasClienteResumo(CampoObrigatorio(documento.RootElement, "id"), referencia);
     }
 
+    private static AsaasParcelamentoRemoto LerPrimeiraParcela(JsonElement item, string referencia)
+    {
+        var id = CampoObrigatorio(item, "id");
+        var grupo = CampoObrigatorio(item, "installment");
+        var cliente = CampoObrigatorio(item, "customer");
+        var meio = CampoObrigatorio(item, "billingType");
+        if (CampoObrigatorio(item, "externalReference") != referencia || meio != "CREDIT_CARD")
+            throw new InvalidOperationException("Parcelamento remoto nao corresponde ao pedido.");
+        if (item.TryGetProperty("installmentNumber", out var numero) &&
+            (numero.ValueKind != JsonValueKind.Number || numero.GetInt32() != 1))
+            throw new InvalidOperationException("Resposta nao e a primeira parcela.");
+        var url = item.TryGetProperty("invoiceUrl", out var fatura) &&
+            fatura.ValueKind == JsonValueKind.String ? fatura.GetString() : null;
+        return new AsaasParcelamentoRemoto(id, grupo, referencia, cliente, meio, url);
+    }
+
+    /// <summary>Consulta somente GET. Varios pagamentos da MESMA referencia sao esperados no grupo.</summary>
+    public async Task<AsaasParcelamentoRemoto?> BuscarParcelamentoAsync(
+        string referencia, CancellationToken ct)
+    {
+        ValidarReferenciaCobranca(referencia);
+        var chave = ExigirCredencial(escrita: false);
+        using var dados = await EnviarAsync(Preparar(HttpMethod.Get,
+            "payments?externalReference=" + Uri.EscapeDataString(referencia) + "&limit=100", chave), ct);
+        var raiz = dados.RootElement;
+        if (!raiz.TryGetProperty("data", out var itens) || itens.ValueKind != JsonValueKind.Array ||
+            raiz.TryGetProperty("hasMore", out var paginas) && paginas.ValueKind == JsonValueKind.True)
+            throw new InvalidOperationException("Consulta Asaas de parcelas incompleta.");
+        var pagamentos = itens.EnumerateArray().ToArray();
+        if (pagamentos.Length == 0) return null;
+        if (pagamentos.Length > 12) throw new InvalidOperationException("Parcelas em excesso.");
+        var primeiro = pagamentos.FirstOrDefault(x =>
+            x.TryGetProperty("installmentNumber", out var numero) &&
+            numero.ValueKind == JsonValueKind.Number && numero.GetInt32() == 1);
+        if (primeiro.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException("Primeira parcela ainda nao identificada.");
+        var remota = LerPrimeiraParcela(primeiro, referencia);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in pagamentos)
+        {
+            if (CampoObrigatorio(item, "externalReference") != referencia ||
+                CampoObrigatorio(item, "installment") != remota.ParcelamentoId ||
+                CampoObrigatorio(item, "customer") != remota.ClienteId ||
+                CampoObrigatorio(item, "billingType") != remota.Meio ||
+                !ids.Add(CampoObrigatorio(item, "id")))
+                throw new InvalidOperationException("Referencia contem grupos ou pagamentos divergentes.");
+        }
+        return remota;
+    }
+
+    /// <summary>Um unico POST mediante reserva ja marcada como incerta pelo orquestrador.</summary>
+    public async Task<AsaasParcelamentoRemoto> CriarParcelamentoAsync(
+        AsaasParcelamentoEmissao proposta, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(proposta);
+        if (!AsaasParcelamentoEmissaoPolicy.EscritaLiberada(config))
+            throw new InvalidOperationException("Emissao parcelada Sandbox nao habilitada.");
+        ValidarReferenciaCobranca(proposta.ExternalReference);
+        if (proposta.BillingType != "CREDIT_CARD" ||
+            proposta.InstallmentCount is < 2 or > 12 ||
+            proposta.TotalValue <= 0 || decimal.Round(proposta.TotalValue, 2) != proposta.TotalValue ||
+            string.IsNullOrWhiteSpace(proposta.Customer) ||
+            proposta.Customer.Length > 100 ||
+            !proposta.Customer.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
+            throw new ArgumentException("Proposta parcelada invalida.");
+        var chave = ExigirCredencial(escrita: true);
+        using var dados = await EnviarAsync(Preparar(HttpMethod.Post, "payments", chave,
+            new {
+                customer = proposta.Customer, billingType = proposta.BillingType,
+                installmentCount = proposta.InstallmentCount, totalValue = proposta.TotalValue,
+                dueDate = proposta.DueDate, externalReference = proposta.ExternalReference
+            }), ct);
+        var primeira = LerPrimeiraParcela(dados.RootElement, proposta.ExternalReference);
+        if (primeira.ClienteId != proposta.Customer)
+            throw new InvalidOperationException("Cliente da primeira parcela diverge da reserva.");
+        return primeira;
+    }
+
+    /// <summary>Confronta todas as parcelas, e nunca apenas o valor da primeira cobranca.</summary>
+    public async Task ConferirParcelamentoAsync(AsaasParcelamentoRemoto remoto,
+        int quantidade, decimal total, CancellationToken ct)
+    {
+        if (quantidade is < 2 or > 12 || total <= 0 ||
+            string.IsNullOrWhiteSpace(remoto.ParcelamentoId) ||
+            remoto.ParcelamentoId.Length > 100 ||
+            !remoto.ParcelamentoId.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
+            throw new ArgumentException("Parcelamento remoto invalido.");
+        var chave = ExigirCredencial(escrita: false);
+        using var dados = await EnviarAsync(Preparar(HttpMethod.Get,
+            "installments/" + Uri.EscapeDataString(remoto.ParcelamentoId) + "/payments", chave), ct);
+        var raiz = dados.RootElement;
+        if (!raiz.TryGetProperty("data", out var itens) || itens.ValueKind != JsonValueKind.Array ||
+            raiz.TryGetProperty("hasMore", out var paginas) && paginas.ValueKind == JsonValueKind.True)
+            throw new InvalidOperationException("Listagem de parcelas incompleta.");
+        var parcelas = itens.EnumerateArray().ToArray();
+        if (parcelas.Length != quantidade)
+            throw new InvalidOperationException("Quantidade de parcelas Asaas divergente.");
+        decimal soma = 0m;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var numeros = new HashSet<int>();
+        foreach (var item in parcelas)
+        {
+            if (CampoObrigatorio(item, "installment") != remoto.ParcelamentoId ||
+                CampoObrigatorio(item, "customer") != remoto.ClienteId ||
+                CampoObrigatorio(item, "billingType") != "CREDIT_CARD" ||
+                CampoObrigatorio(item, "externalReference") != remoto.ReferenciaExterna ||
+                !ids.Add(CampoObrigatorio(item, "id")) ||
+                !item.TryGetProperty("installmentNumber", out var numero) ||
+                numero.ValueKind != JsonValueKind.Number ||
+                !numeros.Add(numero.GetInt32()) ||
+                !item.TryGetProperty("value", out var valor) ||
+                valor.ValueKind != JsonValueKind.Number)
+                throw new InvalidOperationException("Dados ou numeracao das parcelas divergentes.");
+            soma += valor.GetDecimal();
+        }
+        if (!ids.Contains(remoto.PrimeiroPagamentoId) ||
+            !Enumerable.Range(1, quantidade).All(numeros.Contains) || soma != total)
+            throw new InvalidOperationException("Conferencia de parcelas falhou.");
+    }
+
     public async Task<AsaasCobrancaResumo> CriarCobrancaAsync(AsaasCobrancaVinculo vinculo,
         string clienteAsaasId, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(vinculo);
         vinculo.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         ValidarReferenciaCobranca(vinculo.ReferenciaExterna);
+        if (vinculo.QuantidadeParcelas > 1)
+            throw new InvalidOperationException("Reserva parcelada nao pode usar POST de cobranca avulsa.");
         if (vinculo.Estado != "Pendente" || vinculo.CobrancaAsaasId is not null)
             throw new InvalidOperationException("Cobranca precisa de reconciliacao; nao repetir criacao.");
         if (string.IsNullOrWhiteSpace(clienteAsaasId) || clienteAsaasId.Length > 100 ||

@@ -29,12 +29,15 @@ public sealed class AsaasWebhookConciliador(
             ?? throw new InvalidOperationException("Evento nao registrado na inbox.");
         pendente.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         if (pendente.ProcessadoEmUtc.HasValue) return false;
-        var referencia = await db.AsaasCobrancas.AsNoTracking()
+        var cobrancaReferencia = await db.AsaasCobrancas.AsNoTracking()
             .Where(x => x.AmbienteAsaas == AsaasEnvironmentPolicy.Sandbox &&
                         x.CobrancaAsaasId == pendente.CobrancaAsaasId)
-            .Select(x => x.ReferenciaExterna)
+            .Select(x => new { x.ReferenciaExterna, x.QuantidadeParcelas })
             .SingleOrDefaultAsync(ct);
-        if (referencia is null) return false; // Evento desconhecido: manter pendente.
+        // Nao conciliar a primeira parcela como pagamento avulso.
+        if (cobrancaReferencia is null || cobrancaReferencia.QuantidadeParcelas > 1)
+            return false;
+        var referencia = cobrancaReferencia.ReferenciaExterna;
 
         // A resposta do Asaas e independente dos dados recebidos por webhook.
         var remoto = await asaas.BuscarCobrancaAsync(referencia, ct);
@@ -59,7 +62,8 @@ public sealed class AsaasWebhookConciliador(
         var cobranca = await db.AsaasCobrancas
             .SingleOrDefaultAsync(x => x.CobrancaAsaasId == evento.CobrancaAsaasId, ct);
         if (cobranca is not null) cobranca.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
-        if (cobranca is null || cobranca.ReferenciaExterna != remoto.ReferenciaExterna ||
+        if (cobranca is null || cobranca.QuantidadeParcelas > 1 ||
+            cobranca.ReferenciaExterna != remoto.ReferenciaExterna ||
             cobranca.Valor != remoto.Valor || cobranca.Estado != "Criada" ||
             (remoto.Meio is not null && remoto.Meio != cobranca.Meio))
             return false;
