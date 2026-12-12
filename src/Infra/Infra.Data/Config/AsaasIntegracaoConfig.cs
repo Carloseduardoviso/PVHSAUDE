@@ -32,6 +32,11 @@ public sealed class AsaasCobrancaVinculoConfig : IEntityTypeConfiguration<AsaasC
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).ValueGeneratedNever();
         b.Property(x => x.Valor).HasPrecision(18, 2);
+        b.Property(x => x.ValorOriginal).HasPrecision(18, 2);
+        b.Property(x => x.QuantidadeParcelas).HasDefaultValue(1);
+        b.Property(x => x.VersaoPoliticaParcelamento).HasMaxLength(80);
+        b.Property(x => x.ParcelamentoAsaasId).HasMaxLength(100);
+        b.HasIndex(x => x.ParcelamentoAsaasId).IsUnique().HasFilter("[ParcelamentoAsaasId] IS NOT NULL");
         b.Property(x => x.Vencimento).HasColumnType("date");
         b.Property(x => x.ReferenciaExterna).HasMaxLength(80).IsRequired();
         b.Property(x => x.CobrancaAsaasId).HasMaxLength(100);

@@ -236,6 +236,15 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.Property<Guid?>("MensalidadeId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ParcelamentoAsaasId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("QuantidadeParcelas")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("ReferenciaExterna")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -248,8 +257,16 @@ namespace PVHSAUDE.Infra.Data.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<decimal>("ValorOriginal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<DateTime>("Vencimento")
                         .HasColumnType("date");
+
+                    b.Property<string>("VersaoPoliticaParcelamento")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
 
                     b.HasKey("Id");
 
@@ -264,6 +281,10 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.HasIndex("MensalidadeId")
                         .IsUnique()
                         .HasFilter("[MensalidadeId] IS NOT NULL");
+
+                    b.HasIndex("ParcelamentoAsaasId")
+                        .IsUnique()
+                        .HasFilter("[ParcelamentoAsaasId] IS NOT NULL");
 
                     b.HasIndex("ReferenciaExterna")
                         .IsUnique();

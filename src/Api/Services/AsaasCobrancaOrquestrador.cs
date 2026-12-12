@@ -64,6 +64,57 @@ public sealed class AsaasCobrancaReservaStore(Context db)
     }
 
     /// <summary>
+    /// Reserva duravel de parcelamento na adesao antes de qualquer envio externo.
+    /// Usa a mesma exclusao mutua SQL da cobranca avulsa. Nao chama o Asaas.
+    /// </summary>
+    public async Task<AsaasCobrancaVinculo> ReservarParcelamentoAdesaoAsync(
+        Guid intencaoId, int quantidade, DateTime vencimento, string versaoPolitica,
+        IConfiguration config, CancellationToken ct)
+    {
+        if (!AsaasParcelamentoEmissaoPolicy.EscritaLiberada(config))
+            throw new InvalidOperationException("Reserva de parcelamento Sandbox indisponivel.");
+        if (intencaoId == Guid.Empty) throw new ArgumentException("Intencao invalida.", nameof(intencaoId));
+        if (vencimento.Date < DateTime.UtcNow.Date || vencimento.Date > DateTime.UtcNow.Date.AddDays(30))
+            throw new ArgumentOutOfRangeException(nameof(vencimento));
+        await using var tx = await BloquearAsync("adesao:" + intencaoId.ToString("N"), ct);
+        var intencao = await db.IntencoesVenda.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == intencaoId, ct);
+        if (intencao is null ||
+            intencao.Status != PVHSAUDE.Domain.Enuns.StatusIntencaoVenda.AguardandoPagamento)
+            throw new InvalidOperationException("Adesao nao esta aguardando pagamento.");
+
+        var opcao = AsaasParcelamentoPolicy.Simular(intencao.ValorTotal, config)
+            .SingleOrDefault(x => x.Quantidade == quantidade)
+            ?? throw new InvalidOperationException("Quantidade de parcelas indisponivel para o plano.");
+
+        var existente = await db.AsaasCobrancas.SingleOrDefaultAsync(x =>
+            x.SolicitacaoId == intencaoId || x.IntencaoVendaId == intencaoId, ct);
+        if (existente is not null)
+        {
+            existente.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
+            if (existente.SolicitacaoId != intencaoId || existente.IntencaoVendaId != intencaoId ||
+                existente.MensalidadeId is not null || existente.Meio != "CREDIT_CARD" ||
+                existente.Vencimento != vencimento.Date ||
+                existente.QuantidadeParcelas != quantidade ||
+                existente.ValorOriginal != intencao.ValorTotal ||
+                existente.Valor != opcao.ValorTotal ||
+                existente.VersaoPoliticaParcelamento != versaoPolitica)
+                throw new InvalidOperationException(
+                    "Origem ja reservada com quantidade, preco ou politica divergentes.");
+            await tx.CommitAsync(ct);
+            return existente;
+        }
+        var proposta = new AsaasCobrancaVinculo(intencaoId, null, intencaoId,
+            intencao.ValorTotal, vencimento, "CREDIT_CARD");
+        proposta.ConfigurarParcelamento(quantidade, intencao.ValorTotal,
+            opcao.ValorTotal, versaoPolitica);
+        db.AsaasCobrancas.Add(proposta);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return proposta;
+    }
+
+    /// <summary>
     /// Garante exclusao mutua entre workers em SQL Server, mesmo em processos separados.
     /// Retorna snapshot Pendente apenas na primeira transicao. O registro persistente
     /// passa a ReconciliacaoPendente antes da chamada ao Asaas.
@@ -76,6 +127,8 @@ public sealed class AsaasCobrancaReservaStore(Context db)
         var existente = await db.AsaasCobrancas.SingleOrDefaultAsync(x => x.SolicitacaoId == solicitacaoId, ct)
             ?? throw new InvalidOperationException("Reserva Asaas nao encontrada.");
         existente.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
+        if (existente.QuantidadeParcelas > 1)
+            throw new InvalidOperationException("Reserva parcelada exige orquestrador e conciliacao de parcelas; emissao avulsa bloqueada.");
         var primeiro = existente.Estado == "Pendente";
         if (primeiro)
         {
