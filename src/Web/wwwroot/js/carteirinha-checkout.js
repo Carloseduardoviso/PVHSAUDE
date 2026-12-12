@@ -10,6 +10,10 @@
     const parcelaBox = document.getElementById('parcelamento-previa');
     const parcelaSelect = document.getElementById('parcelamento-previa-opcoes');
     const parcelaStatus = document.getElementById('parcelamento-previa-status');
+    const aceiteBox = document.getElementById('parcelamento-aceite-box');
+    const aceiteParcela = document.getElementById('parcelamento-aceite');
+    let ofertasParceladas = [];
+    let emissaoParceladaLiberada = false;
     const pix = document.getElementById('checkout-pix');
     const qr = document.getElementById('checkout-pix-qr');
     const pixCode = document.getElementById('checkout-pix-code');
@@ -52,6 +56,10 @@
         if (!parcelaBox || !parcelaSelect || !parcelaStatus) return;
         parcelaBox.hidden = true;
         parcelaSelect.replaceChildren();
+        ofertasParceladas = [];
+        emissaoParceladaLiberada = false;
+        if (aceiteBox) aceiteBox.hidden = true;
+        if (aceiteParcela) aceiteParcela.checked = false;
         const pagamento = form.querySelector('input[name="pagamento"]:checked')?.value || '';
         const planoId = field('planoId')?.value || '';
         if (!pagamento.toLocaleLowerCase('pt-BR').includes('cr') || !/^[a-f0-9-]{36}$/i.test(planoId))
@@ -64,24 +72,41 @@
             const cotacao = await resposta.json();
             if (!cotacao.apenasCotacao || !Array.isArray(cotacao.opcoes) || cotacao.opcoes.length === 0)
                 return;
-            const opcoes = cotacao.opcoes.filter(x => Number.isInteger(x.quantidade) &&
-                x.quantidade >= 1 && x.quantidade <= 12 && Number.isFinite(x.valorTotal));
+            emissaoParceladaLiberada = cotacao.emissaoParceladaDisponivel === true;
+            // A vista usa a cobranca avulsa e seu preco-base, nao a tabela de
+            // repasse de tarifas do parcelamento, que pode incluir acrescimo em 1x.
+            const avista = Number(cotacao.valorBase);
+            if (!Number.isFinite(avista) || avista <= 0) return;
+            const opcoes = [{
+                quantidade: 1, valorTotal: avista, valorParcela: avista,
+                valorUltimaParcela: avista, acrescimo: 0, responsavelTaxas: 'Recebedor'
+            }, ...cotacao.opcoes.filter(x => Number.isInteger(x.quantidade) &&
+                x.quantidade >= 2 && x.quantidade <= 12 && Number.isFinite(x.valorTotal))];
             for (const opcao of opcoes) {
                 const item = document.createElement('option');
                 item.value = String(opcao.quantidade);
+                item.disabled = opcao.quantidade > 1 && !emissaoParceladaLiberada;
                 item.textContent = opcao.quantidade + 'x de ' + brl(opcao.valorParcela) +
                     (opcao.acrescimo > 0 ? ' (com acrescimo)' : ' (sem juros)');
                 parcelaSelect.appendChild(item);
             }
             if (!opcoes.length) return;
+            ofertasParceladas = opcoes;
             const exibirTotal = () => {
+                if (aceiteParcela) aceiteParcela.checked = false;
+                const exigeAceite = emissaoParceladaLiberada && Number(parcelaSelect.value) > 1;
+                if (aceiteBox) aceiteBox.hidden = !exigeAceite;
                 const selecionada = opcoes.find(x => String(x.quantidade) === parcelaSelect.value);
                 if (selecionada) {
                     parcelaStatus.textContent = 'Valor total simulado: ' + brl(selecionada.valorTotal) +
                         '. Ultima parcela: ' + brl(selecionada.valorUltimaParcela) +
                         '. Taxas operacionais: responsabilidade do ' +
                         (selecionada.responsavelTaxas === 'Recebedor' ? 'recebedor' : 'comprador') +
-                        '. Emissao parcelada ainda indisponivel.';
+                        (selecionada.quantidade > 1
+                            ? emissaoParceladaLiberada
+                                ? '. Confira e aceite o total antes de solicitar a cobrança Sandbox.'
+                                : '. Emissão parcelada ainda indisponível.'
+                            : '. Pagamento à vista pelo link seguro do Asaas.');
                 }
             };
             parcelaSelect.onchange = exibirTotal;
@@ -122,6 +147,19 @@
         return valor === 'Boleto' ? 'BOLETO' :
             valor === 'Cartão de crédito' ? 'CREDIT_CARD' : 'PIX';
     }
+    function dadosEmissao() {
+        const forma = meio();
+        if (forma !== 'CREDIT_CARD') return { meio: forma };
+        const escolhida = ofertasParceladas.find(
+            x => String(x.quantidade) === parcelaSelect?.value);
+        if (!escolhida || escolhida.quantidade === 1)
+            return { meio: 'CREDIT_CARD' };
+        if (!emissaoParceladaLiberada || !aceiteParcela?.checked)
+            throw new Error('Confirme as parcelas e o valor total antes de prosseguir.');
+        return { meio: 'CREDIT_CARD',
+            quantidadeParcelas: escolhida.quantidade,
+            valorTotalAceito: escolhida.valorTotal };
+    }
     async function request(action, method, data) {
         const headers = {
             'X-Checkout-Token': token,
@@ -142,7 +180,10 @@
         return response.json();
     }
     function show(result) {
-        status.textContent = result.status === 'PagamentoEfetuado'
+        status.textContent = result.quantidadeParcelas > 1
+            ? 'Proposta de ' + result.quantidadeParcelas + ' parcelas, total ' +
+                brl(result.valor) + '. A confirmação depende do Asaas Sandbox.'
+            : result.status === 'PagamentoEfetuado'
             ? 'Pagamento confirmado. A emissão da carteirinha depende da validação cadastral.'
             : 'Solicitação registrada. A confirmação depende do Asaas e não ocorre ao abrir o link.';
         limparInstrucaoAnterior();
@@ -181,6 +222,8 @@
         status.textContent = 'Registrando solicitação no ambiente de testes...';
         limparInstrucaoAnterior();
         try {
+            // Exigir aceite do preco antes mesmo de criar a solicitacao.
+            const escolha = dadosEmissao();
             if (!token) {
                 token = newToken();
                 sessionStorage.setItem(tokenKey, token);
@@ -188,7 +231,7 @@
             await request('CriarCheckout', 'POST', pedido());
             resume.hidden = false;
             status.textContent = 'Preparando a cobrança de teste...';
-            show(await request('EmitirCheckout', 'POST', { meio: meio() }));
+            show(await request('EmitirCheckout', 'POST', escolha));
             notice.textContent = 'Pedido de homologação registrado. Não ativa carteirinha nem substitui a validação cadastral.';
         } catch (error) {
             status.textContent = error.message;

@@ -12,7 +12,7 @@ public class IntencaoVendaApiClient(HttpClient http)
     public sealed record CheckoutCriado(string Token, DateTime ExpiraEmUtc);
     public sealed record CheckoutSituacao(string Status, decimal Valor, string? UrlPagamento,
         string? Meio = null, string? PixCopiaCola = null, string? PixQrCodeBase64 = null,
-        string? LinhaDigitavel = null);
+        string? LinhaDigitavel = null, int QuantidadeParcelas = 1, decimal? ValorOriginal = null);
     private const string CheckoutEndpoint = "api/integracoes/asaas/checkout-publico/";
     private sealed record CheckoutDisponibilidade(bool Habilitado);
     public sealed record OpcaoParcela(int Quantidade, decimal ValorTotal, decimal ValorParcela,
@@ -45,8 +45,10 @@ public class IntencaoVendaApiClient(HttpClient http)
         EnviarCheckoutAsync<CheckoutCriado>("solicitacoes", token, HttpMethod.Post, pedido, ct);
     public Task<CheckoutSituacao> ConsultarCheckoutAsync(string token, CancellationToken ct) =>
         EnviarCheckoutAsync<CheckoutSituacao>("solicitacoes", token, HttpMethod.Get, null, ct);
-    public Task<CheckoutSituacao> EmitirCheckoutAsync(string token, string meio, CancellationToken ct) =>
-        EnviarCheckoutAsync<CheckoutSituacao>("cobrancas", token, HttpMethod.Post, new { meio }, ct);
+    public Task<CheckoutSituacao> EmitirCheckoutAsync(string token, string meio, CancellationToken ct,
+        int quantidadeParcelas = 1, decimal? valorTotalAceito = null) =>
+        EnviarCheckoutAsync<CheckoutSituacao>("cobrancas", token, HttpMethod.Post,
+            new { meio, quantidadeParcelas, valorTotalAceito }, ct);
     public async Task<List<IntencaoVendaVm>> ListarAsync(CancellationToken ct) => await http.GetFromJsonAsync<List<IntencaoVendaVm>>("api/intencoes-venda", ct) ?? [];
     public async Task AtualizarStatusAsync(Guid id, StatusIntencaoVenda status, CancellationToken ct) { using var r = await http.PutAsJsonAsync($"api/intencoes-venda/{id}/status", status, ct); r.EnsureSuccessStatusCode(); }
     public async Task SuspenderNotificacaoAsync(Guid id, CancellationToken ct) { using var r = await http.PatchAsync($"api/intencoes-venda/{id}/suspender-notificacao", null, ct); r.EnsureSuccessStatusCode(); }

@@ -24,6 +24,7 @@ if (args.Contains("--asaas-diagnostico")) { AsaasDiagnosticoFinanceiroTests.Run(
 if (args.Contains("--asaas-admin-consulta")) { await AsaasConsultaAdministrativaTests.Run(); return; }
 if (args.Contains("--asaas-probe")) { await AsaasReadProbeTests.Run(); return; }
 if (args.Contains("--asaas-worker")) { await AsaasWorkerTests.Run(); return; }
+if (args.Contains("--asaas-checkout-parcelado-publico-sql")) { await AsaasCheckoutParceladoPublicoSqlTests.Run(); return; }
 if (args.Contains("--asaas-parcelas-painel-sql")) { await AsaasParcelasPainelSqlTests.Run(); return; }
 if (args.Contains("--asaas-parcelas-painel-web")) { await AsaasParcelasPainelWebTests.Run(); return; }
 if (args.Contains("--asaas-parcelas-admin-sql")) { await AsaasParcelasAdminTests.Run(); return; }

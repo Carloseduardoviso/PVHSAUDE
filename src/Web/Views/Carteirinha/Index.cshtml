@@ -74,7 +74,11 @@
                         <label for="parcelamento-previa-opcoes"><strong>Simulador de parcelamento (somente Sandbox)</strong></label>
                         <select id="parcelamento-previa-opcoes" aria-describedby="parcelamento-previa-status"></select>
                         <p id="parcelamento-previa-status" role="status" aria-live="polite"></p>
-                        <small>Simulacao informativa: a emissao parcelada so sera liberada apos homologacao. Nenhuma cobranca e gerada ao selecionar parcelas.</small>
+                        <label id="parcelamento-aceite-box" hidden>
+                            <input type="checkbox" id="parcelamento-aceite" />
+                            <span>Confirmo a quantidade de parcelas e o valor total da proposta exibida acima, no Asaas Sandbox.</span>
+                        </label>
+                        <small>A escolha somente cria uma cobrança após a confirmação. Parcelamento disponível exclusivamente quando autorizado no Asaas Sandbox.</small>
                     </div>
                     <p class="carteirinha-payment-note" id="payment-note" role="status" aria-live="polite">Aguarde a confirmação da solicitação para gerar uma cobrança de teste, quando disponível.</p>
                     @if (ViewBag.CheckoutSandboxHabilitado == true)

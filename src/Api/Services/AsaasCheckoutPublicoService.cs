@@ -14,7 +14,7 @@ namespace PVHSAUDE.Api.Services;
 public sealed record CheckoutPublicoCriado(string Token, DateTime ExpiraEmUtc);
 public sealed record CheckoutPublicoSituacao(string Status, decimal Valor, string? UrlPagamento,
     string? Meio = null, string? PixCopiaCola = null, string? PixQrCodeBase64 = null,
-    string? LinhaDigitavel = null);
+    string? LinhaDigitavel = null, int QuantidadeParcelas = 1, decimal? ValorOriginal = null);
 
 /// <summary>
 /// Token de 256 bits gerado pelo navegador, usado tanto para idempotencia como para
@@ -23,7 +23,7 @@ public sealed record CheckoutPublicoSituacao(string Status, decimal Valor, strin
 /// </summary>
 public sealed class AsaasCheckoutPublicoService(
     Context db, AsaasAdesaoCheckoutService checkout, AsaasSandboxOperacoesClient asaas,
-    IConfiguration config)
+    IConfiguration config, AsaasCheckoutParceladoPublicoService? parcelamento = null)
 {
     private bool Habilitado() =>
         config.GetValue<bool>("Asaas:Enabled") &&
@@ -119,7 +119,38 @@ public sealed class AsaasCheckoutPublicoService(
             .SingleOrDefaultAsync(x => x.IntencaoVendaId == acesso.IntencaoVendaId, ct);
         string? url = null;
         string? codigoPix = null, imagemPix = null, linhaBoleto = null;
-        if (cobranca?.CobrancaAsaasId is not null)
+        if (cobranca?.CobrancaAsaasId is not null &&
+            cobranca.QuantidadeParcelas > 1)
+        {
+            // Uma referencia parcelada corresponde a varias cobrancas individuais.
+            // Nunca usar BuscarCobrancaAsync (que exige pagamento avulso unico).
+            var remotoGrupo = await asaas.BuscarParcelamentoAsync(cobranca.ReferenciaExterna, ct);
+            var clienteGrupo = await db.AsaasClientes.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.IntencaoVendaId == acesso.IntencaoVendaId, ct);
+            if (remotoGrupo is not null &&
+                remotoGrupo.ParcelamentoId == cobranca.ParcelamentoAsaasId &&
+                remotoGrupo.PrimeiroPagamentoId == cobranca.CobrancaAsaasId &&
+                remotoGrupo.ClienteId == clienteGrupo?.ClienteAsaasId &&
+                remotoGrupo.Meio == "CREDIT_CARD")
+            {
+                // Conferencia do TOTAL e de todos os IDs antes de expor a fatura.
+                var conferidas = await asaas.ConferirParcelamentoAsync(remotoGrupo,
+                    cobranca.QuantidadeParcelas, cobranca.Valor, ct);
+                var primeiraConferida = conferidas.Single(x => x.Numero == 1);
+                var primeira = await asaas.ConsultarParcelaAsync(cobranca.CobrancaAsaasId, ct);
+                if (pedido.Status == StatusIntencaoVenda.AguardandoPagamento &&
+                    primeira.Id == cobranca.CobrancaAsaasId &&
+                    primeira.GrupoId == cobranca.ParcelamentoAsaasId &&
+                    primeira.ClienteId == clienteGrupo?.ClienteAsaasId &&
+                    primeira.ReferenciaExterna == cobranca.ReferenciaExterna &&
+                    primeira.Meio == "CREDIT_CARD" &&
+                    primeira.Valor == primeiraConferida.Valor &&
+                    primeira.Numero == 1 &&
+                    primeira.Status is ("PENDING" or "OVERDUE"))
+                    url = AsaasCartaoFaturaPolicy.UrlSandboxSegura(remotoGrupo.UrlFatura);
+            }
+        }
+        else if (cobranca?.CobrancaAsaasId is not null)
         {
             var remoto = await asaas.BuscarCobrancaAsync(cobranca.ReferenciaExterna, ct);
             var cliente = await db.AsaasClientes.AsNoTracking()
@@ -147,22 +178,35 @@ public sealed class AsaasCheckoutPublicoService(
                 }
             }
         }
-        return new CheckoutPublicoSituacao(pedido.Status.ToString(), pedido.ValorTotal, url,
-            url is null ? null : cobranca?.Meio, codigoPix, imagemPix, linhaBoleto);
+        return new CheckoutPublicoSituacao(pedido.Status.ToString(),
+            cobranca?.QuantidadeParcelas > 1 ? cobranca.Valor : pedido.ValorTotal, url,
+            url is null ? null : cobranca?.Meio, codigoPix, imagemPix, linhaBoleto,
+            cobranca?.QuantidadeParcelas ?? 1,
+            cobranca?.QuantidadeParcelas > 1 ? cobranca.ValorOriginal : null);
     }
 
     public async Task<CheckoutPublicoSituacao?> EmitirAsync(
-        string? token, string meio, CancellationToken ct)
+        string? token, string meio, CancellationToken ct,
+        int quantidadeParcelas = 1, decimal? valorTotalAceito = null)
     {
         if (!Habilitado() || !TokenValido(token)) return null;
         if (meio is not ("PIX" or "BOLETO" or "CREDIT_CARD"))
             throw new ArgumentException("Meio invalido.", nameof(meio));
+        if (quantidadeParcelas is < 1 or > 12 ||
+            (quantidadeParcelas > 1 && (meio != "CREDIT_CARD" ||
+                !valorTotalAceito.HasValue || parcelamento is null)) ||
+            (quantidadeParcelas == 1 && valorTotalAceito.HasValue))
+            throw new ArgumentException("Escolha de parcelas invalida.");
         var hash = Hash(token!);
         var acesso = await db.AcessosPublicosIntencao.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TokenHash == hash && x.ExpiraEmUtc > DateTime.UtcNow, ct);
         if (acesso is null) return null;
-        await checkout.PrepararCobrancaAsync(acesso.IntencaoVendaId,
-            meio, DateTime.UtcNow.Date.AddDays(5), ct);
+        if (quantidadeParcelas > 1)
+            await parcelamento!.EmitirAsync(acesso.IntencaoVendaId, quantidadeParcelas,
+                valorTotalAceito!.Value, ct);
+        else
+            await checkout.PrepararCobrancaAsync(acesso.IntencaoVendaId,
+                meio, DateTime.UtcNow.Date.AddDays(5), ct);
         // Somente ConsultarAsync autoriza apresentar instrucoes ou URL ao navegador.
         // Ela reconfirma via GET o ID, pagador, valor, modalidade, status e dominio.
         // Em erro/ausencia de confirmacao, nunca reutilizar URL recebida pelo POST.
