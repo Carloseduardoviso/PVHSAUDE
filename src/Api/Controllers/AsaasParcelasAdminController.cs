@@ -19,7 +19,8 @@ public sealed class AsaasParcelasAdminController(
     AsaasWebhookParcelasDecisaoSupervisionada decisoes,
     AsaasParcelasPendenciasService pendencias,
     IConfiguration config,
-    AsaasParcelasPainelConsultaService detalhes) : ControllerBase
+    AsaasParcelasPainelConsultaService detalhes,
+    AsaasParcelasElegibilidadeService elegibilidade) : ControllerBase
 {
     private bool Autorizado =>
         User.IsInRole("Administrador") &&
@@ -49,6 +50,21 @@ public sealed class AsaasParcelasAdminController(
         if (vinculoId == Guid.Empty) return BadRequest();
         var resultado = await detalhes.ConsultarAsync(vinculoId, ct);
         return resultado is null ? NotFound() : Ok(resultado);
+    }
+
+    // Previa apenas: mesmo quitacao integral nao autoriza liberacao automatica.
+    [HttpGet("{vinculoId:guid}/elegibilidade")]
+    [EnableRateLimiting("login")]
+    public async Task<IActionResult> Elegibilidade(Guid vinculoId, CancellationToken ct)
+    {
+        if (!Autorizado) return Forbid();
+        if (!IdentidadeValida(out _)) return Unauthorized();
+        if (!elegibilidade.Habilitado)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (vinculoId == Guid.Empty) return BadRequest();
+        try { return Ok(await elegibilidade.AvaliarAsync(vinculoId, ct)); }
+        catch (ArgumentException) { return BadRequest(); }
+        catch (InvalidOperationException) { return NotFound(); }
     }
 
     [HttpPost("encaminhar")]

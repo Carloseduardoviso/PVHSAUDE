@@ -52,7 +52,8 @@ internal static class AsaasParcelasAdminTests
             var reconciler = new AsaasParcelasConciliador(db, client, config);
             var pendencias = new AsaasParcelasPendenciasService(db, reconciler, config);
             var detalhes = new AsaasParcelasPainelConsultaService(db, config);
-            var controller = new AsaasParcelasAdminController(decision, pendencias, config, detalhes);
+            var controller = new AsaasParcelasAdminController(decision, pendencias, config, detalhes,
+                new AsaasParcelasElegibilidadeService(db, config));
             var http = new DefaultHttpContext();
             controller.ControllerContext = new ControllerContext { HttpContext = http };
             var userId = Guid.NewGuid();
@@ -86,6 +87,15 @@ internal static class AsaasParcelasAdminTests
             Check(await controller.Detalhes(Guid.NewGuid(), default)
                 is StatusCodeResult { StatusCode: 503 },
                 "Consulta de parcelas bloqueada por opt-in independente.");
+            Check(await controller.Elegibilidade(Guid.NewGuid(), default)
+                is StatusCodeResult { StatusCode: 503 },
+                "Elegibilidade de parcelas bloqueada por opt-in independente.");
+            config["Asaas:Parcelamento:EligibilityPreviewSandboxEnabled"] = "true";
+            Check(await controller.Elegibilidade(Guid.Empty, default) is BadRequestResult,
+                "Elegibilidade rejeita GUID vazio.");
+            Check(await controller.Elegibilidade(Guid.NewGuid(), default) is NotFoundResult,
+                "Elegibilidade nao inventa contrato ou quitacao.");
+            config["Asaas:Parcelamento:EligibilityPreviewSandboxEnabled"] = "false";
             config["Asaas:Sandbox:AdminInstallmentReadEnabled"] = "true";
             Check(await controller.Detalhes(Guid.Empty, default) is BadRequestResult,
                 "Detalhes rejeitam vinculo vazio.");
