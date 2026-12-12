@@ -7,6 +7,9 @@
     const link = document.getElementById('checkout-link');
     const resume = document.getElementById('checkout-resume');
     const notice = document.getElementById('checkout-review-notice');
+    const parcelaBox = document.getElementById('parcelamento-previa');
+    const parcelaSelect = document.getElementById('parcelamento-previa-opcoes');
+    const parcelaStatus = document.getElementById('parcelamento-previa-status');
     const pix = document.getElementById('checkout-pix');
     const qr = document.getElementById('checkout-pix-qr');
     const pixCode = document.getElementById('checkout-pix-code');
@@ -42,6 +45,54 @@
     notice.textContent = 'Ambiente de homologação: seus dados serão enviados somente se solicitar o teste. Nenhum pagamento real será efetuado.';
     resume.hidden = !token;
     const field = name => form.elements.namedItem(name);
+    let cotacaoSequencia = 0;
+    const brl = value => Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    async function atualizarPreviaParcelamento() {
+        const seq = ++cotacaoSequencia;
+        if (!parcelaBox || !parcelaSelect || !parcelaStatus) return;
+        parcelaBox.hidden = true;
+        parcelaSelect.replaceChildren();
+        const pagamento = form.querySelector('input[name="pagamento"]:checked')?.value || '';
+        const planoId = field('planoId')?.value || '';
+        if (!pagamento.toLocaleLowerCase('pt-BR').includes('cr') || !/^[a-f0-9-]{36}$/i.test(planoId))
+            return;
+        try {
+            const resposta = await fetch('/Carteirinha/CotarParcelamento?planoId=' + encodeURIComponent(planoId), {
+                method: 'GET', credentials: 'same-origin', cache: 'no-store'
+            });
+            if (seq !== cotacaoSequencia || !resposta.ok) return;
+            const cotacao = await resposta.json();
+            if (!cotacao.apenasCotacao || !Array.isArray(cotacao.opcoes) || cotacao.opcoes.length === 0)
+                return;
+            const opcoes = cotacao.opcoes.filter(x => Number.isInteger(x.quantidade) &&
+                x.quantidade >= 1 && x.quantidade <= 12 && Number.isFinite(x.valorTotal));
+            for (const opcao of opcoes) {
+                const item = document.createElement('option');
+                item.value = String(opcao.quantidade);
+                item.textContent = opcao.quantidade + 'x de ' + brl(opcao.valorParcela) +
+                    (opcao.acrescimo > 0 ? ' (com acrescimo)' : ' (sem juros)');
+                parcelaSelect.appendChild(item);
+            }
+            if (!opcoes.length) return;
+            const exibirTotal = () => {
+                const selecionada = opcoes.find(x => String(x.quantidade) === parcelaSelect.value);
+                if (selecionada) {
+                    parcelaStatus.textContent = 'Valor total simulado: ' + brl(selecionada.valorTotal) +
+                        '. Ultima parcela: ' + brl(selecionada.valorUltimaParcela) +
+                        '. Taxas operacionais: responsabilidade do ' +
+                        (selecionada.responsavelTaxas === 'Recebedor' ? 'recebedor' : 'comprador') +
+                        '. Emissao parcelada ainda indisponivel.';
+                }
+            };
+            parcelaSelect.onchange = exibirTotal;
+            parcelaBox.hidden = false;
+            exibirTotal();
+        } catch {
+            // Falha fechada: nunca simular valores inventados pelo navegador.
+        }
+    }
+    form.querySelectorAll('[name="pagamento"]').forEach(x => x.addEventListener('change', atualizarPreviaParcelamento));
+    field('planoId')?.addEventListener('change', atualizarPreviaParcelamento);
 
     function newToken() {
         const bytes = new Uint8Array(32);

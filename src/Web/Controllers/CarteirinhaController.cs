@@ -68,6 +68,20 @@ public class CarteirinhaController(PlanoApiClient planos, IntencaoVendaApiClient
         catch (HttpRequestException ex) { return ErroApi(ex); }
     }
 
+    // Previa informativa. Nao emite nem reserva parcelas e nao habilita cobrancas.
+    [HttpGet, EnableRateLimiting("checkout-publico")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> CotarParcelamento(Guid planoId, CancellationToken ct)
+    {
+        if (!CheckoutSandboxHabilitado || planoId == Guid.Empty) return NotFound();
+        try
+        {
+            var cotacao = await intencoes.CotarParcelamentoAsync(planoId, ct);
+            return cotacao is null ? NotFound() : Ok(cotacao);
+        }
+        catch (HttpRequestException ex) { return ErroApi(ex); }
+    }
+
     public sealed record MeioCheckout(string Meio);
 
     [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("checkout-publico")]

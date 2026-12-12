@@ -70,6 +70,12 @@
                         <label><input type="radio" name="pagamento" value="Boleto" /><span><strong>Boleto bancário</strong><small>Boleto oficial com vencimento gerado pelo Asaas.</small></span></label>
                         <label><input type="radio" name="pagamento" value="Cartão de crédito" /><span><strong>Cartão de crédito</strong><small>Dados informados no checkout seguro do Asaas, quando disponível.</small></span></label>
                     </div>
+                    <div class="carteirinha-notice" id="parcelamento-previa" hidden>
+                        <label for="parcelamento-previa-opcoes"><strong>Simulador de parcelamento (somente Sandbox)</strong></label>
+                        <select id="parcelamento-previa-opcoes" aria-describedby="parcelamento-previa-status"></select>
+                        <p id="parcelamento-previa-status" role="status" aria-live="polite"></p>
+                        <small>Simulacao informativa: a emissao parcelada so sera liberada apos homologacao. Nenhuma cobranca e gerada ao selecionar parcelas.</small>
+                    </div>
                     <p class="carteirinha-payment-note" id="payment-note" role="status" aria-live="polite">Aguarde a confirmação da solicitação para gerar uma cobrança de teste, quando disponível.</p>
                     @if (ViewBag.CheckoutSandboxHabilitado == true)
                     {

@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Infra.Data.Base;
+using PVHSAUDE.Domain.Enuns;
 using PVHSAUDE.Api.Services;
 using PVHSAUDE.Application.ViewModels;
 
@@ -12,6 +15,29 @@ public sealed class AsaasCheckoutPublicoController(AsaasCheckoutPublicoService s
 {
     [HttpGet("disponibilidade"), EnableRateLimiting("login")]
     public IActionResult Disponibilidade() => Ok(new { habilitado = service.Disponivel });
+
+    // Cotacao somente leitura, calculada a partir do plano no SQL.
+    // O preco enviado pelo navegador nunca serve de base para emitir cobranca.
+    [HttpGet("parcelamento/opcoes"), EnableRateLimiting("login")]
+    public async Task<IActionResult> SimularParcelas(
+        [FromQuery] Guid planoId, [FromServices] Context db,
+        [FromServices] IConfiguration config, CancellationToken ct)
+    {
+        if (!AsaasParcelamentoPolicy.Habilitado(config)) return NotFound();
+        if (planoId == Guid.Empty) return BadRequest();
+        var plano = await db.Planos.AsNoTracking()
+            .Where(x => x.Id == planoId && x.TipoPessoa == TipoPessoa.Fisica)
+            .Select(x => new { x.Valor })
+            .SingleOrDefaultAsync(ct);
+        if (plano is null || plano.Valor <= 0) return NotFound();
+        try
+        {
+            return Ok(new { planoId, valorBase = plano.Valor,
+                opcoes = AsaasParcelamentoPolicy.Simular(plano.Valor, config),
+                apenasCotacao = true, emissaoParceladaDisponivel = false });
+        }
+        catch (InvalidOperationException) { return StatusCode(503); }
+    }
 
     [HttpPost("solicitacoes"), EnableRateLimiting("login"), RequestSizeLimit(16384)]
     public async Task<IActionResult> Criar(

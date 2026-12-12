@@ -32,6 +32,11 @@ internal static class AsaasCheckoutInterfaceTests
               view.Contains("id=\"checkout-submit\""), "Checkout publico so aparece com opt-in Sandbox");
         Check(jsPublico.Contains("sessionStorage") && jsPublico.Contains("crypto.getRandomValues") &&
               !jsPublico.Contains("localStorage"), "Token forte restrito a sessao do navegador");
+        Check(view.Contains("id=\"parcelamento-previa\"") &&
+              jsPublico.Contains("CotarParcelamento?planoId") &&
+              jsPublico.Contains("Emissao parcelada ainda indisponivel.") &&
+              !jsPublico.Contains("installmentCount"),
+              "Parcelamento exibe apenas cotacao Sandbox e nunca cria parcelas pelo navegador");
         Check(jsPublico.Contains("RequestVerificationToken") &&
               jsPublico.Contains("X-Checkout-Token"), "Checkout usa antiforgery e token de recuperacao");
         Check(jsPublico.Contains("sandbox.asaas.com") &&

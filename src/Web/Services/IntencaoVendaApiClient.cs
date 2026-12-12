@@ -15,6 +15,14 @@ public class IntencaoVendaApiClient(HttpClient http)
         string? LinhaDigitavel = null);
     private const string CheckoutEndpoint = "api/integracoes/asaas/checkout-publico/";
     private sealed record CheckoutDisponibilidade(bool Habilitado);
+    public sealed record OpcaoParcela(int Quantidade, decimal ValorTotal, decimal ValorParcela,
+        decimal ValorUltimaParcela, decimal Acrescimo, decimal PercentualAcrescimo,
+        string ResponsavelTaxas);
+    public sealed record CotacaoParcelamento(Guid PlanoId, decimal ValorBase,
+        IReadOnlyList<OpcaoParcela> Opcoes, bool ApenasCotacao, bool EmissaoParceladaDisponivel);
+    public Task<CotacaoParcelamento?> CotarParcelamentoAsync(Guid planoId, CancellationToken ct) =>
+        http.GetFromJsonAsync<CotacaoParcelamento>(
+            CheckoutEndpoint + "parcelamento/opcoes?planoId=" + Uri.EscapeDataString(planoId.ToString("D")), ct);
 
     public async Task<bool> CheckoutDisponivelAsync(CancellationToken ct)
     {
