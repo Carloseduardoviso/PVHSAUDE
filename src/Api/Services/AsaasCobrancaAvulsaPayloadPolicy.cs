@@ -22,16 +22,31 @@ public static class AsaasCobrancaAvulsaPayloadPolicy
         string clienteAsaasId) => Preparar(vinculo, clienteAsaasId, AsaasEnvironmentPolicy.Sandbox);
 
     public static AsaasCobrancaAvulsaPayload PrepararProduction(AsaasCobrancaVinculo vinculo,
-        AsaasClienteVinculo cliente)
+        AsaasClienteVinculo cliente, Guid? beneficiarioMensalidadeConfirmado = null)
     {
         ArgumentNullException.ThrowIfNull(vinculo);
         ArgumentNullException.ThrowIfNull(cliente);
+        ExigirOrigemProduction(vinculo, cliente, beneficiarioMensalidadeConfirmado);
+        return Preparar(vinculo, cliente.ClienteAsaasId, AsaasEnvironmentPolicy.Production);
+    }
+
+    // O responsavel de mensalidade deve ser resolvido pelo contrato persistido.
+    // Sem esse vinculo explicito, nem a consulta nem a emissao sao autorizadas.
+    internal static void ExigirOrigemProduction(AsaasCobrancaVinculo vinculo,
+        AsaasClienteVinculo cliente, Guid? beneficiarioMensalidadeConfirmado)
+    {
         vinculo.ExigirAmbiente(AsaasEnvironmentPolicy.Production);
         cliente.ExigirAmbiente(AsaasEnvironmentPolicy.Production);
-        if ((vinculo.IntencaoVendaId.HasValue && vinculo.IntencaoVendaId != cliente.IntencaoVendaId) ||
-            (vinculo.MensalidadeId.HasValue && !cliente.BeneficiarioId.HasValue))
+        var adesao = vinculo.IntencaoVendaId;
+        var mensalidade = vinculo.MensalidadeId;
+        bool corresponde = adesao is Guid origem && origem != Guid.Empty && mensalidade is null &&
+            cliente.IntencaoVendaId == origem && cliente.BeneficiarioId is null &&
+            beneficiarioMensalidadeConfirmado is null;
+        corresponde |= mensalidade is Guid parcela && parcela != Guid.Empty && adesao is null &&
+            beneficiarioMensalidadeConfirmado is Guid titular && titular != Guid.Empty &&
+            cliente.BeneficiarioId == titular && cliente.IntencaoVendaId is null;
+        if (!corresponde)
             throw new InvalidOperationException("Responsavel Production nao corresponde a origem.");
-        return Preparar(vinculo, cliente.ClienteAsaasId, AsaasEnvironmentPolicy.Production);
     }
 
     private static AsaasCobrancaAvulsaPayload Preparar(AsaasCobrancaVinculo vinculo,

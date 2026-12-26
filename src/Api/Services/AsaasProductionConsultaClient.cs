@@ -93,15 +93,14 @@ public sealed class AsaasProductionConsultaClient(HttpClient http, IConfiguratio
     /// Resultado consultivo: nao prova marcador SQL nem substitui conciliacao transacional.
     /// </summary>
     public async Task<AsaasProductionPaymentObservation> ConsultarAsync(
-        AsaasCobrancaVinculo cobranca, AsaasClienteVinculo cliente, CancellationToken ct)
+        AsaasCobrancaVinculo cobranca, AsaasClienteVinculo cliente, CancellationToken ct,
+        Guid? beneficiarioMensalidadeConfirmado = null)
     {
         ArgumentNullException.ThrowIfNull(cobranca);
         ArgumentNullException.ThrowIfNull(cliente);
-        cobranca.ExigirAmbiente(AsaasEnvironmentPolicy.Production);
-        cliente.ExigirAmbiente(AsaasEnvironmentPolicy.Production);
-        if (cobranca.Estado != "Criada" ||
-            (cobranca.IntencaoVendaId.HasValue && cobranca.IntencaoVendaId != cliente.IntencaoVendaId) ||
-            (cobranca.MensalidadeId.HasValue && !cliente.BeneficiarioId.HasValue))
+        AsaasCobrancaAvulsaPayloadPolicy.ExigirOrigemProduction(
+            cobranca, cliente, beneficiarioMensalidadeConfirmado);
+        if (cobranca.Estado != "Criada")
             throw new InvalidOperationException("Vinculos Production invalidos ou nao reconciliados.");
 
         var pagamentoId = cobranca.CobrancaAsaasId;
@@ -114,6 +113,7 @@ public sealed class AsaasProductionConsultaClient(HttpClient http, IConfiguratio
             !clienteId!.StartsWith("cus_", StringComparison.Ordinal) || clienteId!.Length <= 4 ||
             referencia is not { Length: 36 } || !referencia.StartsWith("pvh-", StringComparison.Ordinal) ||
             !Guid.TryParseExact(referencia[4..], "N", out var vinculo) || vinculo == Guid.Empty ||
+            vinculo != cobranca.SolicitacaoId ||
             valor <= 0 || decimal.Round(valor, 2) != valor || meio is not ("PIX" or "BOLETO" or "CREDIT_CARD"))
             throw new ArgumentException("Expectativa de cobranca invalida.");
 

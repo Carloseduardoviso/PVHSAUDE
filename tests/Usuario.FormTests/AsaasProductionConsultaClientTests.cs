@@ -59,7 +59,8 @@ internal static class AsaasProductionConsultaClientTests
         async Task Check(string label, bool pass, int calls, string? account = null, string? payment = null,
             Action<Dictionary<string,string?>>? modify = null, string ambienteCobranca = "Production",
             string ambienteCliente = "Production", bool clienteDivergente = false, bool naoVinculada = false,
-            HttpStatusCode code = HttpStatusCode.OK)
+            HttpStatusCode code = HttpStatusCode.OK, bool mensalidade = false,
+            bool titularConfirmado = false)
         {
             var values = Values();
             modify?.Invoke(values);
@@ -71,13 +72,16 @@ internal static class AsaasProductionConsultaClientTests
             try
             {
                 var solicitacao = Guid.ParseExact(Reference[4..], "N");
+                var titular = Guid.NewGuid();
                 var cobranca = AsaasCobrancaVinculo.CriarParaAmbiente(ambienteCobranca, solicitacao,
-                    null, solicitacao, 12.34m, new DateTime(2027, 1, 15), "PIX");
+                    mensalidade ? Guid.NewGuid() : null, mensalidade ? null : solicitacao, 12.34m, new DateTime(2027, 1, 15), "PIX");
                 var responsavel = AsaasClienteVinculo.CriarParaAmbiente(ambienteCliente,
-                    null, clienteDivergente ? Guid.NewGuid() : solicitacao);
+                    mensalidade ? (clienteDivergente ? Guid.NewGuid() : titular) : null,
+                    mensalidade ? null : (clienteDivergente ? Guid.NewGuid() : solicitacao));
                 if (!naoVinculada) cobranca.VincularCobranca("pay_synthetic");
                 responsavel.VincularCliente("cus_synthetic");
-                var observation = await client.ConsultarAsync(cobranca, responsavel, CancellationToken.None);
+                var observation = await client.ConsultarAsync(cobranca, responsavel, CancellationToken.None,
+                    titularConfirmado ? titular : null);
                 result = observation.Status == "RECEIVED";
             }
             catch (Exception e) when (e is InvalidOperationException or ArgumentException or System.Text.Json.JsonException or HttpRequestException)
@@ -101,6 +105,11 @@ internal static class AsaasProductionConsultaClientTests
         await Check("Cobranca Sandbox nao pode consultar Production", false, 0, ambienteCobranca: "Sandbox");
         await Check("Cliente Sandbox nao pode consultar Production", false, 0, ambienteCliente: "Sandbox");
         await Check("Adesao de outra origem bloqueada", false, 0, clienteDivergente: true);
+        await Check("Mensalidade sem titular confirmado bloqueada antes de GET", false, 0, mensalidade: true);
+        await Check("Mensalidade de outro titular bloqueada antes de GET", false, 0, mensalidade: true,
+            clienteDivergente: true, titularConfirmado: true);
+        await Check("Mensalidade de titular confirmado consulta somente GET", true, 2, mensalidade: true,
+            titularConfirmado: true);
         await Check("Reserva nao vinculada bloqueada", false, 0, naoVinculada: true);
         await Check("Identidade de conta incorreta bloqueia segunda consulta", false, 1, account: Account.Replace("account_synthetic", "other"));
         await Check("Conta pendente bloqueia segunda consulta", false, 1, account: Account.Replace("APPROVED", "PENDING"));

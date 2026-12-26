@@ -37,6 +37,22 @@ internal static class AsaasCobrancaAvulsaPayloadTests
                 json.GetProperty("externalReference").GetString() == "pvh-" + id.ToString("N"),
                 "Contrato Production avulso " + meio + " sem dados de cartao");
         }
+        // Mensalidade precisa de identidade do responsavel resolvida na origem persistida.
+        // Um cliente Production qualquer nao prova titularidade do contrato.
+        var beneficiarioId = Guid.NewGuid();
+        var mensalidade = AsaasCobrancaVinculo.CriarParaAmbiente("Production", Guid.NewGuid(),
+            Guid.NewGuid(), null, 12.34m, new DateTime(2027, 1, 15), "PIX");
+        var clienteMensalidade = AsaasClienteVinculo.CriarParaAmbiente("Production", beneficiarioId, null);
+        clienteMensalidade.VincularCliente("cus_mensalidade");
+        Reject<InvalidOperationException>(() => AsaasCobrancaAvulsaPayloadPolicy.PrepararProduction(
+            mensalidade, clienteMensalidade), "Mensalidade sem titular confirmado recusa emissao");
+        Reject<InvalidOperationException>(() => AsaasCobrancaAvulsaPayloadPolicy.PrepararProduction(
+            mensalidade, clienteMensalidade, Guid.NewGuid()), "Titular divergente recusa emissao");
+        Reject<InvalidOperationException>(() => AsaasCobrancaAvulsaPayloadPolicy.PrepararProduction(
+            mensalidade, clienteMensalidade, Guid.Empty), "Titular vazio recusa emissao");
+        Check(AsaasCobrancaAvulsaPayloadPolicy.PrepararProduction(
+            mensalidade, clienteMensalidade, beneficiarioId).Customer == "cus_mensalidade",
+            "Titular confirmado permite somente preparar payload");
         var sandbox = Criar("PIX", "Sandbox");
         Check(AsaasCobrancaAvulsaPayloadPolicy.PrepararSandbox(sandbox, "cus_synthetic").ExternalReference ==
             "pvh-" + id.ToString("N"), "Sandbox preserva contrato e referencia");
