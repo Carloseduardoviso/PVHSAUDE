@@ -61,7 +61,8 @@ public sealed class AsaasProductionEventoObservation
 }
 
 internal sealed record AsaasProductionFilaConsultaSnapshot(string EventoId, string Tipo, string PagamentoId,
-    string PayloadHash, Guid LeaseId, DateTime LeaseAteUtc, int Tentativas, AsaasProductionReferenceExpectation Local);
+    string PayloadHash, Guid LeaseId, DateTime LeaseAteUtc, int Tentativas, bool ExigeLedger,
+    AsaasProductionReferenceExpectation Local);
 /// <summary>
 /// Cliente Production de diagnostico: valida a identidade remota antes de consultar uma
 /// cobranca determinada. Nao registra clientes, emite pagamentos, entrega carteirinha,

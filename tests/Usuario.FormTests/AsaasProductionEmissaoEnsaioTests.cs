@@ -9,7 +9,7 @@ using PVHSAUDE.Domain.Enuns;
 
 internal static class AsaasProductionEmissaoEnsaioTests
 {
-    private sealed class FakeTransport(Func<AsaasCobrancaAvulsaPayload, byte[]> response)
+    internal sealed class FakeTransport(Func<AsaasCobrancaAvulsaPayload, byte[]> response)
         : IAsaasProductionEmissaoSimuladaTransport
     {
         private int calls;
@@ -24,7 +24,7 @@ internal static class AsaasProductionEmissaoEnsaioTests
         }
     }
 
-    private static IConfiguration Config(Guid db, Guid account, bool optIn = true, bool active = false,
+    internal static IConfiguration Config(Guid db, Guid account, bool optIn = true, bool active = false,
         string? key = null)
     {
         var values = new Dictionary<string, string?>
@@ -42,7 +42,7 @@ internal static class AsaasProductionEmissaoEnsaioTests
         return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }
 
-    private static byte[] Response(AsaasCobrancaAvulsaPayload p, string id,
+    internal static byte[] Response(AsaasCobrancaAvulsaPayload p, string id,
         string status = "PENDING", decimal? value = null, string? customer = null,
         string? reference = null, string? method = null, bool deleted = false, string? url = null) =>
         JsonSerializer.SerializeToUtf8Bytes(new { id, customer = customer ?? p.Customer,

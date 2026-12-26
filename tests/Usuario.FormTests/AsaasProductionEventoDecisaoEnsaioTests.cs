@@ -14,7 +14,7 @@ internal static class AsaasProductionEventoDecisaoEnsaioTests
     private const string RemoteAccount = """
         {"id":"account_synthetic","commercialInfo":"APPROVED","bankAccountInfo":"APPROVED","documentation":"APPROVED","general":"APPROVED"}
         """;
-    private sealed class FakeHandler(string account, string payment) : HttpMessageHandler
+    internal sealed class FakeHandler(string account, string payment) : HttpMessageHandler
     {
         public int Calls { get; private set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -32,7 +32,7 @@ internal static class AsaasProductionEventoDecisaoEnsaioTests
         }
     }
 
-    private static IConfiguration Config(Guid db, Guid account)
+    internal static IConfiguration Config(Guid db, Guid account)
     {
         var values = new Dictionary<string, string?>
         {
@@ -48,6 +48,48 @@ internal static class AsaasProductionEventoDecisaoEnsaioTests
             values["Asaas:" + flag] = "false";
         return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }
+
+    internal static Task CriarTabelaDecisaoAsync(Context fixture) =>
+        fixture.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE dbo.AsaasProductionDecisaoEnsaio (
+                    EventoId nvarchar(150) COLLATE Latin1_General_100_CI_AS NOT NULL PRIMARY KEY
+                        REFERENCES dbo.AsaasProductionFilaEnsaio(EventoId),
+                    LeaseId uniqueidentifier NOT NULL,
+                    Tipo nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                    CobrancaId nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                    PayloadHash char(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                    StatusRemoto nvarchar(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                    SnapshotHash char(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                    ContextHash char(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                    Tentativa int NOT NULL CHECK (Tentativa BETWEEN 1 AND 3),
+                    RegistradoEmUtc datetime2 NOT NULL
+                );
+                """);
+    // Ledger append-only apenas da fixture; nao usa entidades financeiras operacionais.
+    internal static Task CriarTabelaLedgerAsync(Context fixture) =>
+        fixture.Database.ExecuteSqlRawAsync("""
+                    CREATE TABLE dbo.AsaasProductionLedgerEnsaio (
+                        EventoId nvarchar(150) COLLATE Latin1_General_100_CI_AS NOT NULL PRIMARY KEY
+                            REFERENCES dbo.AsaasProductionDecisaoEnsaio(EventoId),
+                        LeaseId uniqueidentifier NOT NULL,
+                        LeaseAplicacaoId uniqueidentifier NOT NULL,
+                        CobrancaId nvarchar(100) COLLATE Latin1_General_100_CI_AS NOT NULL,
+                        ReservaId uniqueidentifier NOT NULL,
+                        SolicitacaoId uniqueidentifier NOT NULL,
+                        ClienteVinculoId uniqueidentifier NOT NULL,
+                        ClienteAsaasId nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                        OrigemTipo nvarchar(12) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                        OrigemId uniqueidentifier NOT NULL,
+                        TitularId uniqueidentifier NULL,
+                        Operacao nvarchar(10) COLLATE Latin1_General_100_BIN2 NOT NULL CHECK (Operacao IN ('BAIXA','ESTORNO')),
+                        Valor decimal(18,2) NOT NULL CHECK (Valor>0),
+                        Meio nvarchar(20) COLLATE Latin1_General_100_BIN2 NOT NULL CHECK (Meio IN ('PIX','BOLETO','CREDIT_CARD')),
+                        PayloadHash char(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                        SnapshotHash char(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                        RegistradoEmUtc datetime2 NOT NULL,
+                        UNIQUE (CobrancaId, Operacao)
+                    );
+                    """);
 
     public static async Task Run(bool ledger = false)
     {
@@ -128,19 +170,7 @@ internal static class AsaasProductionEventoDecisaoEnsaioTests
             await fixture.Database.MigrateAsync();
             await AsaasProductionWebhookEnsaioTests.CriarTabelaRecepcaoAsync(fixture);
             await AsaasProductionFilaEnsaioTests.CriarTabelaFilaAsync(fixture);
-            await fixture.Database.ExecuteSqlRawAsync("""
-                CREATE TABLE dbo.AsaasProductionDecisaoEnsaio (
-                    EventoId nvarchar(150) COLLATE Latin1_General_100_CI_AS NOT NULL PRIMARY KEY
-                        REFERENCES dbo.AsaasProductionFilaEnsaio(EventoId),
-                    LeaseId uniqueidentifier NOT NULL,
-                    Tipo nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                    CobrancaId nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                    PayloadHash char(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                    StatusRemoto nvarchar(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                    SnapshotHash char(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                    RegistradoEmUtc datetime2 NOT NULL
-                );
-                """);
+            await CriarTabelaDecisaoAsync(fixture);
             await fixture.Database.ExecuteSqlInterpolatedAsync(
                 $"INSERT INTO dbo.AsaasAmbienteBanco (Id, AmbienteAsaas, DatabaseIdentity, ContaAsaasIdentidade) VALUES (1, {"Production"}, {dbId}, {account})");
             fixture.AddRange(plano, adesao, cliente, reserva);
@@ -221,29 +251,7 @@ internal static class AsaasProductionEventoDecisaoEnsaioTests
                 "Nenhuma conclusao automatica, baixa, pagamento ou troca de vinculo");
             if (ledger)
             {
-                // Ledger append-only apenas da fixture; nao usa entidades financeiras operacionais.
-                await fixture.Database.ExecuteSqlRawAsync("""
-                    CREATE TABLE dbo.AsaasProductionLedgerEnsaio (
-                        EventoId nvarchar(150) COLLATE Latin1_General_100_CI_AS NOT NULL PRIMARY KEY
-                            REFERENCES dbo.AsaasProductionDecisaoEnsaio(EventoId),
-                        LeaseId uniqueidentifier NOT NULL,
-                        CobrancaId nvarchar(100) COLLATE Latin1_General_100_CI_AS NOT NULL,
-                        ReservaId uniqueidentifier NOT NULL,
-                        SolicitacaoId uniqueidentifier NOT NULL,
-                        ClienteVinculoId uniqueidentifier NOT NULL,
-                        ClienteAsaasId nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                        OrigemTipo nvarchar(12) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                        OrigemId uniqueidentifier NOT NULL,
-                        TitularId uniqueidentifier NULL,
-                        Operacao nvarchar(10) COLLATE Latin1_General_100_BIN2 NOT NULL CHECK (Operacao IN ('BAIXA','ESTORNO')),
-                        Valor decimal(18,2) NOT NULL CHECK (Valor>0),
-                        Meio nvarchar(20) COLLATE Latin1_General_100_BIN2 NOT NULL CHECK (Meio IN ('PIX','BOLETO','CREDIT_CARD')),
-                        PayloadHash char(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                        SnapshotHash char(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                        RegistradoEmUtc datetime2 NOT NULL,
-                        UNIQUE (CobrancaId, Operacao)
-                    );
-                    """);
+                await CriarTabelaLedgerAsync(fixture);
                 Task<bool> Apply(AsaasProductionEventoObservation observation) =>
                     Use(x => x.AplicarLedgerEnsaioAsync(observation, default));
                 Task<int> LedgerCount() => fixture.Database.SqlQueryRaw<int>(

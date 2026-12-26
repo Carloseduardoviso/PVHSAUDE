@@ -66,7 +66,15 @@ public sealed class AsaasProductionWebhookEnsaioStore(Context db, Guid databaseI
     /// Retorna true apenas para novo recibo; false para reentrega identica.
     /// Conflito exige revisao, nenhum resultado aprova baixa, estorno ou reprocessamento.
     /// </summary>
-    public async Task<bool> ReceberAsync(string? token, ReadOnlyMemory<byte> payload, CancellationToken ct)
+    public Task<bool> ReceberAsync(string? token, ReadOnlyMemory<byte> payload, CancellationToken ct) =>
+        ReceberCoreAsync(token, payload, enfileirar: false, ct);
+
+    /// <summary>Confirma recibo e fila financeira de ensaio somente apos o mesmo commit.</summary>
+    public Task<bool> ReceberEEnfileirarAsync(string? token, ReadOnlyMemory<byte> payload, CancellationToken ct) =>
+        ReceberCoreAsync(token, payload, enfileirar: true, ct);
+
+    private async Task<bool> ReceberCoreAsync(string? token, ReadOnlyMemory<byte> payload, bool enfileirar,
+        CancellationToken ct)
     {
         if (!TokenValido(token))
             throw new InvalidOperationException("Token sintetico invalido.");
@@ -90,6 +98,7 @@ public sealed class AsaasProductionWebhookEnsaioStore(Context db, Guid databaseI
         var guard = new AsaasProductionReservaEnsaioStore(db, databaseIdentity, accountIdentity);
         await using var tx = await guard.AbrirAsync(ct);
         var connection = db.Database.GetDbConnection();
+        var existe = false;
         await using (var select = connection.CreateCommand())
         {
             select.Transaction = tx.GetDbTransaction();
@@ -109,26 +118,29 @@ public sealed class AsaasProductionWebhookEnsaioStore(Context db, Guid databaseI
                     !string.Equals(reader.GetString(3), hash, StringComparison.Ordinal) ||
                     await reader.ReadAsync(ct))
                     throw new AsaasWebhookIdConflitanteException();
-                await reader.DisposeAsync();
-                await tx.CommitAsync(ct);
-                return false;
+                existe = true;
             }
         }
 
-        await using var insert = connection.CreateCommand();
-        insert.Transaction = tx.GetDbTransaction();
-        insert.CommandTimeout = 10;
-        insert.CommandText = """
-            INSERT INTO dbo.AsaasProductionEventoEnsaio (EventoId, Tipo, CobrancaId, PayloadHash)
-            VALUES (@id, @tipo, @cobranca, @hash);
-            """;
-        Add(insert, "@id", id, 150);
-        Add(insert, "@tipo", tipo, 100);
-        Add(insert, "@cobranca", cobranca, 100);
-        Add(insert, "@hash", hash, 64);
-        if (await insert.ExecuteNonQueryAsync(ct) != 1)
-            throw new InvalidOperationException("Recibo sintetico nao inserido.");
+        if (!existe)
+        {
+            await using var insert = connection.CreateCommand();
+            insert.Transaction = tx.GetDbTransaction();
+            insert.CommandTimeout = 10;
+            insert.CommandText = """
+                INSERT INTO dbo.AsaasProductionEventoEnsaio (EventoId, Tipo, CobrancaId, PayloadHash)
+                VALUES (@id, @tipo, @cobranca, @hash);
+                """;
+            Add(insert, "@id", id, 150);
+            Add(insert, "@tipo", tipo, 100);
+            Add(insert, "@cobranca", cobranca, 100);
+            Add(insert, "@hash", hash, 64);
+            if (await insert.ExecuteNonQueryAsync(ct) != 1)
+                throw new InvalidOperationException("Recibo sintetico nao inserido.");
+        }
+        var filaNova = enfileirar && await new AsaasProductionFilaEnsaioStore(db, databaseIdentity, accountIdentity)
+            .EnfileirarNaTransacaoAsync(tx, id, exigeLedger: true, ct);
         await tx.CommitAsync(ct);
-        return true;
+        return !existe || filaNova;
     }
 }

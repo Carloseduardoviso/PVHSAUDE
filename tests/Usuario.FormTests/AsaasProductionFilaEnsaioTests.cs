@@ -20,6 +20,11 @@ internal static class AsaasProductionFilaEnsaioTests
                     LeaseAteUtc datetime2 NULL,
                     EnfileiradoEmUtc datetime2 NOT NULL,
                     AtualizadoEmUtc datetime2 NOT NULL,
+                    ExigeLedger bit NOT NULL DEFAULT 0,
+                    LeaseConclusaoId uniqueidentifier NULL,
+                    LeaseDecisaoId uniqueidentifier NULL,
+                    CHECK ((ExigeLedger=1 AND Estado='Concluido' AND LeaseConclusaoId IS NOT NULL AND LeaseDecisaoId IS NOT NULL) OR
+                        ((ExigeLedger=0 OR Estado<>'Concluido') AND LeaseConclusaoId IS NULL AND LeaseDecisaoId IS NULL)),
                     CHECK ((Estado='Reservado' AND LeaseId IS NOT NULL AND LeaseAteUtc IS NOT NULL) OR
                         (Estado IN ('Pendente','Concluido','FalhaDefinitiva') AND LeaseId IS NULL AND LeaseAteUtc IS NULL))
                 );
