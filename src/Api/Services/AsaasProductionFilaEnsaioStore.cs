@@ -1,5 +1,7 @@
 using System.Data;
 using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Infra.Data.Base;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -221,5 +223,133 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
             throw new InvalidOperationException("Transicao de fila invalida.");
         await tx.CommitAsync(ct);
         return affected == 1;
+    }
+
+    private async Task<bool> LeaseVigenteAsync(IDbContextTransaction tx, string id, Guid lease,
+        CancellationToken ct)
+    {
+        await using var command = Comando(tx, """
+            SELECT CASE WHEN EXISTS (
+                SELECT 1 FROM dbo.AsaasProductionFilaEnsaio WITH (UPDLOCK,HOLDLOCK)
+                WHERE EventoId=@id AND Estado='Reservado' AND LeaseId=@lease AND LeaseAteUtc>SYSUTCDATETIME()
+            ) THEN 1 ELSE 0 END;
+            """);
+        AddId(command, id);
+        Add(command, "@lease", lease, DbType.Guid);
+        return await command.ExecuteScalarAsync(ct) is int vigente && vigente == 1;
+    }
+
+    private async Task<AsaasProductionFilaConsultaSnapshot> LerConsultaAsync(
+        IDbContextTransaction tx, string id, Guid lease, CancellationToken ct)
+    {
+        var item = await LerFilaConferidaAsync(tx, id, ct)
+            ?? throw new InvalidOperationException("Evento de fila nao encontrado.");
+        if (item.Estado != "Reservado" || item.LeaseId != lease ||
+            !await LeaseVigenteAsync(tx, id, lease, ct))
+            throw new InvalidOperationException("Lease de consulta nao vigente.");
+
+        var registro = await db.AsaasCobrancas.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.CobrancaAsaasId == item.Recibo.Cobranca, ct)
+            ?? throw new InvalidOperationException("Cobranca vinculada nao encontrada.");
+        registro.ExigirAmbiente(AsaasEnvironmentPolicy.Production);
+        if (registro.Id == Guid.Empty || registro.Estado != "Criada" ||
+            registro.CobrancaAsaasId != item.Recibo.Cobranca || registro.SolicitacaoId == Guid.Empty ||
+            registro.ReferenciaExterna != "pvh-" + registro.SolicitacaoId.ToString("N") ||
+            registro.Valor <= 0 || decimal.Round(registro.Valor, 2) != registro.Valor ||
+            registro.Vencimento == default || registro.Meio is not ("PIX" or "BOLETO" or "CREDIT_CARD"))
+            throw new InvalidOperationException("Cobranca vinculada diverge do evento.");
+
+        var guard = new AsaasProductionReservaEnsaioStore(db, databaseIdentity, accountIdentity);
+        var (cliente, titular) = await guard.ValidarOrigemAsync(registro, null, ct, conciliacao: true);
+        if (cliente.Id == Guid.Empty || cliente.ClienteAsaasId is null ||
+            !IdValido(cliente.ClienteAsaasId, "cus_", 100))
+            throw new InvalidOperationException("Cliente vinculado invalido.");
+
+        var local = new AsaasProductionReferenceExpectation(databaseIdentity, accountIdentity,
+            registro.Id, registro.SolicitacaoId, registro.MensalidadeId, registro.IntencaoVendaId,
+            cliente.Id, titular, cliente.ClienteAsaasId, registro.ReferenciaExterna, registro.Valor,
+            registro.Vencimento, registro.Meio, registro.AtualizadoEmUtc);
+        return new(item.Recibo.Id, item.Recibo.Tipo, item.Recibo.Cobranca, item.Recibo.Hash,
+            lease, DateTime.SpecifyKind(item.LeaseAteUtc!.Value, DateTimeKind.Utc), item.Tentativas, local);
+    }
+
+    /// <summary>Captura expectativa sob marcador/lease, sem manter transacao durante HTTP.</summary>
+    public async Task<AsaasProductionFilaConsulta> PrepararConsultaAsync(string id, Guid lease,
+        CancellationToken ct)
+    {
+        ExigirEvento(id);
+        if (lease == Guid.Empty) throw new InvalidOperationException("Lease invalido.");
+        await using var tx = await AbrirAsync(ct);
+        var snapshot = await LerConsultaAsync(tx, id, lease, ct);
+        await tx.CommitAsync(ct);
+        return new(snapshot);
+    }
+
+    /// <summary>
+    /// Registra uma observacao consultiva (somente tabela da fixture). Revalida o
+    /// snapshot e o lease sob a mesma transacao; nunca marca processamento de fila,
+    /// nem baixa, estorna ou altera a cobranca local.
+    /// </summary>
+    public async Task<bool> RegistrarDecisaoAsync(AsaasProductionEventoObservation recibo,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(recibo);
+        var esperado = recibo.Snapshot;
+        if (esperado.Local.DatabaseIdentity != databaseIdentity || esperado.Local.AccountIdentity != accountIdentity ||
+            !AsaasEventoFinanceiroPolicy.Conciliavel(esperado.Tipo, recibo.StatusRemoto))
+            throw new InvalidOperationException("Recibo de decisao Production invalido.");
+        await using var tx = await AbrirAsync(ct);
+        var atual = await LerConsultaAsync(tx, esperado.EventoId, esperado.LeaseId, ct);
+        if (atual != esperado)
+            throw new InvalidOperationException("Snapshot local diverge do recibo consultivo.");
+
+        // Hash do snapshot tipado impede reobservar outra expectativa sob o mesmo lease.
+        var snapshotHash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(esperado)));
+        var existe = false;
+        await using (var select = Comando(tx, """
+            SELECT EventoId, LeaseId, Tipo, CobrancaId, PayloadHash, StatusRemoto, SnapshotHash
+            FROM dbo.AsaasProductionDecisaoEnsaio WITH (UPDLOCK,HOLDLOCK)
+            WHERE EventoId=@id;
+            """))
+        {
+            AddId(select, esperado.EventoId);
+            await using var reader = await select.ExecuteReaderAsync(ct);
+            if (await reader.ReadAsync(ct))
+            {
+                if (reader.GetString(0) != esperado.EventoId || reader.GetGuid(1) != esperado.LeaseId ||
+                    reader.GetString(2) != esperado.Tipo || reader.GetString(3) != esperado.PagamentoId ||
+                    reader.GetString(4) != esperado.PayloadHash || reader.GetString(5) != recibo.StatusRemoto ||
+                    reader.GetString(6) != snapshotHash ||
+                    await reader.ReadAsync(ct))
+                    throw new InvalidOperationException("Decisao existente nao corresponde ao recibo.");
+                existe = true;
+            }
+        }
+        if (existe)
+        {
+            if (!await LeaseVigenteAsync(tx, esperado.EventoId, esperado.LeaseId, ct))
+                throw new InvalidOperationException("Lease expirado durante replay.");
+            await tx.CommitAsync(ct);
+            return false;
+        }
+
+        await using var insert = Comando(tx, """
+            INSERT INTO dbo.AsaasProductionDecisaoEnsaio
+                (EventoId, LeaseId, Tipo, CobrancaId, PayloadHash, StatusRemoto, SnapshotHash, RegistradoEmUtc)
+            SELECT @id,@lease,@tipo,@cobranca,@hash,@status,@snapshotHash,SYSUTCDATETIME()
+            WHERE EXISTS (SELECT 1 FROM dbo.AsaasProductionFilaEnsaio WITH (UPDLOCK,HOLDLOCK)
+                WHERE EventoId=@id AND Estado='Reservado' AND LeaseId=@lease AND LeaseAteUtc>SYSUTCDATETIME());
+            """);
+        AddId(insert, esperado.EventoId);
+        Add(insert, "@lease", esperado.LeaseId, DbType.Guid);
+        Add(insert, "@tipo", esperado.Tipo, DbType.String, 100);
+        Add(insert, "@cobranca", esperado.PagamentoId, DbType.String, 100);
+        Add(insert, "@hash", esperado.PayloadHash, DbType.String, 64);
+        Add(insert, "@status", recibo.StatusRemoto, DbType.String, 64);
+        Add(insert, "@snapshotHash", snapshotHash, DbType.String, 64);
+        if (await insert.ExecuteNonQueryAsync(ct) != 1)
+            throw new InvalidOperationException("Lease expirado ou decisao nao registrada.");
+        await tx.CommitAsync(ct);
+        return true;
     }
 }

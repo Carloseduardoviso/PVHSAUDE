@@ -5,6 +5,25 @@ using PVHSAUDE.Api.Services;
 
 internal static class AsaasProductionFilaEnsaioTests
 {
+    // Tabela apenas da fixture, sem migration, DI ou worker.
+    internal static Task CriarTabelaFilaAsync(Context fixture) =>
+        fixture.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE dbo.AsaasProductionFilaEnsaio (
+                    EventoId nvarchar(150) COLLATE Latin1_General_100_CI_AS NOT NULL PRIMARY KEY
+                        REFERENCES dbo.AsaasProductionEventoEnsaio(EventoId),
+                    Tipo nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                    CobrancaId nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                    PayloadHash char(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                    Estado nvarchar(25) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                    Tentativas int NOT NULL CHECK (Tentativas BETWEEN 0 AND 3),
+                    LeaseId uniqueidentifier NULL,
+                    LeaseAteUtc datetime2 NULL,
+                    EnfileiradoEmUtc datetime2 NOT NULL,
+                    AtualizadoEmUtc datetime2 NOT NULL,
+                    CHECK ((Estado='Reservado' AND LeaseId IS NOT NULL AND LeaseAteUtc IS NOT NULL) OR
+                        (Estado IN ('Pendente','Concluido','FalhaDefinitiva') AND LeaseId IS NULL AND LeaseAteUtc IS NULL))
+                );
+                """);
     public static async Task Run()
     {
         static void Check(bool ok, string label)
@@ -56,24 +75,7 @@ internal static class AsaasProductionFilaEnsaioTests
         {
             await fixture.Database.MigrateAsync();
             await AsaasProductionWebhookEnsaioTests.CriarTabelaRecepcaoAsync(fixture);
-            // Tabela apenas da fixture, sem migration, DI ou worker.
-            await fixture.Database.ExecuteSqlRawAsync("""
-                CREATE TABLE dbo.AsaasProductionFilaEnsaio (
-                    EventoId nvarchar(150) COLLATE Latin1_General_100_CI_AS NOT NULL PRIMARY KEY
-                        REFERENCES dbo.AsaasProductionEventoEnsaio(EventoId),
-                    Tipo nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                    CobrancaId nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                    PayloadHash char(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                    Estado nvarchar(25) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                    Tentativas int NOT NULL CHECK (Tentativas BETWEEN 0 AND 3),
-                    LeaseId uniqueidentifier NULL,
-                    LeaseAteUtc datetime2 NULL,
-                    EnfileiradoEmUtc datetime2 NOT NULL,
-                    AtualizadoEmUtc datetime2 NOT NULL,
-                    CHECK ((Estado='Reservado' AND LeaseId IS NOT NULL AND LeaseAteUtc IS NOT NULL) OR
-                        (Estado IN ('Pendente','Concluido','FalhaDefinitiva') AND LeaseId IS NULL AND LeaseAteUtc IS NULL))
-                );
-                """);
+            await CriarTabelaFilaAsync(fixture);
             await Reject(() => Enqueue(a), "Sem marcador nao enfileira");
             await fixture.Database.ExecuteSqlInterpolatedAsync(
                 $"INSERT INTO dbo.AsaasAmbienteBanco (Id, AmbienteAsaas, DatabaseIdentity, ContaAsaasIdentidade) VALUES (1, {"Sandbox"}, {dbId}, {account})");

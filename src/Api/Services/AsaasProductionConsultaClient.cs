@@ -41,6 +41,27 @@ internal sealed record AsaasProductionReferenceExpectation(Guid DatabaseIdentity
     Guid ClienteVinculoId, Guid? Titular, string ClienteAsaasId, string Referencia, decimal Valor,
     DateTime Vencimento, string Meio, DateTime? AtualizadoEmUtc);
 
+/// <summary>Snapshot emitido pelo store de ensaio sob lease, sem construcao publica.</summary>
+public sealed class AsaasProductionFilaConsulta
+{
+    internal AsaasProductionFilaConsultaSnapshot Snapshot { get; }
+    internal AsaasProductionFilaConsulta(AsaasProductionFilaConsultaSnapshot snapshot) => Snapshot = snapshot;
+}
+
+/// <summary>Recibo de GET consultivo; nao autoriza baixa, estorno ou conclusao de fila.</summary>
+public sealed class AsaasProductionEventoObservation
+{
+    public string StatusRemoto { get; }
+    internal AsaasProductionFilaConsultaSnapshot Snapshot { get; }
+    internal AsaasProductionEventoObservation(AsaasProductionFilaConsultaSnapshot snapshot, string statusRemoto)
+    {
+        Snapshot = snapshot;
+        StatusRemoto = statusRemoto;
+    }
+}
+
+internal sealed record AsaasProductionFilaConsultaSnapshot(string EventoId, string Tipo, string PagamentoId,
+    string PayloadHash, Guid LeaseId, DateTime LeaseAteUtc, int Tentativas, AsaasProductionReferenceExpectation Local);
 /// <summary>
 /// Cliente Production de diagnostico: valida a identidade remota antes de consultar uma
 /// cobranca determinada. Nao registra clientes, emite pagamentos, entrega carteirinha,
@@ -260,5 +281,37 @@ public sealed class AsaasProductionConsultaClient(HttpClient http, IConfiguratio
             throw new JsonException("Status de conciliacao nao reconhecido.");
 
         return new(AsaasProductionReferenceOutcome.CorrespondenciaUnica, pagamentoId, status, expectativa);
+    }
+
+    /// <summary>Somente GET, para snapshot de lease emitido em ensaio, sem escrever no banco.</summary>
+    public async Task<AsaasProductionEventoObservation> ObservarEventoAsync(
+        AsaasProductionFilaConsulta consulta, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(consulta);
+        var snapshot = consulta.Snapshot;
+        var local = snapshot.Local;
+        var (key, account, databaseIdentity, accountIdentity) = ExigirConfiguracao();
+        if (databaseIdentity != local.DatabaseIdentity || accountIdentity != local.AccountIdentity ||
+            snapshot.LeaseId == Guid.Empty || snapshot.LeaseAteUtc <= DateTime.UtcNow ||
+            !AsaasEventoFinanceiroPolicy.EventoSuportado(snapshot.Tipo) ||
+            !Identificador(snapshot.PagamentoId, 100) ||
+            !snapshot.PagamentoId.StartsWith("pay_", StringComparison.Ordinal) || snapshot.PagamentoId.Length <= 4 ||
+            !Identificador(local.ClienteAsaasId, 100) ||
+            !local.ClienteAsaasId.StartsWith("cus_", StringComparison.Ordinal) || local.ClienteAsaasId.Length <= 4 ||
+            local.SolicitacaoId == Guid.Empty || local.Referencia != "pvh-" + local.SolicitacaoId.ToString("N") ||
+            local.Valor <= 0 || decimal.Round(local.Valor, 2) != local.Valor ||
+            local.Meio is not ("PIX" or "BOLETO" or "CREDIT_CARD"))
+            throw new InvalidOperationException("Snapshot de consulta Production invalido.");
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        await ExigirContaRemotaAsync(key, account, timeout.Token);
+        using var pagamento = await GetAsync("payments/" + snapshot.PagamentoId, key, timeout.Token);
+        var status = ConferirPagamento(pagamento.RootElement, snapshot.PagamentoId, local.Referencia,
+            local.ClienteAsaasId, local.Valor, local.Meio);
+        if (!AsaasEventoFinanceiroPolicy.Conciliavel(snapshot.Tipo, status) ||
+            snapshot.LeaseAteUtc <= DateTime.UtcNow)
+            throw new InvalidOperationException("Evento Production nao conciliavel ou lease expirado.");
+        return new(snapshot, status);
     }
 }

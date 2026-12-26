@@ -73,7 +73,7 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
     // Toda a validação usa a mesma transação serializável e a mesma conexão marcada.
     // O titular esperado nunca substitui a origem persistida; é apenas uma exigência
     // de igualdade no ingresso da reserva da mensalidade.
-    private async Task<(AsaasClienteVinculo Cliente, Guid? Titular)> ValidarOrigemAsync(
+    internal async Task<(AsaasClienteVinculo Cliente, Guid? Titular)> ValidarOrigemAsync(
         AsaasCobrancaVinculo registro, Guid? titularEsperado, CancellationToken ct, bool conciliacao = false)
     {
         if (registro.QuantidadeParcelas != 1 || registro.ParcelamentoAsaasId is not null)
