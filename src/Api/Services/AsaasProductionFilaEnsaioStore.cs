@@ -303,28 +303,8 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         if (atual != esperado)
             throw new InvalidOperationException("Snapshot local diverge do recibo consultivo.");
 
-        // Hash do snapshot tipado impede reobservar outra expectativa sob o mesmo lease.
-        var snapshotHash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(esperado)));
-        var existe = false;
-        await using (var select = Comando(tx, """
-            SELECT EventoId, LeaseId, Tipo, CobrancaId, PayloadHash, StatusRemoto, SnapshotHash
-            FROM dbo.AsaasProductionDecisaoEnsaio WITH (UPDLOCK,HOLDLOCK)
-            WHERE EventoId=@id;
-            """))
-        {
-            AddId(select, esperado.EventoId);
-            await using var reader = await select.ExecuteReaderAsync(ct);
-            if (await reader.ReadAsync(ct))
-            {
-                if (reader.GetString(0) != esperado.EventoId || reader.GetGuid(1) != esperado.LeaseId ||
-                    reader.GetString(2) != esperado.Tipo || reader.GetString(3) != esperado.PagamentoId ||
-                    reader.GetString(4) != esperado.PayloadHash || reader.GetString(5) != recibo.StatusRemoto ||
-                    reader.GetString(6) != snapshotHash ||
-                    await reader.ReadAsync(ct))
-                    throw new InvalidOperationException("Decisao existente nao corresponde ao recibo.");
-                existe = true;
-            }
-        }
+        var snapshotHash = HashSnapshot(esperado);
+        var existe = await ConferirDecisaoAsync(tx, esperado, recibo.StatusRemoto, snapshotHash, ct);
         if (existe)
         {
             if (!await LeaseVigenteAsync(tx, esperado.EventoId, esperado.LeaseId, ct))
@@ -349,6 +329,145 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         Add(insert, "@snapshotHash", snapshotHash, DbType.String, 64);
         if (await insert.ExecuteNonQueryAsync(ct) != 1)
             throw new InvalidOperationException("Lease expirado ou decisao nao registrada.");
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
+    private static string HashSnapshot(AsaasProductionFilaConsultaSnapshot snapshot) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(snapshot)));
+
+    private async Task<bool> ConferirDecisaoAsync(IDbContextTransaction tx,
+        AsaasProductionFilaConsultaSnapshot esperado, string status, string snapshotHash, CancellationToken ct)
+    {
+        await using var select = Comando(tx, """
+            SELECT EventoId, LeaseId, Tipo, CobrancaId, PayloadHash, StatusRemoto, SnapshotHash
+            FROM dbo.AsaasProductionDecisaoEnsaio WITH (UPDLOCK,HOLDLOCK)
+            WHERE EventoId=@id;
+            """);
+        AddId(select, esperado.EventoId);
+        await using var reader = await select.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return false;
+        if (reader.GetString(0) != esperado.EventoId || reader.GetGuid(1) != esperado.LeaseId ||
+            reader.GetString(2) != esperado.Tipo || reader.GetString(3) != esperado.PagamentoId ||
+            reader.GetString(4) != esperado.PayloadHash || reader.GetString(5) != status ||
+            reader.GetString(6) != snapshotHash || await reader.ReadAsync(ct))
+            throw new InvalidOperationException("Decisao existente nao corresponde ao recibo.");
+        return true;
+    }
+
+    private static string Operacao(string tipo) =>
+        tipo is "PAYMENT_CONFIRMED" or "PAYMENT_RECEIVED" ? "BAIXA" : "ESTORNO";
+
+    private async Task<HashSet<string>> ConferirHistoricoLedgerAsync(IDbContextTransaction tx,
+        AsaasProductionFilaConsultaSnapshot esperado, string origemTipo, Guid origemId, CancellationToken ct)
+    {
+        var local = esperado.Local;
+        var resultado = new HashSet<string>(StringComparer.Ordinal);
+        await using var select = Comando(tx, """
+            SELECT l.EventoId,l.LeaseId,l.CobrancaId,l.ReservaId,l.SolicitacaoId,l.ClienteVinculoId,
+                l.ClienteAsaasId,l.OrigemTipo,l.OrigemId,l.TitularId,l.Operacao,l.Valor,l.Meio,
+                l.PayloadHash,l.SnapshotHash,
+                d.EventoId,d.LeaseId,d.CobrancaId,d.Tipo,d.StatusRemoto,d.PayloadHash,d.SnapshotHash
+            FROM dbo.AsaasProductionLedgerEnsaio l WITH (UPDLOCK,HOLDLOCK)
+            LEFT JOIN dbo.AsaasProductionDecisaoEnsaio d WITH (UPDLOCK,HOLDLOCK) ON d.EventoId=l.EventoId
+            WHERE l.CobrancaId=@cobranca;
+            """);
+        Add(select, "@cobranca", esperado.PagamentoId, DbType.String, 100);
+        await using var reader = await select.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var operacao = reader.GetString(10);
+            var titular = reader.IsDBNull(9) ? (Guid?)null : reader.GetGuid(9);
+            // Reconfere origem/responsavel/valor e a decisao duravel que suportou cada lancamento.
+            if (reader.GetString(2) != esperado.PagamentoId || reader.GetGuid(3) != local.ReservaId ||
+                reader.GetGuid(4) != local.SolicitacaoId || reader.GetGuid(5) != local.ClienteVinculoId ||
+                reader.GetString(6) != local.ClienteAsaasId || reader.GetString(7) != origemTipo ||
+                reader.GetGuid(8) != origemId || titular != local.Titular ||
+                reader.GetDecimal(11) != local.Valor || reader.GetString(12) != local.Meio ||
+                reader.IsDBNull(15) || reader.GetString(0) != reader.GetString(15) ||
+                reader.GetGuid(1) != reader.GetGuid(16) || reader.GetString(2) != reader.GetString(17) ||
+                !AsaasEventoFinanceiroPolicy.PodeBaixar(reader.GetString(18), reader.GetString(19)) ||
+                operacao != Operacao(reader.GetString(18)) ||
+                reader.GetString(13) != reader.GetString(20) || reader.GetString(14) != reader.GetString(21) ||
+                !resultado.Add(operacao))
+                throw new InvalidOperationException("Historico de ledger sintetico divergente.");
+        }
+        if (resultado.Contains("ESTORNO") && !resultado.Contains("BAIXA"))
+            throw new InvalidOperationException("Historico sem baixa original.");
+        return resultado;
+    }
+
+    /// <summary>Ledger append-only exclusivamente da fixture GUID. Exige recibo GET e
+    /// decisao persistida, lease vigente, origem e valor atuais. Nao altera pagamentos,
+    /// baixas legadas, adesoes, carteirinhas ou estado da fila; parcial/pendente nao estorna.
+    /// </summary>
+    public async Task<bool> AplicarLedgerEnsaioAsync(AsaasProductionEventoObservation recibo,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(recibo);
+        var esperado = recibo.Snapshot;
+        var local = esperado.Local;
+        if (local.DatabaseIdentity != databaseIdentity || local.AccountIdentity != accountIdentity ||
+            !AsaasEventoFinanceiroPolicy.Conciliavel(esperado.Tipo, recibo.StatusRemoto))
+            throw new InvalidOperationException("Recibo financeiro sintetico invalido.");
+        await using var tx = await AbrirAsync(ct);
+        var atual = await LerConsultaAsync(tx, esperado.EventoId, esperado.LeaseId, ct);
+        if (atual != esperado)
+            throw new InvalidOperationException("Snapshot local diverge da decisao financeira.");
+        var snapshotHash = HashSnapshot(esperado);
+        if (!await ConferirDecisaoAsync(tx, esperado, recibo.StatusRemoto, snapshotHash, ct))
+            throw new InvalidOperationException("Decisao consultiva ainda nao persistida.");
+
+        // Em andamento ainda nao significa estorno integral; nenhum efeito neste caso.
+        if (!AsaasEventoFinanceiroPolicy.PodeBaixar(esperado.Tipo, recibo.StatusRemoto))
+        {
+            await tx.CommitAsync(ct);
+            return false;
+        }
+
+        var origemTipo = local.MensalidadeId.HasValue ? "Mensalidade" : "Adesao";
+        var origemId = local.MensalidadeId ?? local.IntencaoVendaId
+            ?? throw new InvalidOperationException("Origem de ledger sintetico invalida.");
+        var operacao = Operacao(esperado.Tipo);
+        var historico = await ConferirHistoricoLedgerAsync(tx, esperado, origemTipo, origemId, ct);
+        if (historico.Contains(operacao))
+        {
+            if (!await LeaseVigenteAsync(tx, esperado.EventoId, esperado.LeaseId, ct))
+                throw new InvalidOperationException("Lease expirado durante replay.");
+            await tx.CommitAsync(ct);
+            return false;
+        }
+        if (operacao == "ESTORNO" && !historico.Contains("BAIXA"))
+            throw new InvalidOperationException("Estorno exige baixa integral anterior.");
+
+        await using var insert = Comando(tx, """
+            INSERT INTO dbo.AsaasProductionLedgerEnsaio
+                (EventoId,LeaseId,CobrancaId,ReservaId,SolicitacaoId,ClienteVinculoId,ClienteAsaasId,
+                 OrigemTipo,OrigemId,TitularId,Operacao,Valor,Meio,PayloadHash,SnapshotHash,RegistradoEmUtc)
+            SELECT @id,@lease,@cobranca,@reserva,@solicitacao,@clienteVinculo,@cliente,
+                @origemTipo,@origemId,@titular,@operacao,@valor,@meio,@hash,@snapshotHash,SYSUTCDATETIME()
+            WHERE EXISTS (SELECT 1 FROM dbo.AsaasProductionFilaEnsaio WITH (UPDLOCK,HOLDLOCK)
+                WHERE EventoId=@id AND Estado='Reservado' AND LeaseId=@lease AND LeaseAteUtc>SYSUTCDATETIME());
+            """);
+        AddId(insert, esperado.EventoId);
+        Add(insert, "@lease", esperado.LeaseId, DbType.Guid);
+        Add(insert, "@cobranca", esperado.PagamentoId, DbType.String, 100);
+        Add(insert, "@reserva", local.ReservaId, DbType.Guid);
+        Add(insert, "@solicitacao", local.SolicitacaoId, DbType.Guid);
+        Add(insert, "@clienteVinculo", local.ClienteVinculoId, DbType.Guid);
+        Add(insert, "@cliente", local.ClienteAsaasId, DbType.String, 100);
+        Add(insert, "@origemTipo", origemTipo, DbType.String, 12);
+        Add(insert, "@origemId", origemId, DbType.Guid);
+        Add(insert, "@titular", (object?)local.Titular ?? DBNull.Value, DbType.Guid);
+        Add(insert, "@operacao", operacao, DbType.String, 10);
+        Add(insert, "@valor", local.Valor, DbType.Decimal);
+        insert.Parameters["@valor"].Precision = 18;
+        insert.Parameters["@valor"].Scale = 2;
+        Add(insert, "@meio", local.Meio, DbType.String, 20);
+        Add(insert, "@hash", esperado.PayloadHash, DbType.String, 64);
+        Add(insert, "@snapshotHash", snapshotHash, DbType.String, 64);
+        if (await insert.ExecuteNonQueryAsync(ct) != 1)
+            throw new InvalidOperationException("Lease expirado ou ledger nao registrado.");
         await tx.CommitAsync(ct);
         return true;
     }
