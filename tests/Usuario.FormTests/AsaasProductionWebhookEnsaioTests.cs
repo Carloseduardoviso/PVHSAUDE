@@ -6,11 +6,21 @@ using PVHSAUDE.Api.Services;
 
 internal static class AsaasProductionWebhookEnsaioTests
 {
-    private const string Token = "PVHSAUDE_TESTE_WEBHOOK_PRODUCTION_NAO_SECRET_2026";
-    private const string Body = """
+    internal const string Token = "PVHSAUDE_TESTE_WEBHOOK_PRODUCTION_NAO_SECRET_2026";
+    internal const string Body = """
         {"id":"evt_synthetic","event":"PAYMENT_RECEIVED","environment":"Production","payment":{"id":"pay_synthetic","environment":"Production","note":"NON_PERSISTED_SYNTHETIC"}}
         """;
 
+    // Tabela exclusivamente de fixture, sem migration/entidade/consumidor operacional.
+    internal static Task CriarTabelaRecepcaoAsync(Context fixture) =>
+        fixture.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE dbo.AsaasProductionEventoEnsaio (
+                EventoId nvarchar(150) COLLATE Latin1_General_100_CI_AS NOT NULL PRIMARY KEY,
+                Tipo nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                CobrancaId nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
+                PayloadHash char(64) COLLATE Latin1_General_100_BIN2 NOT NULL
+            );
+            """);
     public static async Task Run()
     {
         static void Check(bool ok, string label)
@@ -54,15 +64,7 @@ internal static class AsaasProductionWebhookEnsaioTests
         try
         {
             await fixture.Database.MigrateAsync();
-            // Tabela exclusivamente de fixture, sem migration/entidade/consumidor operacional.
-            await fixture.Database.ExecuteSqlRawAsync("""
-                CREATE TABLE dbo.AsaasProductionEventoEnsaio (
-                    EventoId nvarchar(150) COLLATE Latin1_General_100_CI_AS NOT NULL PRIMARY KEY,
-                    Tipo nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                    CobrancaId nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
-                    PayloadHash char(64) COLLATE Latin1_General_100_BIN2 NOT NULL
-                );
-                """);
+            await CriarTabelaRecepcaoAsync(fixture);
 
             var external = new DbContextOptionsBuilder<Context>().UseSqlServer(
                 "Server=example.invalid;Database=" + database + ";Integrated Security=True;Connect Timeout=1").Options;

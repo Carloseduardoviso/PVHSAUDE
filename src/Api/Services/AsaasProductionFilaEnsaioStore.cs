@@ -1,0 +1,225 @@
+using System.Data;
+using System.Data.Common;
+using Infra.Data.Base;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace PVHSAUDE.Api.Services;
+
+/// <summary>Lease de ensaio, nunca permissao de processamento ou efeito financeiro.</summary>
+public sealed record AsaasProductionFilaEnsaioReserva(string EventoId, Guid LeaseId,
+    DateTime LeaseAteUtc, int Tentativas);
+
+/// <summary>
+/// Fila exclusiva da fixture GUID Production, sem DI, rota ou worker. Somente controla
+/// recibos segregados; nunca consulta Asaas, executa baixa, estorno ou qualquer entrega.
+/// </summary>
+public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIdentity, Guid accountIdentity)
+{
+    private sealed record Recibo(string Id, string Tipo, string Cobranca, string Hash);
+    private sealed record Linha(Recibo Recibo, string Estado, int Tentativas, Guid? LeaseId, DateTime? LeaseAteUtc);
+
+    private static bool IdValido(string id, string prefixo, int max) =>
+        id is { Length: > 0 } && id.Length <= max && id.Length > prefixo.Length &&
+        id.StartsWith(prefixo, StringComparison.Ordinal) &&
+        id.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
+
+    private static void ExigirEvento(string id)
+    {
+        if (!IdValido(id, "evt_", 150))
+            throw new InvalidOperationException("Identificador de recibo invalido.");
+    }
+
+    private Task<IDbContextTransaction> AbrirAsync(CancellationToken ct) =>
+        new AsaasProductionReservaEnsaioStore(db, databaseIdentity, accountIdentity).AbrirAsync(ct);
+
+    private DbCommand Comando(IDbContextTransaction tx, string sql)
+    {
+        var command = db.Database.GetDbConnection().CreateCommand();
+        command.Transaction = tx.GetDbTransaction();
+        command.CommandTimeout = 10;
+        command.CommandText = sql;
+        return command;
+    }
+
+    private static void Add(DbCommand command, string nome, object value, DbType type, int? size = null)
+    {
+        var p = command.CreateParameter();
+        p.ParameterName = nome;
+        p.DbType = type;
+        if (size.HasValue) p.Size = size.Value;
+        p.Value = value;
+        command.Parameters.Add(p);
+    }
+
+    private static void AddId(DbCommand command, string id) => Add(command, "@id", id, DbType.String, 150);
+
+    private static Recibo LerRecibo(DbDataReader reader) =>
+        new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3));
+
+    private async Task<Recibo> LerReciboAsync(IDbContextTransaction tx, string id, CancellationToken ct)
+    {
+        await using var command = Comando(tx, """
+            SELECT EventoId, Tipo, CobrancaId, PayloadHash
+            FROM dbo.AsaasProductionEventoEnsaio WITH (UPDLOCK,HOLDLOCK)
+            WHERE EventoId=@id;
+            """);
+        AddId(command, id);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+            throw new InvalidOperationException("Recibo segregado nao encontrado.");
+        var recibo = LerRecibo(reader);
+        if (recibo.Id != id || !IdValido(recibo.Id, "evt_", 150) ||
+            !AsaasEventoFinanceiroPolicy.EventoSuportado(recibo.Tipo) ||
+            !IdValido(recibo.Cobranca, "pay_", 100) || recibo.Hash.Length != 64 ||
+            !recibo.Hash.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'F') ||
+            await reader.ReadAsync(ct))
+            throw new InvalidOperationException("Recibo segregado invalido.");
+        return recibo;
+    }
+
+    private async Task<Linha?> LerFilaAsync(IDbContextTransaction tx, string id, CancellationToken ct)
+    {
+        await using var command = Comando(tx, """
+            SELECT EventoId, Tipo, CobrancaId, PayloadHash, Estado, Tentativas, LeaseId, LeaseAteUtc
+            FROM dbo.AsaasProductionFilaEnsaio WITH (UPDLOCK,HOLDLOCK)
+            WHERE EventoId=@id;
+            """);
+        AddId(command, id);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return null;
+        var item = new Linha(LerRecibo(reader), reader.GetString(4), reader.GetInt32(5),
+            reader.IsDBNull(6) ? null : reader.GetGuid(6),
+            reader.IsDBNull(7) ? null : reader.GetDateTime(7));
+        if (item.Recibo.Id != id || item.Tentativas is < 0 or > 3 ||
+            item.Estado is not ("Pendente" or "Reservado" or "Concluido" or "FalhaDefinitiva") ||
+            (item.Estado == "Reservado" && (item.LeaseId is null || item.LeaseId == Guid.Empty ||
+                item.LeaseAteUtc is null || item.Tentativas == 0)) ||
+            (item.Estado != "Reservado" && (item.LeaseId is not null || item.LeaseAteUtc is not null)) ||
+            (item.Estado == "Pendente" && item.Tentativas == 3) ||
+            (item.Estado == "FalhaDefinitiva" && item.Tentativas != 3) ||
+            (item.Estado == "Concluido" && item.Tentativas == 0) ||
+            await reader.ReadAsync(ct))
+            throw new InvalidOperationException("Estado de fila invalido.");
+        return item;
+    }
+
+    private async Task<Linha?> LerFilaConferidaAsync(IDbContextTransaction tx, string id, CancellationToken ct)
+    {
+        var item = await LerFilaAsync(tx, id, ct);
+        if (item is not null && item.Recibo != await LerReciboAsync(tx, id, ct))
+            throw new InvalidOperationException("Recibo diverge do snapshot da fila.");
+        return item;
+    }
+
+    public async Task<bool> EnfileirarAsync(string id, CancellationToken ct)
+    {
+        ExigirEvento(id);
+        await using var tx = await AbrirAsync(ct);
+        var recibo = await LerReciboAsync(tx, id, ct);
+        var existente = await LerFilaConferidaAsync(tx, id, ct);
+        if (existente is not null)
+        {
+            await tx.CommitAsync(ct);
+            return false;
+        }
+
+        await using var command = Comando(tx, """
+            INSERT INTO dbo.AsaasProductionFilaEnsaio
+                (EventoId, Tipo, CobrancaId, PayloadHash, Estado, Tentativas, LeaseId,
+                 LeaseAteUtc, EnfileiradoEmUtc, AtualizadoEmUtc)
+            VALUES (@id,@tipo,@cobranca,@hash,'Pendente',0,NULL,NULL,SYSUTCDATETIME(),SYSUTCDATETIME());
+            """);
+        AddId(command, id);
+        Add(command, "@tipo", recibo.Tipo, DbType.String, 100);
+        Add(command, "@cobranca", recibo.Cobranca, DbType.String, 100);
+        Add(command, "@hash", recibo.Hash, DbType.String, 64);
+        if (await command.ExecuteNonQueryAsync(ct) != 1)
+            throw new InvalidOperationException("Fila nao inserida.");
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
+    public async Task<AsaasProductionFilaEnsaioReserva?> ReservarProximoAsync(CancellationToken ct)
+    {
+        await using var tx = await AbrirAsync(ct);
+        string? id;
+        await using (var select = Comando(tx, """
+            SELECT TOP (1) EventoId FROM dbo.AsaasProductionFilaEnsaio WITH (UPDLOCK,HOLDLOCK)
+            WHERE Estado='Pendente' ORDER BY EnfileiradoEmUtc, EventoId;
+            """))
+            id = (string?)await select.ExecuteScalarAsync(ct);
+        if (id is null)
+        {
+            await tx.CommitAsync(ct);
+            return null;
+        }
+        var item = await LerFilaConferidaAsync(tx, id, ct)
+            ?? throw new InvalidOperationException("Fila desapareceu.");
+        if (item.Estado != "Pendente" || item.Tentativas >= 3)
+            throw new InvalidOperationException("Fila nao reservavel.");
+
+        var lease = Guid.NewGuid();
+        await using var update = Comando(tx, """
+            UPDATE dbo.AsaasProductionFilaEnsaio SET Estado='Reservado', Tentativas=Tentativas+1,
+                LeaseId=@lease, LeaseAteUtc=DATEADD(SECOND,60,SYSUTCDATETIME()), AtualizadoEmUtc=SYSUTCDATETIME()
+            OUTPUT inserted.LeaseAteUtc
+            WHERE EventoId=@id AND Estado='Pendente' AND Tentativas<3;
+            """);
+        AddId(update, id);
+        Add(update, "@lease", lease, DbType.Guid);
+        if (await update.ExecuteScalarAsync(ct) is not DateTime expires)
+            throw new InvalidOperationException("Reserva de fila nao persistida.");
+        await tx.CommitAsync(ct);
+        return new(id, lease, DateTime.SpecifyKind(expires, DateTimeKind.Utc), item.Tentativas + 1);
+    }
+
+    public Task<bool> ConcluirAsync(string id, Guid lease, CancellationToken ct) =>
+        AlterarAsync(id, lease, concluir: true, recuperar: false, ct);
+
+    public Task<bool> FalharAsync(string id, Guid lease, CancellationToken ct) =>
+        AlterarAsync(id, lease, concluir: false, recuperar: false, ct);
+
+    public Task<bool> RecuperarExpiradoAsync(string id, CancellationToken ct) =>
+        AlterarAsync(id, null, concluir: false, recuperar: true, ct);
+
+    private async Task<bool> AlterarAsync(string id, Guid? lease, bool concluir, bool recuperar,
+        CancellationToken ct)
+    {
+        ExigirEvento(id);
+        if (!recuperar && (!lease.HasValue || lease.Value == Guid.Empty))
+            throw new InvalidOperationException("Lease invalido.");
+        await using var tx = await AbrirAsync(ct);
+        var item = await LerFilaConferidaAsync(tx, id, ct);
+        if (item is null || item.Estado != "Reservado" ||
+            (!recuperar && item.LeaseId != lease))
+        {
+            await tx.CommitAsync(ct);
+            return false;
+        }
+
+        // Tempo SQL, no instante da gravacao: conclusao/falha so com lease vigente;
+        // recuperacao explicita so quando expirado, nunca renova ou processa automaticamente.
+        const string vigente = """
+            UPDATE dbo.AsaasProductionFilaEnsaio SET
+                Estado=CASE WHEN @concluir=1 THEN 'Concluido' WHEN Tentativas>=3 THEN 'FalhaDefinitiva' ELSE 'Pendente' END,
+                LeaseId=NULL, LeaseAteUtc=NULL, AtualizadoEmUtc=SYSUTCDATETIME()
+            WHERE EventoId=@id AND Estado='Reservado' AND LeaseId=@lease AND LeaseAteUtc>SYSUTCDATETIME();
+            """;
+        const string expirado = """
+            UPDATE dbo.AsaasProductionFilaEnsaio SET
+                Estado=CASE WHEN Tentativas>=3 THEN 'FalhaDefinitiva' ELSE 'Pendente' END,
+                LeaseId=NULL, LeaseAteUtc=NULL, AtualizadoEmUtc=SYSUTCDATETIME()
+            WHERE EventoId=@id AND Estado='Reservado' AND LeaseId=@lease AND LeaseAteUtc<=SYSUTCDATETIME();
+            """;
+        await using var update = Comando(tx, recuperar ? expirado : vigente);
+        AddId(update, id);
+        Add(update, "@lease", item.LeaseId!.Value, DbType.Guid);
+        if (!recuperar) Add(update, "@concluir", concluir, DbType.Boolean);
+        var affected = await update.ExecuteNonQueryAsync(ct);
+        if (affected is < 0 or > 1)
+            throw new InvalidOperationException("Transicao de fila invalida.");
+        await tx.CommitAsync(ct);
+        return affected == 1;
+    }
+}
