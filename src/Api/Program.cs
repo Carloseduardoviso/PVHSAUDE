@@ -90,6 +90,11 @@ builder.Services.AddHttpClient<AsaasSandboxConsultaClient>(client => client.Time
 // O dispatcher transacional sera a unica via para uso deste cliente futuramente.
 builder.Services.AddHttpClient<AsaasSandboxOperacoesClient>(client => client.Timeout = TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+// Diagnostico Production somente leitura. Nenhum controller/worker consome este cliente.
+builder.Services.AddHttpClient<AsaasProductionConsultaClient>(client => client.Timeout = TimeSpan.FromSeconds(20))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+    { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
+    .RemoveAllLoggers();
 // Sem endpoint, job ou agendamento: apenas infraestrutura interna para homologacao.
 builder.Services.AddScoped<AsaasCobrancaReservaStore>();
 builder.Services.AddScoped<AsaasCobrancaOrquestrador>();

@@ -19,6 +19,25 @@ internal static class AsaasPersistenciaTests
 
         Reject<ArgumentException>(() => new AsaasClienteVinculo(null, null), "Asaas exige responsavel financeiro");
         Reject<ArgumentException>(() => new AsaasClienteVinculo(Guid.NewGuid(), Guid.NewGuid()), "Asaas nao mistura beneficiario e intencao");
+        var idProduction = Guid.NewGuid();
+        var clienteProduction = AsaasClienteVinculo.CriarParaAmbiente("Production", null, idProduction);
+        var cobrancaProduction = AsaasCobrancaVinculo.CriarParaAmbiente("Production", idProduction,
+            null, idProduction, 20m, new DateTime(2027, 1, 15), "PIX");
+        Check(clienteProduction.AmbienteAsaas == "Production" && clienteProduction.ClienteAsaasId is null,
+            "Novo cliente Production inicia sem vinculo externo");
+        Check(cobrancaProduction.AmbienteAsaas == "Production" && cobrancaProduction.CobrancaAsaasId is null &&
+            cobrancaProduction.Estado == "Pendente" && cobrancaProduction.ReferenciaExterna == "pvh-" + idProduction.ToString("N"),
+            "Nova reserva Production inicia pendente com referencia deterministica");
+        Reject<InvalidOperationException>(() => clienteProduction.ExigirAmbiente("Sandbox"),
+            "Cliente Production bloqueado em Sandbox");
+        Reject<InvalidOperationException>(() => cobrancaProduction.ExigirAmbiente("Sandbox"),
+            "Cobranca Production bloqueada em Sandbox");
+        Reject<ArgumentException>(() => AsaasClienteVinculo.CriarParaAmbiente("production", null, idProduction),
+            "Ambiente invalido rejeitado na fabrica de cliente");
+        Reject<ArgumentException>(() => AsaasCobrancaVinculo.CriarParaAmbiente("", idProduction, null, idProduction,
+            20m, new DateTime(2027, 1, 15), "PIX"), "Ambiente invalido rejeitado na fabrica de cobranca");
+        Reject<ArgumentException>(() => AsaasCobrancaVinculo.CriarParaAmbiente("Production", Guid.Empty, null, idProduction,
+            20m, new DateTime(2027, 1, 15), "PIX"), "Origem invalida rejeitada em Production");
         var cliente = new AsaasClienteVinculo(Guid.NewGuid(), null);
         cliente.ExigirAmbiente("Sandbox");
         Reject<InvalidOperationException>(() => cliente.ExigirAmbiente("Production"),

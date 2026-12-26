@@ -5,6 +5,8 @@ internal static class AsaasRegressaoOfflineRunner
     private static readonly (string Nome, Func<Task> Executar)[] Suites =
     [
         ("--asaas", async () => {await AsaasSandboxTests.Run(); AsaasPersistenciaTests.Run(); await AsaasOperacoesTests.Run();}),
+        ("--asaas-ambientes", () => {AsaasEnvironmentPolicyTests.Run(); return Task.CompletedTask;}),
+        ("--asaas-production-consulta", AsaasProductionConsultaClientTests.RunAsync),
         ("--asaas-sql", AsaasReservaSqlTests.Run),
         ("--asaas-webhook", AsaasWebhookTests.Run),
         ("--asaas-conciliacao", AsaasConciliacaoTests.Run),

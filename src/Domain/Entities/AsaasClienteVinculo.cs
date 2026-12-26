@@ -38,6 +38,15 @@ public sealed class AsaasClienteVinculo
         IntencaoVendaId = intencaoVendaId;
     }
 
+    /// <summary>Cria somente um novo vinculo; nunca converte registros existentes.</summary>
+    public static AsaasClienteVinculo CriarParaAmbiente(string ambiente,
+        Guid? beneficiarioId, Guid? intencaoVendaId)
+    {
+        if (ambiente is not ("Sandbox" or "Production"))
+            throw new ArgumentException("Ambiente Asaas invalido.", nameof(ambiente));
+        return new AsaasClienteVinculo(beneficiarioId, intencaoVendaId) { AmbienteAsaas = ambiente };
+    }
+
     public void VincularCliente(string clienteAsaasId)
     {
         if (string.IsNullOrWhiteSpace(clienteAsaasId) || clienteAsaasId.Length > 100)

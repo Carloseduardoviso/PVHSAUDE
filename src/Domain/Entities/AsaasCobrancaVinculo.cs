@@ -79,6 +79,16 @@ public sealed class AsaasCobrancaVinculo
         Meio = meio;
     }
 
+    /// <summary>Cria uma nova intencao segregada; nao migra ou reclassifica o legado.</summary>
+    public static AsaasCobrancaVinculo CriarParaAmbiente(string ambiente, Guid solicitacaoId,
+        Guid? mensalidadeId, Guid? intencaoVendaId, decimal valor, DateTime vencimento, string meio)
+    {
+        if (ambiente is not ("Sandbox" or "Production"))
+            throw new ArgumentException("Ambiente Asaas invalido.", nameof(ambiente));
+        return new AsaasCobrancaVinculo(solicitacaoId, mensalidadeId, intencaoVendaId, valor, vencimento, meio)
+        { AmbienteAsaas = ambiente };
+    }
+
     public void ExigirAmbiente(string ambiente)
     {
         if (!string.Equals(AmbienteAsaas, ambiente, StringComparison.Ordinal))

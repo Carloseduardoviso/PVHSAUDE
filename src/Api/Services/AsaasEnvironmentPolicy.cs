@@ -37,6 +37,9 @@ public static class AsaasEnvironmentPolicy
         if (environment is not (Sandbox or Production))
             throw new InvalidOperationException("Asaas:Environment deve ser Sandbox ou Production.");
 
+        if (config.GetValue<bool>("Asaas:Production:ReadOnlyProbeEnabled") && environment != Production)
+            throw new InvalidOperationException("Diagnostico Production nao pode operar em Sandbox.");
+
         var legacy = config["Asaas:ApiKey"];
         var sandbox = config["Asaas:Sandbox:ApiKey"];
         var production = config["Asaas:Production:ApiKey"];
