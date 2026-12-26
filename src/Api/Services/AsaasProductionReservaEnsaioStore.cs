@@ -200,16 +200,62 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
         return true;
     }
 
+    /// <summary>Cria ticket avulso exclusivamente de ensaio, uma vez por reserva duravel.
+    /// Nunca chama transporte dentro da transacao ou concede permissao de envio real.</summary>
+    public async Task<AsaasProductionEmissaoEnsaioTicket?> PrepararEmissaoSimuladaAsync(
+        Guid solicitacao, CancellationToken ct)
+    {
+        if (solicitacao == Guid.Empty) throw new ArgumentException("Solicitacao invalida.");
+        await using var tx = await AbrirAsync(ct);
+        var registro = await db.AsaasCobrancas.SingleOrDefaultAsync(x => x.SolicitacaoId == solicitacao, ct)
+            ?? throw new InvalidOperationException("Reserva Production nao encontrada.");
+        registro.ExigirAmbiente(AsaasEnvironmentPolicy.Production);
+        if (registro.Estado == "ReconciliacaoPendente" && registro.CobrancaAsaasId is null)
+        {
+            await tx.CommitAsync(ct);
+            return null;
+        }
+        if (registro.Estado != "Pendente")
+            throw new InvalidOperationException("Reserva Production nao permite novo ticket.");
+        var (cliente, titular) = await ValidarOrigemAsync(registro, null, ct);
+        var payload = AsaasCobrancaAvulsaPayloadPolicy.PrepararProduction(registro, cliente, titular);
+        registro.MarcarResultadoIncerto();
+        await db.SaveChangesAsync(ct);
+        var expectativa = new AsaasProductionReferenceExpectation(databaseIdentity, accountIdentity,
+            registro.Id, registro.SolicitacaoId, registro.MensalidadeId, registro.IntencaoVendaId,
+            cliente.Id, titular, payload.Customer, registro.ReferenciaExterna, registro.Valor,
+            registro.Vencimento, registro.Meio, registro.AtualizadoEmUtc);
+        await tx.CommitAsync(ct);
+        return new(expectativa, payload);
+    }
     /// <summary>
     /// Ensaio de vinculo idempotente: consome somente recibo emitido pelo cliente de leitura,
     /// nao confere baixa, permissao de envio ou aprovacao financeira. O HTTP deve ter terminado
     /// antes desta transacao; a expectativa local e revalidada sob a trava e o marcador SQL.
     /// </summary>
-    public async Task<AsaasProductionReferenceOutcome> ConciliarResultadoAsync(Guid solicitacao,
+    public Task<AsaasProductionReferenceOutcome> ConciliarResultadoAsync(Guid solicitacao,
         AsaasProductionReferenceObservation observacao, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(observacao);
-        var esperado = observacao.Expectativa;
+        return VincularResultadoAsync(solicitacao, observacao.Expectativa, observacao.Resultado,
+            observacao.PagamentoId, observacao.Status, ct);
+    }
+
+    /// <summary>Vinculo exclusivamente simulado, com recibo distinto do GET consultivo.</summary>
+    public Task<AsaasProductionReferenceOutcome> VincularEmissaoSimuladaAsync(Guid solicitacao,
+        AsaasProductionEmissaoObservation observacao, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(observacao);
+        if (observacao.Status != "PENDING")
+            throw new InvalidOperationException("Status de emissao sintetica invalido.");
+        return VincularResultadoAsync(solicitacao, observacao.Expectativa,
+            AsaasProductionReferenceOutcome.CorrespondenciaUnica, observacao.PagamentoId, observacao.Status, ct);
+    }
+
+    private async Task<AsaasProductionReferenceOutcome> VincularResultadoAsync(Guid solicitacao,
+        AsaasProductionReferenceExpectation esperado, AsaasProductionReferenceOutcome resultado,
+        string? pagamentoId, string? status, CancellationToken ct)
+    {
         if (solicitacao == Guid.Empty || esperado.SolicitacaoId != solicitacao ||
             esperado.DatabaseIdentity != databaseIdentity || esperado.AccountIdentity != accountIdentity)
             throw new InvalidOperationException("Recibo nao corresponde ao ensaio Production.");
@@ -230,18 +276,17 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
             titular != esperado.Titular)
             throw new InvalidOperationException("Responsavel persistido diverge do recibo consultivo.");
 
-        var pagamentoId = observacao.PagamentoId;
         var incerto = registro.Estado == "ReconciliacaoPendente" && registro.CobrancaAsaasId is null &&
             registro.AtualizadoEmUtc == esperado.AtualizadoEmUtc;
-        if (observacao.Resultado == AsaasProductionReferenceOutcome.AusenciaInconclusiva)
+        if (resultado == AsaasProductionReferenceOutcome.AusenciaInconclusiva)
         {
-            if (!incerto || pagamentoId is not null || observacao.Status is not null)
+            if (!incerto || pagamentoId is not null || status is not null)
                 throw new InvalidOperationException("Ausencia nao modifica reserva vinculada ou divergente.");
             await tx.CommitAsync(ct);
-            return observacao.Resultado;
+            return resultado;
         }
-        if (observacao.Resultado != AsaasProductionReferenceOutcome.CorrespondenciaUnica ||
-            pagamentoId is null || observacao.Status is null ||
+        if (resultado != AsaasProductionReferenceOutcome.CorrespondenciaUnica ||
+            pagamentoId is null || status is null ||
             await db.AsaasCobrancas.AnyAsync(x => x.Id != registro.Id && x.CobrancaAsaasId == pagamentoId, ct))
             throw new InvalidOperationException("Identificador externo ausente ou ja vinculado.");
 
@@ -249,13 +294,13 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
         if (registro.Estado == "Criada" && registro.CobrancaAsaasId == pagamentoId)
         {
             await tx.CommitAsync(ct);
-            return observacao.Resultado;
+            return resultado;
         }
         if (!incerto)
             throw new InvalidOperationException("Reserva Production nao admite este vinculo.");
         registro.VincularCobranca(pagamentoId);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return observacao.Resultado;
+        return resultado;
     }
 }
