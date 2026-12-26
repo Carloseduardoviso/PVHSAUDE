@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.Extensions.Configuration;
@@ -11,8 +12,30 @@ namespace Infra.Data.Base;
 // environment variables or user secrets to override the connection string.
 public sealed class ContextDesignFactory : IDesignTimeDbContextFactory<Context>
 {
+    private const string SchemaEnsaio = "--asaas-production-schema-ensaio";
+
     public Context CreateDbContext(string[] args)
     {
+        // Seletor deliberado de scaffolding/fixture. Nao le appsettings, variaveis
+        // de conexao ou user secrets; seletores semelhantes mas invalidos falham.
+        if (args.Any(x => x.StartsWith(SchemaEnsaio, StringComparison.OrdinalIgnoreCase)))
+        {
+            const string prefix = "PVHSAUDE_AsaasProductionTeste_";
+            if (args.Length != 2 || args[0] != SchemaEnsaio ||
+                !args[1].StartsWith(prefix, StringComparison.Ordinal) ||
+                !Guid.TryParseExact(args[1][prefix.Length..], "N", out var guid) || guid == Guid.Empty)
+                throw new InvalidOperationException("Schema de ensaio exige LocalDB GUID descartavel.");
+            var isolated = new SqlConnectionStringBuilder
+            {
+                DataSource = @"(localdb)\MSSQLLocalDB",
+                InitialCatalog = args[1],
+                IntegratedSecurity = true,
+                TrustServerCertificate = true,
+                ConnectTimeout = 20
+            };
+            var isolatedOptions = new DbContextOptionsBuilder<Context>().UseSqlServer(isolated.ConnectionString).Options;
+            return new Context(isolatedOptions, new DesignAccount());
+        }
         var environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
             ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
             ?? "Development";

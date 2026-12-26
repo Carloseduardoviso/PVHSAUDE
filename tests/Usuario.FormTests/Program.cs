@@ -66,6 +66,8 @@ if (args.Contains("--asaas-production-fila-ensaio")) { await AsaasProductionFila
 if (args.Contains("--asaas-production-evento-decisao-ensaio")) { await AsaasProductionEventoDecisaoEnsaioTests.Run(); return; }
 if (args.Contains("--asaas-production-ledger-ensaio")) { await AsaasProductionEventoDecisaoEnsaioTests.Run(ledger: true); return; }
 if (args.Contains("--asaas-production-fluxo-ensaio")) { await AsaasProductionFluxoEnsaioTests.Run(); return; }
+if (args.Contains("--asaas-production-schema-guard")) { AsaasProductionSchemaTests.RunGuard(); return; }
+if (args.Contains("--asaas-production-schema-sql")) { await AsaasProductionSchemaTests.Run(); return; }
 if (args.Contains("--asaas-production-emissao-ensaio")) { await AsaasProductionEmissaoEnsaioTests.Run(); return; }
 if (args.Contains("--asaas-sql")) { await AsaasReservaSqlTests.Run(); return; }
 if (args.Contains("--asaas")) { await AsaasSandboxTests.Run(); AsaasPersistenciaTests.Run(); await AsaasOperacoesTests.Run(); return; }

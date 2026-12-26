@@ -38,6 +38,10 @@ namespace Infra.Data.Base
         public DbSet<AsaasAssinaturaControle> AsaasAssinaturas { get; set; } = null!;
         public DbSet<AsaasParcelaControle> AsaasParcelas { get; set; } = null!;
         public DbSet<AsaasEventoWebhook> AsaasEventos { get; set; } = null!;
+        public DbSet<AsaasProductionEvento> AsaasProductionEventos { get; set; } = null!;
+        public DbSet<AsaasProductionFila> AsaasProductionFilas { get; set; } = null!;
+        public DbSet<AsaasProductionDecisao> AsaasProductionDecisoes { get; set; } = null!;
+        public DbSet<AsaasProductionLedger> AsaasProductionLedgers { get; set; } = null!;
         public DbSet<AsaasEventoRecepcao> AsaasEventosRecepcao { get; set; } = null!;
         public DbSet<AsaasEventoFila> AsaasEventosFila { get; set; } = null!;
         public DbSet<AsaasWebhookDecisaoAuditoria> AsaasWebhookDecisoesAuditoria { get; set; } = null!;

@@ -637,6 +637,362 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasProductionDecisao", b =>
+                {
+                    b.Property<string>("EventoId")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("AmbienteAsaas")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("CobrancaId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("ContaAsaasIdentidade")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContextHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength()
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("DatabaseIdentity")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LeaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength()
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTime>("RegistradoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SnapshotHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength()
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("StatusRemoto")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Tentativa")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("EventoId");
+
+                    b.ToTable("AsaasProductionDecisao", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AsaasProductionDecisao_Hashes", "LEN([PayloadHash])=64 AND [PayloadHash] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9A-F]%' AND LEN([SnapshotHash])=64 AND [SnapshotHash] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9A-F]%' AND LEN([ContextHash])=64 AND [ContextHash] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9A-F]%'");
+
+                            t.HasCheckConstraint("CK_AsaasProductionDecisao_Identidade", "[AmbienteAsaas]='Production' AND [DatabaseIdentity]<>'00000000-0000-0000-0000-000000000000' AND [ContaAsaasIdentidade]<>'00000000-0000-0000-0000-000000000000' AND [DatabaseIdentity]<>[ContaAsaasIdentidade]");
+
+                            t.HasCheckConstraint("CK_AsaasProductionDecisao_Ids", "[EventoId] COLLATE Latin1_General_100_BIN2 LIKE 'evt[_]%' AND LEN([EventoId])>4 AND DATALENGTH([EventoId])=2*LEN([EventoId]) AND [EventoId] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^-A-Za-z0-9_]%' AND [CobrancaId] COLLATE Latin1_General_100_BIN2 LIKE 'pay[_]%' AND LEN([CobrancaId])>4 AND DATALENGTH([CobrancaId])=2*LEN([CobrancaId]) AND [CobrancaId] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^-A-Za-z0-9_]%'");
+
+                            t.HasCheckConstraint("CK_AsaasProductionDecisao_Lease", "[LeaseId]<>'00000000-0000-0000-0000-000000000000' AND [Tentativa] BETWEEN 1 AND 3");
+
+                            t.HasCheckConstraint("CK_AsaasProductionDecisao_Status", "([Tipo]='PAYMENT_RECEIVED' AND [StatusRemoto]='RECEIVED') OR\n([Tipo]='PAYMENT_CONFIRMED' AND [StatusRemoto] IN ('CONFIRMED','RECEIVED')) OR\n([Tipo]='PAYMENT_REFUNDED' AND [StatusRemoto]='REFUNDED') OR\n([Tipo]='PAYMENT_REFUND_IN_PROGRESS' AND [StatusRemoto] IN ('REFUND_REQUESTED','REFUNDED'))");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasProductionEvento", b =>
+                {
+                    b.Property<string>("EventoId")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("AmbienteAsaas")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("CobrancaId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("ContaAsaasIdentidade")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DatabaseIdentity")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength()
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTime>("RecebidoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("EventoId");
+
+                    b.HasIndex("ContaAsaasIdentidade", "RecebidoEmUtc");
+
+                    b.ToTable("AsaasProductionEvento", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AsaasProductionEvento_Identidade", "[AmbienteAsaas]='Production' AND [DatabaseIdentity]<>'00000000-0000-0000-0000-000000000000' AND [ContaAsaasIdentidade]<>'00000000-0000-0000-0000-000000000000' AND [DatabaseIdentity]<>[ContaAsaasIdentidade]");
+
+                            t.HasCheckConstraint("CK_AsaasProductionEvento_Ids", "[EventoId] COLLATE Latin1_General_100_BIN2 LIKE 'evt[_]%' AND LEN([EventoId])>4 AND DATALENGTH([EventoId])=2*LEN([EventoId]) AND [EventoId] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^-A-Za-z0-9_]%' AND [CobrancaId] COLLATE Latin1_General_100_BIN2 LIKE 'pay[_]%' AND LEN([CobrancaId])>4 AND DATALENGTH([CobrancaId])=2*LEN([CobrancaId]) AND [CobrancaId] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^-A-Za-z0-9_]%'");
+
+                            t.HasCheckConstraint("CK_AsaasProductionEvento_TipoHash", "[Tipo] IN ('PAYMENT_RECEIVED','PAYMENT_CONFIRMED','PAYMENT_REFUNDED','PAYMENT_REFUND_IN_PROGRESS') AND LEN([PayloadHash])=64 AND [PayloadHash] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9A-F]%'");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasProductionFila", b =>
+                {
+                    b.Property<string>("EventoId")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("AmbienteAsaas")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTime>("AtualizadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CobrancaId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("ContaAsaasIdentidade")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DatabaseIdentity")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("EnfileiradoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("nvarchar(25)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<bool>("ExigeLedger")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LeaseAteUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("LeaseConclusaoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("LeaseDecisaoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("LeaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength()
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Tentativas")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("EventoId");
+
+                    b.HasIndex("Estado", "LeaseAteUtc");
+
+                    b.HasIndex("Estado", "EnfileiradoEmUtc", "EventoId");
+
+                    b.ToTable("AsaasProductionFila", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AsaasProductionFila_EstadoLease", "[ExigeLedger]=1 AND [Tentativas] BETWEEN 0 AND 3 AND\n(([Estado]='Pendente' AND [Tentativas]<3 AND [LeaseId] IS NULL AND [LeaseAteUtc] IS NULL) OR\n ([Estado]='Reservado' AND [Tentativas]>0 AND [LeaseId] IS NOT NULL AND [LeaseId]<>'00000000-0000-0000-0000-000000000000' AND [LeaseAteUtc] IS NOT NULL) OR\n ([Estado]='Concluido' AND [Tentativas]>0 AND [LeaseId] IS NULL AND [LeaseAteUtc] IS NULL) OR\n ([Estado]='FalhaDefinitiva' AND [Tentativas]=3 AND [LeaseId] IS NULL AND [LeaseAteUtc] IS NULL)) AND\n(([Estado]='Concluido' AND [LeaseConclusaoId] IS NOT NULL AND [LeaseDecisaoId] IS NOT NULL AND\n  [LeaseConclusaoId]<>'00000000-0000-0000-0000-000000000000' AND [LeaseDecisaoId]<>'00000000-0000-0000-0000-000000000000') OR\n ([Estado]<>'Concluido' AND [LeaseConclusaoId] IS NULL AND [LeaseDecisaoId] IS NULL))");
+
+                            t.HasCheckConstraint("CK_AsaasProductionFila_Identidade", "[AmbienteAsaas]='Production' AND [DatabaseIdentity]<>'00000000-0000-0000-0000-000000000000' AND [ContaAsaasIdentidade]<>'00000000-0000-0000-0000-000000000000' AND [DatabaseIdentity]<>[ContaAsaasIdentidade]");
+
+                            t.HasCheckConstraint("CK_AsaasProductionFila_Ids", "[EventoId] COLLATE Latin1_General_100_BIN2 LIKE 'evt[_]%' AND LEN([EventoId])>4 AND DATALENGTH([EventoId])=2*LEN([EventoId]) AND [EventoId] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^-A-Za-z0-9_]%' AND [CobrancaId] COLLATE Latin1_General_100_BIN2 LIKE 'pay[_]%' AND LEN([CobrancaId])>4 AND DATALENGTH([CobrancaId])=2*LEN([CobrancaId]) AND [CobrancaId] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^-A-Za-z0-9_]%'");
+
+                            t.HasCheckConstraint("CK_AsaasProductionFila_TipoHash", "[Tipo] IN ('PAYMENT_RECEIVED','PAYMENT_CONFIRMED','PAYMENT_REFUNDED','PAYMENT_REFUND_IN_PROGRESS') AND LEN([PayloadHash])=64 AND [PayloadHash] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9A-F]%'");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasProductionLedger", b =>
+                {
+                    b.Property<string>("EventoId")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("AmbienteAsaas")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("ClienteAsaasId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("ClienteVinculoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CobrancaId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<Guid>("ContaAsaasIdentidade")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DatabaseIdentity")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LeaseAplicacaoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LeaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Meio")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Operacao")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("OrigemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OrigemTipo")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength()
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTime>("RegistradoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("ReservaId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SnapshotHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength()
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("SolicitacaoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("TitularId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("EventoId");
+
+                    b.HasAlternateKey("EventoId", "AmbienteAsaas", "DatabaseIdentity", "ContaAsaasIdentidade");
+
+                    b.HasIndex("ReservaId", "Operacao")
+                        .IsUnique();
+
+                    b.HasIndex("ContaAsaasIdentidade", "CobrancaId", "Operacao")
+                        .IsUnique();
+
+                    b.ToTable("AsaasProductionLedger", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AsaasProductionLedger_Hashes", "LEN([PayloadHash])=64 AND [PayloadHash] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9A-F]%' AND LEN([SnapshotHash])=64 AND [SnapshotHash] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9A-F]%'");
+
+                            t.HasCheckConstraint("CK_AsaasProductionLedger_Identidade", "[AmbienteAsaas]='Production' AND [DatabaseIdentity]<>'00000000-0000-0000-0000-000000000000' AND [ContaAsaasIdentidade]<>'00000000-0000-0000-0000-000000000000' AND [DatabaseIdentity]<>[ContaAsaasIdentidade]");
+
+                            t.HasCheckConstraint("CK_AsaasProductionLedger_Ids", "[EventoId] COLLATE Latin1_General_100_BIN2 LIKE 'evt[_]%' AND LEN([EventoId])>4 AND DATALENGTH([EventoId])=2*LEN([EventoId]) AND [EventoId] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^-A-Za-z0-9_]%' AND [CobrancaId] COLLATE Latin1_General_100_BIN2 LIKE 'pay[_]%' AND LEN([CobrancaId])>4 AND DATALENGTH([CobrancaId])=2*LEN([CobrancaId]) AND [CobrancaId] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^-A-Za-z0-9_]%' AND [ClienteAsaasId] COLLATE Latin1_General_100_BIN2 LIKE 'cus[_]%' AND LEN([ClienteAsaasId])>4 AND DATALENGTH([ClienteAsaasId])=2*LEN([ClienteAsaasId]) AND [ClienteAsaasId] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^-A-Za-z0-9_]%'");
+
+                            t.HasCheckConstraint("CK_AsaasProductionLedger_Lease", "[LeaseId]<>'00000000-0000-0000-0000-000000000000' AND [LeaseAplicacaoId]<>'00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_AsaasProductionLedger_Origem", "[ReservaId]<>'00000000-0000-0000-0000-000000000000' AND\n[SolicitacaoId]<>'00000000-0000-0000-0000-000000000000' AND\n[ClienteVinculoId]<>'00000000-0000-0000-0000-000000000000' AND\n[OrigemId]<>'00000000-0000-0000-0000-000000000000' AND\n(([OrigemTipo]='Adesao' AND [TitularId] IS NULL) OR\n ([OrigemTipo]='Mensalidade' AND [TitularId] IS NOT NULL AND [TitularId]<>'00000000-0000-0000-0000-000000000000'))");
+
+                            t.HasCheckConstraint("CK_AsaasProductionLedger_Valor", "[Valor]>0 AND [Operacao] IN ('BAIXA','ESTORNO') AND [Meio] IN ('PIX','BOLETO','CREDIT_CARD')");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasWebhookDecisaoAuditoria", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1930,6 +2286,36 @@ namespace PVHSAUDE.Infra.Data.Migrations
                     b.HasOne("PVHSAUDE.Domain.Entities.AsaasCobrancaVinculo", null)
                         .WithMany()
                         .HasForeignKey("AsaasCobrancaVinculoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasProductionDecisao", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.AsaasProductionFila", null)
+                        .WithOne()
+                        .HasForeignKey("PVHSAUDE.Domain.Entities.AsaasProductionDecisao", "EventoId", "AmbienteAsaas", "DatabaseIdentity", "ContaAsaasIdentidade")
+                        .HasPrincipalKey("PVHSAUDE.Domain.Entities.AsaasProductionFila", "EventoId", "AmbienteAsaas", "DatabaseIdentity", "ContaAsaasIdentidade")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasProductionFila", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.AsaasProductionEvento", null)
+                        .WithOne()
+                        .HasForeignKey("PVHSAUDE.Domain.Entities.AsaasProductionFila", "EventoId", "AmbienteAsaas", "DatabaseIdentity", "ContaAsaasIdentidade")
+                        .HasPrincipalKey("PVHSAUDE.Domain.Entities.AsaasProductionEvento", "EventoId", "AmbienteAsaas", "DatabaseIdentity", "ContaAsaasIdentidade")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PVHSAUDE.Domain.Entities.AsaasProductionLedger", b =>
+                {
+                    b.HasOne("PVHSAUDE.Domain.Entities.AsaasProductionDecisao", null)
+                        .WithOne()
+                        .HasForeignKey("PVHSAUDE.Domain.Entities.AsaasProductionLedger", "EventoId", "AmbienteAsaas", "DatabaseIdentity", "ContaAsaasIdentidade")
+                        .HasPrincipalKey("PVHSAUDE.Domain.Entities.AsaasProductionDecisao", "EventoId", "AmbienteAsaas", "DatabaseIdentity", "ContaAsaasIdentidade")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
