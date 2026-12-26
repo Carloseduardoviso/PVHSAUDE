@@ -38,7 +38,7 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
             throw new InvalidOperationException("Ensaio Production exige LocalDB descartavel sem credenciais.");
     }
 
-    private async Task<IDbContextTransaction> AbrirAsync(CancellationToken ct)
+    internal async Task<IDbContextTransaction> AbrirAsync(CancellationToken ct)
     {
         ExigirBanco();
         var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);

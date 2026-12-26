@@ -37,8 +37,7 @@ public sealed class AsaasWebhookInbox(Context db, IConfiguration config)
             throw new ArgumentException("Payload invalido.", nameof(payload));
         var eventoId = LerString(payload, "id", 150);
         var tipo = LerString(payload, "event", 100);
-        if (tipo is not ("PAYMENT_RECEIVED" or "PAYMENT_CONFIRMED" or
-            "PAYMENT_REFUNDED" or "PAYMENT_REFUND_IN_PROGRESS"))
+        if (!AsaasEventoFinanceiroPolicy.EventoSuportado(tipo))
             throw new ArgumentException("Evento fora do escopo financeiro suportado.", nameof(payload));
         if (!payload.TryGetProperty("payment", out var pagamento) ||
             pagamento.ValueKind != JsonValueKind.Object)

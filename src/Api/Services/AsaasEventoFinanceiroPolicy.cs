@@ -6,6 +6,10 @@ namespace PVHSAUDE.Api.Services;
 /// </summary>
 public static class AsaasEventoFinanceiroPolicy
 {
+    public static bool EventoSuportado(string tipoEvento) =>
+        tipoEvento is "PAYMENT_RECEIVED" or "PAYMENT_CONFIRMED" or
+            "PAYMENT_REFUNDED" or "PAYMENT_REFUND_IN_PROGRESS";
+
     public static bool Conciliavel(string tipoEvento, string? statusRemoto) => tipoEvento switch
     {
         "PAYMENT_CONFIRMED" => statusRemoto is "CONFIRMED" or "RECEIVED",
