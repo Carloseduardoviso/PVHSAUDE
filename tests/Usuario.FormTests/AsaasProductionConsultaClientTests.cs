@@ -16,18 +16,19 @@ internal static class AsaasProductionConsultaClientTests
         """.Replace("REFERENCE", Reference, StringComparison.Ordinal);
 
     private sealed class FakeHandler(string account, string payment,
-        HttpStatusCode firstStatus = HttpStatusCode.OK) : HttpMessageHandler
+        HttpStatusCode firstStatus = HttpStatusCode.OK, string expectedPaymentPath = "payments/pay_synthetic",
+        HttpStatusCode paymentStatus = HttpStatusCode.OK) : HttpMessageHandler
     {
         public int Calls { get; private set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            var expect = ++Calls == 1 ? "myAccount/status/" : "payments/pay_synthetic";
+            var expect = ++Calls == 1 ? "myAccount/status/" : expectedPaymentPath;
             if (Calls > 2 || request.Method != HttpMethod.Get || request.Content is not null ||
                 request.RequestUri?.AbsoluteUri != "https://api.asaas.com/v3/" + expect ||
                 !request.Headers.TryGetValues("access_token", out var keys) || keys.Single() != Key)
                 throw new Exception("FAIL: unexpected request");
-            return Task.FromResult(new HttpResponseMessage(Calls == 1 ? firstStatus : HttpStatusCode.OK)
+            return Task.FromResult(new HttpResponseMessage(Calls == 1 ? firstStatus : paymentStatus)
             {
                 Content = new StringContent(Calls == 1 ? account : payment, Encoding.UTF8, "application/json")
             });
@@ -123,5 +124,128 @@ internal static class AsaasProductionConsultaClientTests
         await Check("Registro excluido recusado", false, 2, payment: Payment.Replace("false", "true"));
         await Check("Registro ambiguo recusado", false, 2, payment: Payment.Replace("{", "{\"id\":\"pay_other\","));
         await Check("Status ausente recusado", false, 2, payment: Payment.Replace("\"RECEIVED\"", "null"));
+
+        // Conciliação por referência observa um resultado incerto sem alterar o registro.
+        static string Page(params string[] items) =>
+            "{\"object\":\"list\",\"hasMore\":false,\"totalCount\":" + items.Length +
+            ",\"limit\":2,\"offset\":0,\"data\":[" + string.Join(",", items) + "]}";
+        var page = Page(Payment);
+        var found = AsaasProductionReferenceOutcome.CorrespondenciaUnica;
+        var absent = AsaasProductionReferenceOutcome.AusenciaInconclusiva;
+
+        async Task CheckReference(string label, AsaasProductionReferenceOutcome? expected, int calls,
+            string? response = null, string? account = null, string estado = "ReconciliacaoPendente",
+            string ambienteCobranca = "Production", string ambienteCliente = "Production",
+            bool mensalidade = false, bool titularConfirmado = false, bool clienteDivergente = false,
+            Action<Dictionary<string, string?>>? modify = null, HttpStatusCode paymentStatus = HttpStatusCode.OK,
+            string? clienteId = "cus_synthetic", string meio = "PIX", bool parcelada = false)
+        {
+            var values = Values();
+            modify?.Invoke(values);
+            using var handler = new FakeHandler(account ?? Account, response ?? page,
+                expectedPaymentPath: "payments?externalReference=" + Reference + "&limit=2&offset=0",
+                paymentStatus: paymentStatus);
+            using var http = new HttpClient(handler);
+            var client = new AsaasProductionConsultaClient(http,
+                new ConfigurationBuilder().AddInMemoryCollection(values).Build());
+            var solicitacao = Guid.ParseExact(Reference[4..], "N");
+            var titular = Guid.NewGuid();
+            var cobranca = AsaasCobrancaVinculo.CriarParaAmbiente(ambienteCobranca, solicitacao,
+                mensalidade ? Guid.NewGuid() : null, mensalidade ? null : solicitacao,
+                12.34m, new DateTime(2027, 1, 15), meio);
+            if (parcelada) cobranca.ConfigurarParcelamento(2, 12.34m, 12.34m, "ficticia");
+            if (estado == "ReconciliacaoPendente") cobranca.MarcarResultadoIncerto();
+            if (estado == "Criada") cobranca.VincularCobranca("pay_already_bound");
+            var responsavel = AsaasClienteVinculo.CriarParaAmbiente(ambienteCliente,
+                mensalidade ? (clienteDivergente ? Guid.NewGuid() : titular) : null,
+                mensalidade ? null : (clienteDivergente ? Guid.NewGuid() : solicitacao));
+            if (clienteId is not null) responsavel.VincularCliente(clienteId);
+            var originalEstado = cobranca.Estado;
+            var originalId = cobranca.CobrancaAsaasId;
+            var originalAtualizacao = cobranca.AtualizadoEmUtc;
+
+            AsaasProductionReferenceObservation? result = null;
+            var rejected = false;
+            try
+            {
+                result = await client.BuscarResultadoIncertoAsync(cobranca, responsavel,
+                    CancellationToken.None, titularConfirmado ? titular : null);
+            }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException or
+                System.Text.Json.JsonException or HttpRequestException)
+            {
+                rejected = true;
+            }
+            if (handler.Calls != calls || (expected is null ? !rejected : rejected) ||
+                (expected is not null && result?.Resultado != expected) ||
+                (expected == absent && (result?.PagamentoId is not null || result?.Status is not null)) ||
+                (expected == found && (result?.PagamentoId != "pay_synthetic" ||
+                    result.Status != (response?.Contains("\"PENDING\"", StringComparison.Ordinal) == true ? "PENDING" :
+                        response?.Contains("\"REFUNDED\"", StringComparison.Ordinal) == true ? "REFUNDED" : "RECEIVED"))) ||
+                cobranca.Estado != originalEstado || cobranca.CobrancaAsaasId != originalId ||
+                cobranca.AtualizadoEmUtc != originalAtualizacao)
+                throw new Exception("FAIL: " + label);
+            Console.WriteLine("PASS: " + label);
+        }
+
+        await CheckReference("Referencia unica observada sem atualizar reserva", found, 2);
+        await CheckReference("Ausencia em listagem completa e inconclusiva, nao autoriza reenvio", absent, 2, response: Page());
+        await CheckReference("Observacao PENDING nao constitui baixa", found, 2,
+            response: Page(Payment.Replace("RECEIVED", "PENDING")));
+        await CheckReference("Observacao REFUNDED nao constitui estorno", found, 2,
+            response: Page(Payment.Replace("RECEIVED", "REFUNDED")));
+        await CheckReference("Mensalidade de titular confirmado permite busca", found, 2,
+            mensalidade: true, titularConfirmado: true);
+        await CheckReference("Mensalidade sem titular confirmado bloqueia busca", null, 0, mensalidade: true);
+        await CheckReference("Mensalidade de outro titular bloqueia busca", null, 0,
+            mensalidade: true, titularConfirmado: true, clienteDivergente: true);
+        await CheckReference("Adesao com cliente de outra origem bloqueada", null, 0, clienteDivergente: true);
+        await CheckReference("Reserva Sandbox bloqueada na busca", null, 0, ambienteCobranca: "Sandbox");
+        await CheckReference("Cliente Sandbox bloqueado na busca", null, 0, ambienteCliente: "Sandbox");
+        await CheckReference("Cliente sem identificador remoto bloqueado", null, 0, clienteId: null);
+        await CheckReference("Cliente com id invalido bloqueado", null, 0, clienteId: "pay_wrong_prefix");
+        await CheckReference("Reserva Pendente nao representa tentativa incerta", null, 0, estado: "Pendente");
+        await CheckReference("Reserva ja vinculada exige consulta por id", null, 0, estado: "Criada");
+        await CheckReference("Busca avulsa nao aceita reserva de parcelamento", null, 0, meio: "CREDIT_CARD", parcelada: true);
+        await CheckReference("Busca sem opt-in bloqueada", null, 0,
+            modify: v => v["Asaas:Production:ReadOnlyProbeEnabled"] = "false");
+        await CheckReference("Busca com Production ativa bloqueada", null, 0,
+            modify: v => v["Asaas:Enabled"] = "true");
+        await CheckReference("Busca valida conta antes da lista", null, 1,
+            account: Account.Replace("account_synthetic", "account_other"));
+        await CheckReference("Conta nao aprovada bloqueia busca", null, 1, account: Account.Replace("APPROVED", "PENDING"));
+        await CheckReference("Resposta HTTP 404 nao prova ausencia", null, 2, paymentStatus: HttpStatusCode.NotFound);
+        await CheckReference("Redirect nao prova ausencia", null, 2, paymentStatus: HttpStatusCode.Redirect);
+        await CheckReference("Resultado duplicado rejeitado mesmo com mesmo id", null, 2, response: Page(Payment, Payment));
+        await CheckReference("Dois pagamentos distintos para referencia rejeitados", null, 2,
+            response: Page(Payment, Payment.Replace("pay_synthetic", "pay_other")));
+        await CheckReference("Pagina com mais resultados rejeitada", null, 2,
+            response: page.Replace("\"hasMore\":false", "\"hasMore\":true"));
+        await CheckReference("Pagina vazia com mais resultados nunca prova ausencia", null, 2,
+            response: Page().Replace("\"hasMore\":false", "\"hasMore\":true"));
+        await CheckReference("Flag hasMore ausente rejeitada", null, 2, response: page.Replace("\"hasMore\":false,", ""));
+        await CheckReference("Flag hasMore textual rejeitada", null, 2, response: page.Replace("\"hasMore\":false", "\"hasMore\":\"false\""));
+        await CheckReference("Offset divergente rejeitado", null, 2, response: page.Replace("\"offset\":0", "\"offset\":1"));
+        await CheckReference("Limite divergente rejeitado", null, 2, response: page.Replace("\"limit\":2", "\"limit\":1"));
+        await CheckReference("Contagem divergente rejeitada", null, 2, response: page.Replace("\"totalCount\":1", "\"totalCount\":2"));
+        await CheckReference("Contagem ausente rejeitada", null, 2, response: page.Replace("\"totalCount\":1,", ""));
+        await CheckReference("Lista sem objeto list rejeitada", null, 2, response: page.Replace("\"object\":\"list\",", ""));
+        await CheckReference("Lista com JSON ambiguo rejeitada", null, 2,
+            response: page.Replace("{\"object\":", "{\"hasMore\":true,\"object\":"));
+        await CheckReference("Pagamento com JSON ambiguo rejeitado", null, 2,
+            response: Page(Payment.Replace("{", "{\"id\":\"pay_other\",")));
+        await CheckReference("Identificador de pagamento invalido rejeitado", null, 2,
+            response: Page(Payment.Replace("pay_synthetic", "cus_wrong")));
+        await CheckReference("Referencia divergente rejeitada", null, 2, response: Page(Payment.Replace(Reference, "pvh-other")));
+        await CheckReference("Cliente remoto divergente rejeitado", null, 2,
+            response: Page(Payment.Replace("cus_synthetic", "cus_other")));
+        await CheckReference("Valor divergente rejeitado", null, 2, response: Page(Payment.Replace("12.34", "12.35")));
+        await CheckReference("Meio divergente rejeitado", null, 2, response: Page(Payment.Replace("PIX", "BOLETO")));
+        await CheckReference("Pagamento removido rejeitado", null, 2, response: Page(Payment.Replace("false", "true")));
+        await CheckReference("Marcador deleted ausente rejeitado", null, 2,
+            response: Page(Payment.Replace("\"deleted\":false,", "")));
+        await CheckReference("Status ausente rejeitado", null, 2, response: Page(Payment.Replace("\"status\":\"RECEIVED\"", "\"status\":null")));
+        await CheckReference("Status remoto desconhecido rejeitado", null, 2, response: Page(Payment.Replace("RECEIVED", "UNKNOWN")));
+        await CheckReference("Lista acima do limite de bytes rejeitada", null, 2, response: new string('x', 66000));
     }
 }

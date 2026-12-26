@@ -63,3 +63,13 @@ Fontes oficiais: https://docs.asaas.com/docs/sandbox ; https://docs.asaas.com/do
 - Ensaio LocalDB final exit 0: 33 verificacoes (12 adesao/guards anteriores, 21 mensalidade), incluindo saldo parcial com estorno, titular divergente, contrato/parcela cancelados, mensalidade quitada/inexistente, cliente Sandbox, vencimento, colisao entre origens, concorrencia, idempotencia e revalidacao apos pagamento. Zero bancos de fixture restantes em consulta count-only.
 - Regressao focada: 7 suites, 140 verificacoes (ambientes 45, consulta Production simulada 29, payload 16, guard descartavel 7, checkout mensalidade 12, financeiro beneficiario 9, reserva Sandbox 22), todos exit 0, limpeza count-only zero.
 - Este incremento permanece isolado ate integracao pelo coordenador; nao prova homologacao de producao, emissao real, webhooks ou conciliacao externa.
+
+
+## Incremento 05 - observacao Production de resultado incerto por referencia
+
+- Sem rota nova ou consumidor: usa o cliente GET existente, conta remota aprovada e segregada, opt-in de leitura, Production operacional bloqueada, nenhuma chave real. A origem local e conferida na politica existente, inclusive titular de mensalidade confirmado; somente reserva avulsa ReconciliacaoPendente sem id remoto ou grupo de parcelamento.
+- Consulta unica por referencia canonica, limite 2, offset 0; valida objeto list, hasMore=false, totalCount exato, metadados de pagina e estrutura JSON sem campos duplicados. Qualquer duplicidade ou pagina incompleta e recusada. Zero registros produz AusenciaInconclusiva, nunca prova falha de emissao ou libera reenvio.
+- Uma correspondencia exige id pay_ valido, cliente, referencia, valor, meio e deleted=false exatos, status conhecido do dominio. Status apenas consultivo, sem persistencia de id/estado, baixa, estorno, emissao ou retry.
+- RED: cache-only restore aprovado; build Release exit 1, zero avisos, seis erros esperados pela ausencia de tipos/metodo. GREEN: build Release sem restore exit 0, zero erros/avisos (4,54 s). Guarda de recursos duas amostras 10,11/10,14 GiB livres, CPU 18/4%, zero build/testes ativos concorrentes.
+- Cinco suites offline exit 0, 198 verificacoes: 73 consulta (44 novas, incluindo GET estrito, ausencia inconclusiva, opt-in, conta/titular/ambiente, duplicidade, metadados, id/cliente/referencia, valor/meio, exclusao/status e limite de bytes), 45 ambientes, 16 payload, 7 guarda descartavel e 57 Asaas. As entidades permaneceram inalteradas nos casos de conciliacao.
+- Evidencia somente simulada; nenhum SQL, HTTP externo, emissao Production, alteracao de configuracao, credencial real, implantacao ou push. Ainda faltam transporte e reconciliacao transacional autenticados e homologacao externa autorizada.

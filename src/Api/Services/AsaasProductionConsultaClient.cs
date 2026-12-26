@@ -9,6 +9,17 @@ namespace PVHSAUDE.Api.Services;
 /// <summary>Observacao de conciliacao somente leitura, sem permissao de baixa ou cobranca.</summary>
 public sealed record AsaasProductionPaymentObservation(string Status);
 
+public enum AsaasProductionReferenceOutcome
+{
+    AusenciaInconclusiva,
+    CorrespondenciaUnica
+}
+
+/// <summary>Observacao consultiva, inclusive quando nenhuma cobranca e encontrada.
+/// Nenhum resultado autoriza reenvio, baixa ou estorno.</summary>
+public sealed record AsaasProductionReferenceObservation(
+    AsaasProductionReferenceOutcome Resultado, string? PagamentoId, string? Status);
+
 /// <summary>
 /// Cliente Production de diagnostico: valida a identidade remota antes de consultar uma
 /// cobranca determinada. Nao registra clientes, emite pagamentos, entrega carteirinha,
@@ -120,17 +131,29 @@ public sealed class AsaasProductionConsultaClient(HttpClient http, IConfiguratio
         var (key, account) = ExigirConfiguracao();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
-        using var identidade = await GetAsync("myAccount/status/", key, timeout.Token);
+        await ExigirContaRemotaAsync(key, account, timeout.Token);
+
+        // Nenhum POST, retry automatico, fallback de ambiente ou URL definida pelo chamador.
+        using var pagamento = await GetAsync("payments/" + pagamentoId, key, timeout.Token);
+        var p = pagamento.RootElement;
+        var status = ConferirPagamento(p, pagamentoId!, referencia, clienteId!, valor, meio);
+        return new AsaasProductionPaymentObservation(status);
+    }
+
+    private async Task ExigirContaRemotaAsync(string key, string account, CancellationToken ct)
+    {
+        using var identidade = await GetAsync("myAccount/status/", key, ct);
         var a = identidade.RootElement;
         ExigirObjetoSemDuplicatas(a);
         if (Texto(a, "id") != account ||
             new[] { "commercialInfo", "bankAccountInfo", "documentation", "general" }
                 .Any(field => Texto(a, field) != "APPROVED"))
             throw new InvalidOperationException("Identidade ou aprovacao da conta Production nao confirmada.");
+    }
 
-        // Nenhum POST, retry automatico, fallback de ambiente ou URL definida pelo chamador.
-        using var pagamento = await GetAsync("payments/" + pagamentoId, key, timeout.Token);
-        var p = pagamento.RootElement;
+    private static string ConferirPagamento(JsonElement p, string pagamentoId, string referencia,
+        string clienteId, decimal valor, string meio)
+    {
         ExigirObjetoSemDuplicatas(p);
         if (Texto(p, "id") != pagamentoId || Texto(p, "externalReference") != referencia ||
             Texto(p, "customer") != clienteId || Texto(p, "billingType") != meio ||
@@ -142,6 +165,73 @@ public sealed class AsaasProductionConsultaClient(HttpClient http, IConfiguratio
         var status = Texto(p, "status");
         if (!Identificador(status, 64))
             throw new JsonException("Status Asaas invalido.");
-        return new AsaasProductionPaymentObservation(status);
+        return status;
+    }
+
+    private static bool InteiroIgual(JsonElement element, string nome, int esperado) =>
+        element.TryGetProperty(nome, out var value) && value.ValueKind == JsonValueKind.Number &&
+        value.TryGetInt32(out var numero) && numero == esperado;
+
+    /// <summary>
+    /// Observa somente uma reserva avulsa com resultado incerto. Uma listagem vazia,
+    /// ainda que completa, nao prova que a tentativa de emissao falhou.
+    /// Nao persiste o identificador nem modifica o estado local.
+    /// </summary>
+    public async Task<AsaasProductionReferenceObservation> BuscarResultadoIncertoAsync(
+        AsaasCobrancaVinculo cobranca, AsaasClienteVinculo cliente, CancellationToken ct,
+        Guid? beneficiarioMensalidadeConfirmado = null)
+    {
+        ArgumentNullException.ThrowIfNull(cobranca);
+        ArgumentNullException.ThrowIfNull(cliente);
+        AsaasCobrancaAvulsaPayloadPolicy.ExigirOrigemProduction(
+            cobranca, cliente, beneficiarioMensalidadeConfirmado);
+        if (cobranca.Estado != "ReconciliacaoPendente" || cobranca.CobrancaAsaasId is not null ||
+            cobranca.QuantidadeParcelas != 1 || cobranca.ParcelamentoAsaasId is not null)
+            throw new InvalidOperationException("Reserva Production nao corresponde a resultado incerto avulso.");
+
+        var referencia = cobranca.ReferenciaExterna;
+        var clienteId = cliente.ClienteAsaasId;
+        var valor = cobranca.Valor;
+        var meio = cobranca.Meio;
+        if (cobranca.SolicitacaoId == Guid.Empty || referencia != "pvh-" + cobranca.SolicitacaoId.ToString("N") ||
+            !Identificador(clienteId, 100) || !clienteId!.StartsWith("cus_", StringComparison.Ordinal) ||
+            clienteId.Length <= 4 || valor <= 0 || decimal.Round(valor, 2) != valor ||
+            meio is not ("PIX" or "BOLETO" or "CREDIT_CARD"))
+            throw new ArgumentException("Expectativa de conciliacao invalida.");
+
+        var (key, account) = ExigirConfiguracao();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        await ExigirContaRemotaAsync(key, account, timeout.Token);
+
+        // A segunda linha detecta ambiguidade; nunca paginar ou repetir uma consulta inconclusiva.
+        using var lista = await GetAsync("payments?externalReference=" + referencia + "&limit=2&offset=0",
+            key, timeout.Token);
+        var root = lista.RootElement;
+        ExigirObjetoSemDuplicatas(root);
+        if (Texto(root, "object") != "list" ||
+            !root.TryGetProperty("hasMore", out var hasMore) || hasMore.ValueKind != JsonValueKind.False ||
+            !root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array ||
+            !InteiroIgual(root, "limit", 2) || !InteiroIgual(root, "offset", 0) ||
+            !InteiroIgual(root, "totalCount", data.GetArrayLength()) || data.GetArrayLength() > 1)
+            throw new InvalidOperationException("Listagem Production incompleta ou ambigua.");
+
+        if (data.GetArrayLength() == 0)
+            return new(AsaasProductionReferenceOutcome.AusenciaInconclusiva, null, null);
+
+        var p = data[0];
+        ExigirObjetoSemDuplicatas(p);
+        var pagamentoId = Texto(p, "id");
+        if (!Identificador(pagamentoId, 100) || !pagamentoId.StartsWith("pay_", StringComparison.Ordinal) ||
+            pagamentoId.Length <= 4)
+            throw new JsonException("Identificador de pagamento invalido.");
+
+        var status = ConferirPagamento(p, pagamentoId, referencia, clienteId!, valor, meio);
+        // Apenas os estados reconhecidos no dominio sao observaveis por este fluxo.
+        if (status is not ("PENDING" or "OVERDUE" or "CONFIRMED" or "RECEIVED" or "REFUNDED" or
+            "REFUND_REQUESTED" or "CHARGEBACK_REQUESTED" or "CHARGEBACK_DISPUTE" or "AWAITING_CHARGEBACK_REVERSAL"))
+            throw new JsonException("Status de conciliacao nao reconhecido.");
+
+        return new(AsaasProductionReferenceOutcome.CorrespondenciaUnica, pagamentoId, status);
     }
 }
