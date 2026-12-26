@@ -375,21 +375,9 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
     public async Task<AsaasCobrancaResumo> CriarCobrancaAsync(AsaasCobrancaVinculo vinculo,
         string clienteAsaasId, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(vinculo);
-        vinculo.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
-        ValidarReferenciaCobranca(vinculo.ReferenciaExterna);
-        if (vinculo.QuantidadeParcelas > 1)
-            throw new InvalidOperationException("Reserva parcelada nao pode usar POST de cobranca avulsa.");
-        if (vinculo.Estado != "Pendente" || vinculo.CobrancaAsaasId is not null)
-            throw new InvalidOperationException("Cobranca precisa de reconciliacao; nao repetir criacao.");
-        if (string.IsNullOrWhiteSpace(clienteAsaasId) || clienteAsaasId.Length > 100 ||
-            !clienteAsaasId.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
-            throw new ArgumentException("Cliente Asaas invalido.", nameof(clienteAsaasId));
+        var payload = AsaasCobrancaAvulsaPayloadPolicy.PrepararSandbox(vinculo, clienteAsaasId);
         var chave = ExigirCredencial(escrita: true);
-        using var documento = await EnviarAsync(Preparar(HttpMethod.Post, "payments", chave,
-            new { customer = clienteAsaasId, billingType = vinculo.Meio, value = vinculo.Valor,
-                dueDate = vinculo.Vencimento.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                externalReference = vinculo.ReferenciaExterna }), ct);
+        using var documento = await EnviarAsync(Preparar(HttpMethod.Post, "payments", chave, payload), ct);
         if (CampoObrigatorio(documento.RootElement, "externalReference") != vinculo.ReferenciaExterna)
             throw new JsonException("Asaas retornou cobranca com referencia divergente.");
         return LerCobranca(documento.RootElement, vinculo.ReferenciaExterna);

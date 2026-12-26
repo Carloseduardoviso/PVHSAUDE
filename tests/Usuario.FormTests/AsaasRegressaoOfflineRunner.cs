@@ -7,6 +7,7 @@ internal static class AsaasRegressaoOfflineRunner
         ("--asaas", async () => {await AsaasSandboxTests.Run(); AsaasPersistenciaTests.Run(); await AsaasOperacoesTests.Run();}),
         ("--asaas-ambientes", () => {AsaasEnvironmentPolicyTests.Run(); return Task.CompletedTask;}),
         ("--asaas-production-consulta", AsaasProductionConsultaClientTests.RunAsync),
+        ("--asaas-emissao-avulsa-payload", () => {AsaasCobrancaAvulsaPayloadTests.Run(); return Task.CompletedTask;}),
         ("--asaas-sql", AsaasReservaSqlTests.Run),
         ("--asaas-webhook", AsaasWebhookTests.Run),
         ("--asaas-conciliacao", AsaasConciliacaoTests.Run),

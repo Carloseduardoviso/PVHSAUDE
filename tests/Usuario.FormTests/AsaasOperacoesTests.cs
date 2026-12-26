@@ -50,6 +50,10 @@ internal static class AsaasOperacoesTests
         await Reject<ArgumentException>(async () =>
             _ = await new AsaasSandboxOperacoesClient(http, Config()).BuscarCobrancaAsync("../invalido", default),
             "Referencia de cobranca invalida nao gera HTTP");
+        await Reject<ArgumentException>(async () =>
+            _ = await new AsaasSandboxOperacoesClient(http, Config(writes: true))
+                .CriarCobrancaAsync(cobranca, "pay_not_customer", default),
+            "Identificador de pagamento nao pode ser enviado como cliente");
         Check(handler.Calls.Count == 0, "Bloqueios nao enviaram requisicoes externas");
 
         handler.Enqueue($$"""{"data":[{"id":"cus_teste","externalReference":"{{refCliente}}"}],"hasMore":false}""");

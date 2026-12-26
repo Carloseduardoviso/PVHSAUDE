@@ -27,3 +27,10 @@
 5. Avaliar prontidão e solicitar aceite de implantação/ativação Production específico. Nenhuma transação real autorizada por este documento.
 
 Fontes oficiais: https://docs.asaas.com/docs/sandbox ; https://docs.asaas.com/docs/receba-eventos-do-asaas-no-seu-endpoint-de-webhook ; https://docs.asaas.com/docs/general-best-practices ; https://github.com/dotnet/runtime/security/advisories/GHSA-jhxf-6qff-p2jg .
+
+## Incremento 2 — contrato de emissão avulsa por ambiente
+- `AsaasCobrancaAvulsaPayloadPolicy` prepara exatamente os cinco campos externos (customer, billingType, value, dueDate, externalReference) de PIX, boleto e cartão hospedado; não recebe dados de cartão, não faz HTTP, não altera banco.
+- Sandbox passou a usar o contrato na emissão avulsa existente; requisições mantêm campos/semântica. Production só prepara payload a partir de novas entidades Production, vínculo remoto de cliente e origem coerente. Uma reserva incerta, já vinculada, parcelada ou com cliente de ambiente diverso é recusada; esta preparação não substitui a reserva financeira persistente.
+- RED confirmado no Sandbox: ID com prefixo `pay_` era enviado como cliente em HTTP simulado. GREEN: bloqueio antes da transmissão; sem rede real.
+- Build Release repetido: zero erros/avisos. 9 suítes offline: 216 verificações PASS (ambientes 45, consulta Production 26, payload 12, Asaas 57, checkout 18, disponibilidade 4, parcelamento 31, probe 9, diagnóstico 14).
+- Sem POST Production, sem novo endpoint financeiro, sem ativação de produção, sem alterações no servidor ou base real. Próxima integração: reserva SQL segregada com verificação do marcador no contexto transacional e provas de concorrência/rollback/resultado incerto. Necessita SQL Server descartável; LocalDB não disponível nesta máquina Linux.
