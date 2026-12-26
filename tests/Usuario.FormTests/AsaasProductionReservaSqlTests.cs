@@ -111,6 +111,110 @@ internal static class AsaasProductionReservaSqlTests
                 registro.CobrancaAsaasId is null, "Estado Production incerto persistido sem pagamento");
             Check(!await Claim(id), "Reinicio nunca reabre primeira tentativa");
             Check(await fixture.AsaasBaixas.CountAsync() == 0, "Sem baixa financeira");
+
+            // Mensalidades avulsas Production: origem, titular e saldo persistidos.
+            var titular = new Beneficiario("Titular sintetico", "00000000001", new DateTime(1980, 1, 1),
+                plano.Id, new DateTime(2027, 1, 1), new DateTime(2028, 1, 1));
+            var outro = new Beneficiario("Outro sintetico", "00000000002", new DateTime(1980, 1, 1),
+                plano.Id, new DateTime(2027, 1, 1), new DateTime(2028, 1, 1));
+            titular.DefinirCodigo("TM001/2027");
+            outro.DefinirCodigo("TM002/2027");
+            var usuario = new Usuario { Role = Role.Beneficiario, Ativo = true, BeneficiarioId = titular.Id,
+                CpfSolicitado = titular.Cpf, Email = "financeiro-sintetico@example.invalid",
+                EmailNormalizado = "FINANCEIRO-SINTETICO@EXAMPLE.INVALID" };
+            var contrato = new Contrato("TEST-MENS-01", titular.Id, plano.Id, 100m, Periodicidade.Mensal,
+                new DateTime(2027, 1, 1), vencimento);
+            var contratoOutro = new Contrato("TEST-MENS-02", outro.Id, plano.Id, 100m, Periodicidade.Mensal,
+                new DateTime(2027, 1, 1), vencimento);
+            var parcela = new Mensalidade(contrato, 1);
+            var drift = new Mensalidade(contrato, 2);
+            var paga = new Mensalidade(contrato, 3);
+            var cancelada = new Mensalidade(contrato, 4);
+            cancelada.Cancelar(new DateTime(2027, 1, 2));
+            var origemOutro = new Mensalidade(contratoOutro, 1);
+            var contratoCancelado = new Contrato("TEST-MENS-03", titular.Id, plano.Id, 100m, Periodicidade.Mensal,
+                new DateTime(2027, 1, 1), vencimento);
+            var parcelaContratoCancelado = new Mensalidade(contratoCancelado, 1);
+            contratoCancelado.Cancelar(new DateTime(2027, 1, 2));
+            var ausente = new Mensalidade(contrato, 99);
+            var clienteTitular = AsaasClienteVinculo.CriarParaAmbiente("Production", titular.Id, null);
+            clienteTitular.VincularCliente("cus_synthetic_mens");
+            var clienteOutro = new AsaasClienteVinculo(outro.Id, null); // Sandbox deve ser recusado.
+            clienteOutro.VincularCliente("cus_synthetic_outro");
+            var instante = new DateTimeOffset(new DateTime(2027, 1, 5), TimeSpan.Zero);
+            var parcial = new Pagamento(parcela, 30m, instante.Date, "SINTETICO", usuario.Id, instante);
+            var estornado = new Pagamento(parcela, 10m, instante.Date, "SINTETICO", usuario.Id, instante);
+            estornado.Estornar(usuario.Id, instante.AddMinutes(1), "Ensaio");
+            var quitacao = new Pagamento(paga, 100m, instante.Date, "SINTETICO", usuario.Id, instante);
+            fixture.AddRange(titular, outro, usuario, contrato, contratoOutro, parcela, drift, paga,
+                cancelada, origemOutro, contratoCancelado, parcelaContratoCancelado, clienteTitular, clienteOutro, parcial, estornado, quitacao);
+            await fixture.SaveChangesAsync();
+            async Task<Guid> ReserveMens(Guid req, Mensalidade mensalidade, Guid titularEsperado,
+                decimal valor, DateTime? data = null, string meio = "PIX")
+            {
+                await using var ctx = new Context(options, null!);
+                return await new AsaasProductionReservaEnsaioStore(ctx, dbId, accountId)
+                    .ReservarMensalidadeAsync(req, mensalidade.Id, titularEsperado, valor,
+                        data ?? mensalidade.DataVencimento, meio, default);
+            }
+
+            var reqMens = Guid.NewGuid();
+            await Reject(() => ReserveMens(reqMens, parcela, outro.Id, 70m),
+                "Mensalidade bloqueia titular divergente");
+            await Reject(() => ReserveMens(reqMens, parcela, Guid.Empty, 70m),
+                "Mensalidade bloqueia titular vazio");
+            await Reject(() => ReserveMens(reqMens, parcela, titular.Id, 100m),
+                "Mensalidade bloqueia valor bruto quando saldo parcial");
+            await Reject(() => ReserveMens(reqMens, parcela, titular.Id, 60m),
+                "Mensalidade bloqueia saldo incorreto incluindo estorno");
+            await Reject(() => ReserveMens(reqMens, parcela, titular.Id, 70m, parcela.DataVencimento.AddDays(1)),
+                "Mensalidade bloqueia vencimento divergente");
+            await Reject(() => ReserveMens(Guid.NewGuid(), origemOutro, outro.Id, 100m),
+                "Mensalidade nao reutiliza cliente Sandbox");
+            await Reject(() => ReserveMens(Guid.NewGuid(), paga, titular.Id, 100m),
+                "Mensalidade quitada bloqueada");
+            await Reject(() => ReserveMens(Guid.NewGuid(), cancelada, titular.Id, 100m),
+                "Mensalidade cancelada bloqueada");
+            await Reject(() => ReserveMens(Guid.NewGuid(), parcelaContratoCancelado, titular.Id, 100m),
+                "Contrato cancelado bloqueia mensalidade nao cancelada");
+            await Reject(() => ReserveMens(Guid.NewGuid(), ausente, titular.Id, 100m),
+                "Mensalidade inexistente bloqueada");
+            await Reject(() => ReserveMens(id, parcela, titular.Id, 70m),
+                "Solicitacao de adesao nao pode ser reaproveitada por mensalidade");
+            Check(await fixture.AsaasCobrancas.CountAsync() == 1,
+                "Rejeicoes de mensalidade nao persistem cobrancas");
+            var concorrentes = await Task.WhenAll(
+                ReserveMens(reqMens, parcela, titular.Id, 70m),
+                ReserveMens(reqMens, parcela, titular.Id, 70m));
+            Check(concorrentes[0] == concorrentes[1], "Mensalidade concorrente reserva uma unica cobranca");
+            await Reject(() => ReserveMens(Guid.NewGuid(), parcela, titular.Id, 70m),
+                "Outra solicitacao da mesma mensalidade bloqueada");
+            await Reject(() => ReserveMens(reqMens, parcela, titular.Id, 70m, meio: "BOLETO"),
+                "Reserva de mensalidade nao admite alteracao do meio");
+
+            var mensClaims = await Task.WhenAll(Claim(reqMens), Claim(reqMens));
+            Check(mensClaims.Count(x => x) == 1, "Mensalidade tem uma unica transicao duravel");
+            Check(!await Claim(reqMens), "Mensalidade incerta nao reabre nova tentativa");
+            var mensalidadeReservada = await fixture.AsaasCobrancas.AsNoTracking()
+                .SingleAsync(x => x.SolicitacaoId == reqMens);
+            Check(mensalidadeReservada.MensalidadeId == parcela.Id &&
+                mensalidadeReservada.IntencaoVendaId is null &&
+                mensalidadeReservada.AmbienteAsaas == "Production" &&
+                mensalidadeReservada.Valor == 70m &&
+                mensalidadeReservada.Vencimento == parcela.DataVencimento &&
+                mensalidadeReservada.Estado == "ReconciliacaoPendente" &&
+                mensalidadeReservada.CobrancaAsaasId is null, "Reserva de mensalidade sem envio ou vinculo externo");
+
+            var reqDrift = Guid.NewGuid();
+            _ = await ReserveMens(reqDrift, drift, titular.Id, 100m);
+            fixture.Add(new Pagamento(drift, 5m, instante.Date, "SINTETICO", usuario.Id, instante));
+            await fixture.SaveChangesAsync();
+            await Reject(() => Claim(reqDrift), "Pagamento posterior impede transicao de saldo obsoleto");
+            Check((await fixture.AsaasCobrancas.AsNoTracking()
+                .SingleAsync(x => x.SolicitacaoId == reqDrift)).Estado == "Pendente",
+                "Falha de revalidacao preserva estado Pendente");
+            Check(await fixture.Pagamentos.CountAsync() == 4 && await fixture.AsaasBaixas.CountAsync() == 0,
+                "Somente pagamentos manuais da fixture, nenhuma baixa gerada pelo ensaio");
         }
         finally
         {

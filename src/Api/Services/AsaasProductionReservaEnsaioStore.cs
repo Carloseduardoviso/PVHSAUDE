@@ -5,11 +5,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using PVHSAUDE.Domain.Entities;
 using PVHSAUDE.Domain.Enuns;
+using PVHSAUDE.Domain.Services;
 
 namespace PVHSAUDE.Api.Services;
 
 /// <summary>
-/// Ensaio da reserva Production, somente adesao avulsa em LocalDB descartavel.
+/// Ensaio da reserva Production, adesao e mensalidade avulsas em LocalDB descartavel.
 /// Nao registrado no DI, sem HTTP, chaves, baixa ou permissao de envio.
 /// A transicao testa o estado incerto duravel; nao autoriza cobranca real.
 /// </summary>
@@ -69,13 +70,51 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
         }
     }
 
-    private async Task<AsaasClienteVinculo> ExigirOrigemAsync(AsaasCobrancaVinculo registro,
+    // Toda a validação usa a mesma transação serializável e a mesma conexão marcada.
+    // O titular esperado nunca substitui a origem persistida; é apenas uma exigência
+    // de igualdade no ingresso da reserva da mensalidade.
+    private async Task ValidarOrigemAsync(AsaasCobrancaVinculo registro, Guid? titularEsperado,
         CancellationToken ct)
     {
-        var origem = registro.IntencaoVendaId;
-        if (origem is not Guid id || id == Guid.Empty || registro.MensalidadeId is not null ||
-            registro.QuantidadeParcelas != 1 || registro.ParcelamentoAsaasId is not null)
-            throw new InvalidOperationException("Ensaio restrito a adesao avulsa.");
+        if (registro.QuantidadeParcelas != 1 || registro.ParcelamentoAsaasId is not null)
+            throw new InvalidOperationException("Ensaio restrito a cobranca avulsa.");
+
+        if (registro.MensalidadeId is Guid mensalidadeId && mensalidadeId != Guid.Empty &&
+            registro.IntencaoVendaId is null)
+        {
+            var mensalidade = await db.Mensalidades.AsNoTracking().Include(x => x.Contrato)
+                .SingleOrDefaultAsync(x => x.Id == mensalidadeId, ct);
+            if (mensalidade is null || mensalidade.DataCancelamento is not null ||
+                mensalidade.Contrato.DataCancelamento is not null ||
+                mensalidade.DataVencimento.Date != registro.Vencimento)
+                throw new InvalidOperationException("Mensalidade inexistente, cancelada ou com vencimento divergente.");
+
+            var titular = mensalidade.Contrato.BeneficiarioId;
+            if (titular == Guid.Empty || (titularEsperado.HasValue && titularEsperado.Value != titular))
+                throw new InvalidOperationException("Titular nao corresponde ao contrato persistido.");
+
+            var pagamentos = await db.Pagamentos.AsNoTracking()
+                .Where(x => x.MensalidadeId == mensalidadeId).ToListAsync(ct);
+            var baixas = await db.AsaasBaixas.AsNoTracking()
+                .Where(x => x.MensalidadeId == mensalidadeId).ToListAsync(ct);
+            foreach (var baixa in baixas)
+                baixa.ExigirAmbiente(AsaasEnvironmentPolicy.Production);
+            var financeiro = RegraFinanceira.Avaliar(mensalidade, pagamentos,
+                DateTime.UtcNow.AddHours(-4).Date, baixas);
+            if (financeiro.Situacao is not (StatusPagamento.Pendente or StatusPagamento.Vencido) ||
+                financeiro.Saldo <= 0 || financeiro.Saldo != registro.Valor)
+                throw new InvalidOperationException("Cobranca Production nao corresponde ao saldo da mensalidade.");
+
+            var clienteMensalidade = await db.AsaasClientes.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.BeneficiarioId == titular, ct)
+                ?? throw new InvalidOperationException("Cliente Production nao vinculado ao titular.");
+            _ = AsaasCobrancaAvulsaPayloadPolicy.PrepararProduction(registro, clienteMensalidade, titular);
+            return;
+        }
+
+        if (registro.IntencaoVendaId is not Guid id || id == Guid.Empty ||
+            registro.MensalidadeId is not null || titularEsperado is not null)
+            throw new InvalidOperationException("Origem do ensaio invalida.");
         var adesao = await db.IntencoesVenda.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
         if (adesao is null || adesao.Status != StatusIntencaoVenda.AguardandoPagamento ||
             adesao.ValorTotal != registro.Valor)
@@ -83,25 +122,42 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
         var cliente = await db.AsaasClientes.AsNoTracking()
             .SingleOrDefaultAsync(x => x.IntencaoVendaId == id, ct)
             ?? throw new InvalidOperationException("Cliente Production nao vinculado no banco.");
-        AsaasCobrancaAvulsaPayloadPolicy.ExigirOrigemProduction(registro, cliente, null);
-        return cliente;
+        _ = AsaasCobrancaAvulsaPayloadPolicy.PrepararProduction(registro, cliente);
     }
 
-    public async Task<Guid> ReservarAdesaoAsync(Guid solicitacao, Guid adesao, decimal valor,
+    public Task<Guid> ReservarAdesaoAsync(Guid solicitacao, Guid adesao, decimal valor,
         DateTime vencimento, string meio, CancellationToken ct)
+        => ReservarAsync(AsaasCobrancaVinculo.CriarParaAmbiente(AsaasEnvironmentPolicy.Production,
+            solicitacao, null, adesao, valor, vencimento, meio), null, ct);
+
+    public Task<Guid> ReservarMensalidadeAsync(Guid solicitacao, Guid mensalidade, Guid titularEsperado,
+        decimal valor, DateTime vencimento, string meio, CancellationToken ct)
     {
+        if (titularEsperado == Guid.Empty)
+            throw new InvalidOperationException("Titular esperado obrigatorio.");
         var proposta = AsaasCobrancaVinculo.CriarParaAmbiente(AsaasEnvironmentPolicy.Production,
-            solicitacao, null, adesao, valor, vencimento, meio);
+            solicitacao, mensalidade, null, valor, vencimento, meio);
+        return ReservarAsync(proposta, titularEsperado, ct);
+    }
+
+    private async Task<Guid> ReservarAsync(AsaasCobrancaVinculo proposta, Guid? titularEsperado,
+        CancellationToken ct)
+    {
         await using var tx = await AbrirAsync(ct);
-        var cliente = await ExigirOrigemAsync(proposta, ct);
-        _ = AsaasCobrancaAvulsaPayloadPolicy.PrepararProduction(proposta, cliente);
+        await ValidarOrigemAsync(proposta, titularEsperado, ct);
+        var mensalidade = proposta.MensalidadeId;
+        var adesao = proposta.IntencaoVendaId;
+        var solicitacao = proposta.SolicitacaoId;
         var existente = await db.AsaasCobrancas.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.SolicitacaoId == solicitacao || x.IntencaoVendaId == adesao, ct);
+            .SingleOrDefaultAsync(x => x.SolicitacaoId == solicitacao ||
+                (mensalidade.HasValue && x.MensalidadeId == mensalidade) ||
+                (adesao.HasValue && x.IntencaoVendaId == adesao), ct);
         if (existente is not null)
         {
             existente.ExigirAmbiente(AsaasEnvironmentPolicy.Production);
             if (existente.SolicitacaoId != solicitacao || existente.IntencaoVendaId != adesao ||
-                existente.MensalidadeId is not null || existente.QuantidadeParcelas != 1 ||
+                existente.MensalidadeId != mensalidade || existente.QuantidadeParcelas != 1 ||
+                existente.ParcelamentoAsaasId is not null ||
                 existente.Valor != proposta.Valor || existente.Vencimento != proposta.Vencimento ||
                 existente.Meio != proposta.Meio)
                 throw new InvalidOperationException("Reserva existente diverge da proposta.");
@@ -130,8 +186,7 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
         }
         if (registro.Estado != "Pendente")
             throw new InvalidOperationException("Estado Production nao admite nova preparacao.");
-        var cliente = await ExigirOrigemAsync(registro, ct);
-        _ = AsaasCobrancaAvulsaPayloadPolicy.PrepararProduction(registro, cliente);
+        await ValidarOrigemAsync(registro, null, ct);
         registro.MarcarResultadoIncerto();
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
