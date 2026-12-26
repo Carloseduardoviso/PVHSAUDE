@@ -1,3 +1,7 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using Infra.Data.Base;
 using Microsoft.EntityFrameworkCore;
 using PVHSAUDE.Api.Services;
@@ -6,6 +10,61 @@ using PVHSAUDE.Domain.Enuns;
 
 internal static class AsaasProductionReservaSqlTests
 {
+    private sealed class FakeReadHandler(string page) : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (request.Method != HttpMethod.Get || request.Content is not null ||
+                request.RequestUri?.Host != "api.asaas.com" || ++Calls > 2 ||
+                !request.Headers.TryGetValues("access_token", out var keys) ||
+                keys.Single() != "$aact_prod_fake_not_a_secret")
+                throw new Exception("FAIL: GET ficticio esperado");
+            const string account = """
+                {"id":"account_synthetic","commercialInfo":"APPROVED","bankAccountInfo":"APPROVED","documentation":"APPROVED","general":"APPROVED"}
+                """;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(Calls == 1 ? account : page, Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
+    private static async Task<AsaasProductionReferenceObservation> Observe(
+        AsaasCobrancaVinculo reserva, AsaasClienteVinculo cliente, Guid dbId, Guid accountId,
+        string? remoteId, Guid? titular = null)
+    {
+        var values = new Dictionary<string, string?>
+        {
+            ["Asaas:Environment"] = "Production",
+            ["Asaas:Enabled"] = "false",
+            ["Asaas:Production:ReadOnlyProbeEnabled"] = "true",
+            ["Asaas:Production:ApiKey"] = "$aact_prod_fake_not_a_secret",
+            ["Asaas:Production:RemoteAccountId"] = "account_synthetic",
+            ["Asaas:DatabaseIdentity"] = dbId.ToString(),
+            ["Asaas:Production:AccountIdentity"] = accountId.ToString()
+        };
+        foreach (var flag in new[] { "SandboxWritesEnabled", "SandboxCheckoutEnabled",
+            "SandboxPublicCheckoutEnabled", "SandboxMensalidadeCheckoutEnabled",
+            "SandboxSegundaViaBeneficiarioEnabled", "SandboxWebhooksEnabled",
+            "SandboxFinancialPostingEnabled", "SandboxWorkerEnabled", "SandboxReadProbeEnabled" })
+            values["Asaas:" + flag] = "false";
+        var data = remoteId is null ? Array.Empty<object>() : new object[] { new
+        {
+            id = remoteId, externalReference = reserva.ReferenciaExterna, customer = cliente.ClienteAsaasId,
+            billingType = reserva.Meio, value = reserva.Valor, deleted = false, status = "RECEIVED"
+        }};
+        var page = JsonSerializer.Serialize(new { @object = "list", hasMore = false,
+            totalCount = data.Length, limit = 2, offset = 0, data });
+        using var handler = new FakeReadHandler(page);
+        using var http = new HttpClient(handler);
+        var client = new AsaasProductionConsultaClient(http,
+            new ConfigurationBuilder().AddInMemoryCollection(values).Build());
+        var observation = await client.BuscarResultadoIncertoAsync(reserva, cliente, default, titular);
+        if (handler.Calls != 2) throw new Exception("FAIL: recibo exige dois GET ficticios");
+        return observation;
+    }
     public static void RunGuard()
     {
         var name = "PVHSAUDE_AsaasProductionTeste_" + Guid.NewGuid().ToString("N");
@@ -215,6 +274,71 @@ internal static class AsaasProductionReservaSqlTests
                 "Falha de revalidacao preserva estado Pendente");
             Check(await fixture.Pagamentos.CountAsync() == 4 && await fixture.AsaasBaixas.CountAsync() == 0,
                 "Somente pagamentos manuais da fixture, nenhuma baixa gerada pelo ensaio");
+            // O recibo vem exclusivamente do cliente GET ficticio; nenhum DTO/bool autoriza vinculo.
+            async Task<AsaasCobrancaVinculo> Read(Guid req) =>
+                await fixture.AsaasCobrancas.AsNoTracking().SingleAsync(x => x.SolicitacaoId == req);
+            async Task<AsaasProductionReferenceOutcome> Reconcile(Guid req,
+                AsaasProductionReferenceObservation observation)
+            {
+                await using var ctx = new Context(options, null!);
+                return await new AsaasProductionReservaEnsaioStore(ctx, dbId, accountId)
+                    .ConciliarResultadoAsync(req, observation, default);
+            }
+            var absence = await Observe(registro, cliente, dbId, accountId, null);
+            Check(typeof(AsaasProductionReferenceObservation).GetConstructors().Length == 0 &&
+                typeof(AsaasProductionReferenceObservation).GetProperties().All(p => !p.CanWrite),
+                "Recibo nao permite construcao publica ou setters");
+            Check(await Reconcile(id, absence) == AsaasProductionReferenceOutcome.AusenciaInconclusiva &&
+                (await Read(id)).Estado == "ReconciliacaoPendente" &&
+                (await Read(id)).AtualizadoEmUtc == registro.AtualizadoEmUtc, "Ausencia nao altera estado incerto");
+            var receipt = await Observe(registro, cliente, dbId, accountId, "pay_synthetic_join");
+            var incorrectAccount = await Observe(registro, cliente, dbId, Guid.NewGuid(), "pay_synthetic_join");
+            await Reject(() => Reconcile(id, incorrectAccount), "Recibo de outra conta bloqueado");
+            var incorrectDb = await Observe(registro, cliente, Guid.NewGuid(), accountId, "pay_synthetic_join");
+            await Reject(() => Reconcile(id, incorrectDb), "Recibo de outro banco bloqueado");
+            await Reject(() => Reconcile(reqMens, receipt), "Recibo de outra origem bloqueado");
+            var recreated = AsaasCobrancaVinculo.CriarParaAmbiente("Production", id, null, adesao.Id,
+                registro.Valor, registro.Vencimento, registro.Meio);
+            recreated.MarcarResultadoIncerto();
+            var incorrectEntity = await Observe(recreated, cliente, dbId, accountId, "pay_synthetic_join");
+            await Reject(() => Reconcile(id, incorrectEntity), "Recibo de outra entidade bloqueado mesmo com mesma referencia");
+            var recreatedClient = AsaasClienteVinculo.CriarParaAmbiente("Production", null, adesao.Id);
+            recreatedClient.VincularCliente(cliente.ClienteAsaasId!);
+            var incorrectClient = await Observe(registro, recreatedClient, dbId, accountId, "pay_synthetic_join");
+            await Reject(() => Reconcile(id, incorrectClient), "Recibo de outro vinculo de cliente bloqueado");
+            await fixture.Database.ExecuteSqlRawAsync(
+                "UPDATE dbo.AsaasAmbienteBanco SET AmbienteAsaas='Sandbox' WHERE Id=1");
+            await Reject(() => Reconcile(id, receipt), "Marcador Sandbox bloqueia conciliacao");
+            await fixture.Database.ExecuteSqlRawAsync(
+                "UPDATE dbo.AsaasAmbienteBanco SET AmbienteAsaas='Production' WHERE Id=1");
+            Check((await Read(id)).CobrancaAsaasId is null, "Rejeicoes preservam reserva incerta");
+
+            var matches = await Task.WhenAll(Reconcile(id, receipt), Reconcile(id, receipt));
+            var linked = await Read(id);
+            Check(matches.All(x => x == AsaasProductionReferenceOutcome.CorrespondenciaUnica) &&
+                linked.Estado == "Criada" && linked.CobrancaAsaasId == "pay_synthetic_join",
+                "Conciliacao concorrente vincula exatamente o id observado");
+            var linkedTime = linked.AtualizadoEmUtc;
+            Check(await Reconcile(id, receipt) == AsaasProductionReferenceOutcome.CorrespondenciaUnica &&
+                (await Read(id)).AtualizadoEmUtc == linkedTime, "Replay identico sem UPDATE");
+            var otherId = await Observe(registro, cliente, dbId, accountId, "pay_synthetic_other");
+            await Reject(() => Reconcile(id, otherId), "Recibo alternativo nao troca id vinculado");
+            await Reject(() => Reconcile(id, absence), "Ausencia posterior nao invalida vinculo");
+
+            var duplicate = await Observe(mensalidadeReservada, clienteTitular, dbId, accountId,
+                "pay_synthetic_join", titular.Id);
+            await Reject(() => Reconcile(reqMens, duplicate), "Id remoto ja vinculado a outra origem bloqueado");
+            var mensReceipt = await Observe(mensalidadeReservada, clienteTitular, dbId, accountId,
+                "pay_synthetic_mens_join", titular.Id);
+            Check(await Reconcile(reqMens, mensReceipt) == AsaasProductionReferenceOutcome.CorrespondenciaUnica &&
+                (await Read(reqMens)).CobrancaAsaasId == "pay_synthetic_mens_join",
+                "Mensalidade vincula id com titular e saldo persistidos");
+            fixture.Add(new Pagamento(parcela, 5m, instante.Date, "SINTETICO", usuario.Id, instante));
+            await fixture.SaveChangesAsync();
+            await Reject(() => Reconcile(reqMens, mensReceipt), "Replay com saldo modificado exige revisao");
+            Check((await Read(reqMens)).CobrancaAsaasId == "pay_synthetic_mens_join" &&
+                await fixture.Pagamentos.CountAsync() == 5 && await fixture.AsaasBaixas.CountAsync() == 0,
+                "Nenhuma baixa ou troca de vinculo na conciliacao");
         }
         finally
         {

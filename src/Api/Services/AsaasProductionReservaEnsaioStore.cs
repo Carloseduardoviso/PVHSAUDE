@@ -73,8 +73,8 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
     // Toda a validação usa a mesma transação serializável e a mesma conexão marcada.
     // O titular esperado nunca substitui a origem persistida; é apenas uma exigência
     // de igualdade no ingresso da reserva da mensalidade.
-    private async Task ValidarOrigemAsync(AsaasCobrancaVinculo registro, Guid? titularEsperado,
-        CancellationToken ct)
+    private async Task<(AsaasClienteVinculo Cliente, Guid? Titular)> ValidarOrigemAsync(
+        AsaasCobrancaVinculo registro, Guid? titularEsperado, CancellationToken ct, bool conciliacao = false)
     {
         if (registro.QuantidadeParcelas != 1 || registro.ParcelamentoAsaasId is not null)
             throw new InvalidOperationException("Ensaio restrito a cobranca avulsa.");
@@ -108,8 +108,11 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
             var clienteMensalidade = await db.AsaasClientes.AsNoTracking()
                 .SingleOrDefaultAsync(x => x.BeneficiarioId == titular, ct)
                 ?? throw new InvalidOperationException("Cliente Production nao vinculado ao titular.");
-            _ = AsaasCobrancaAvulsaPayloadPolicy.PrepararProduction(registro, clienteMensalidade, titular);
-            return;
+            if (conciliacao)
+                AsaasCobrancaAvulsaPayloadPolicy.ExigirOrigemProduction(registro, clienteMensalidade, titular);
+            else
+                _ = AsaasCobrancaAvulsaPayloadPolicy.PrepararProduction(registro, clienteMensalidade, titular);
+            return (clienteMensalidade, titular);
         }
 
         if (registro.IntencaoVendaId is not Guid id || id == Guid.Empty ||
@@ -122,7 +125,11 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
         var cliente = await db.AsaasClientes.AsNoTracking()
             .SingleOrDefaultAsync(x => x.IntencaoVendaId == id, ct)
             ?? throw new InvalidOperationException("Cliente Production nao vinculado no banco.");
-        _ = AsaasCobrancaAvulsaPayloadPolicy.PrepararProduction(registro, cliente);
+        if (conciliacao)
+            AsaasCobrancaAvulsaPayloadPolicy.ExigirOrigemProduction(registro, cliente, null);
+        else
+            _ = AsaasCobrancaAvulsaPayloadPolicy.PrepararProduction(registro, cliente);
+        return (cliente, null);
     }
 
     public Task<Guid> ReservarAdesaoAsync(Guid solicitacao, Guid adesao, decimal valor,
@@ -191,5 +198,64 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return true;
+    }
+
+    /// <summary>
+    /// Ensaio de vinculo idempotente: consome somente recibo emitido pelo cliente de leitura,
+    /// nao confere baixa, permissao de envio ou aprovacao financeira. O HTTP deve ter terminado
+    /// antes desta transacao; a expectativa local e revalidada sob a trava e o marcador SQL.
+    /// </summary>
+    public async Task<AsaasProductionReferenceOutcome> ConciliarResultadoAsync(Guid solicitacao,
+        AsaasProductionReferenceObservation observacao, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(observacao);
+        var esperado = observacao.Expectativa;
+        if (solicitacao == Guid.Empty || esperado.SolicitacaoId != solicitacao ||
+            esperado.DatabaseIdentity != databaseIdentity || esperado.AccountIdentity != accountIdentity)
+            throw new InvalidOperationException("Recibo nao corresponde ao ensaio Production.");
+
+        await using var tx = await AbrirAsync(ct);
+        var registro = await db.AsaasCobrancas.SingleOrDefaultAsync(x => x.SolicitacaoId == solicitacao, ct)
+            ?? throw new InvalidOperationException("Reserva Production nao encontrada.");
+        registro.ExigirAmbiente(AsaasEnvironmentPolicy.Production);
+        if (registro.Id != esperado.ReservaId || registro.MensalidadeId != esperado.MensalidadeId ||
+            registro.IntencaoVendaId != esperado.IntencaoVendaId || registro.Valor != esperado.Valor ||
+            registro.Meio != esperado.Meio || registro.Vencimento != esperado.Vencimento ||
+            registro.ReferenciaExterna != esperado.Referencia ||
+            registro.ReferenciaExterna != "pvh-" + solicitacao.ToString("N"))
+            throw new InvalidOperationException("Reserva Production diverge do recibo consultivo.");
+
+        var (cliente, titular) = await ValidarOrigemAsync(registro, esperado.Titular, ct, conciliacao: true);
+        if (cliente.Id != esperado.ClienteVinculoId || cliente.ClienteAsaasId != esperado.ClienteAsaasId ||
+            titular != esperado.Titular)
+            throw new InvalidOperationException("Responsavel persistido diverge do recibo consultivo.");
+
+        var pagamentoId = observacao.PagamentoId;
+        var incerto = registro.Estado == "ReconciliacaoPendente" && registro.CobrancaAsaasId is null &&
+            registro.AtualizadoEmUtc == esperado.AtualizadoEmUtc;
+        if (observacao.Resultado == AsaasProductionReferenceOutcome.AusenciaInconclusiva)
+        {
+            if (!incerto || pagamentoId is not null || observacao.Status is not null)
+                throw new InvalidOperationException("Ausencia nao modifica reserva vinculada ou divergente.");
+            await tx.CommitAsync(ct);
+            return observacao.Resultado;
+        }
+        if (observacao.Resultado != AsaasProductionReferenceOutcome.CorrespondenciaUnica ||
+            pagamentoId is null || observacao.Status is null ||
+            await db.AsaasCobrancas.AnyAsync(x => x.Id != registro.Id && x.CobrancaAsaasId == pagamentoId, ct))
+            throw new InvalidOperationException("Identificador externo ausente ou ja vinculado.");
+
+        // Mesmo resultado pode ser reobservado; nunca substitui identificador ou refaz UPDATE.
+        if (registro.Estado == "Criada" && registro.CobrancaAsaasId == pagamentoId)
+        {
+            await tx.CommitAsync(ct);
+            return observacao.Resultado;
+        }
+        if (!incerto)
+            throw new InvalidOperationException("Reserva Production nao admite este vinculo.");
+        registro.VincularCobranca(pagamentoId);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return observacao.Resultado;
     }
 }

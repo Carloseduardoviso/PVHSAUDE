@@ -17,8 +17,29 @@ public enum AsaasProductionReferenceOutcome
 
 /// <summary>Observacao consultiva, inclusive quando nenhuma cobranca e encontrada.
 /// Nenhum resultado autoriza reenvio, baixa ou estorno.</summary>
-public sealed record AsaasProductionReferenceObservation(
-    AsaasProductionReferenceOutcome Resultado, string? PagamentoId, string? Status);
+public sealed class AsaasProductionReferenceObservation
+{
+    public AsaasProductionReferenceOutcome Resultado { get; }
+    public string? PagamentoId { get; }
+    public string? Status { get; }
+    internal AsaasProductionReferenceExpectation Expectativa { get; }
+
+    // Nao e um DTO de entrada; apenas o cliente GET pode produzir o recibo neste fluxo.
+    internal AsaasProductionReferenceObservation(AsaasProductionReferenceOutcome resultado,
+        string? pagamentoId, string? status, AsaasProductionReferenceExpectation expectativa)
+    {
+        Resultado = resultado;
+        PagamentoId = pagamentoId;
+        Status = status;
+        Expectativa = expectativa;
+    }
+}
+
+// Snapshot minimo, sem chave, token ou payload privado. Nunca recebido de uma rota.
+internal sealed record AsaasProductionReferenceExpectation(Guid DatabaseIdentity, Guid AccountIdentity,
+    Guid ReservaId, Guid SolicitacaoId, Guid? MensalidadeId, Guid? IntencaoVendaId,
+    Guid ClienteVinculoId, Guid? Titular, string ClienteAsaasId, string Referencia, decimal Valor,
+    DateTime Vencimento, string Meio, DateTime? AtualizadoEmUtc);
 
 /// <summary>
 /// Cliente Production de diagnostico: valida a identidade remota antes de consultar uma
@@ -43,7 +64,7 @@ public sealed class AsaasProductionConsultaClient(HttpClient http, IConfiguratio
     private static bool FalseExplicitamente(string? value) =>
         bool.TryParse(value, out var flag) && !flag;
 
-    private (string Key, string Account) ExigirConfiguracao()
+    private (string Key, string Account, Guid DatabaseIdentity, Guid AccountIdentity) ExigirConfiguracao()
     {
         AsaasEnvironmentPolicy.Validate(config);
         var key = config["Asaas:Production:ApiKey"];
@@ -63,7 +84,7 @@ public sealed class AsaasProductionConsultaClient(HttpClient http, IConfiguratio
             identity == Guid.Empty || identity == database)
             throw new InvalidOperationException("Diagnostico Production desabilitado ou configuracao segregada incompleta.");
 
-        return (key, account!);
+        return (key, account!, database, identity);
     }
 
     private static void ExigirObjetoSemDuplicatas(JsonElement element)
@@ -128,7 +149,7 @@ public sealed class AsaasProductionConsultaClient(HttpClient http, IConfiguratio
             valor <= 0 || decimal.Round(valor, 2) != valor || meio is not ("PIX" or "BOLETO" or "CREDIT_CARD"))
             throw new ArgumentException("Expectativa de cobranca invalida.");
 
-        var (key, account) = ExigirConfiguracao();
+        var (key, account, _, _) = ExigirConfiguracao();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         await ExigirContaRemotaAsync(key, account, timeout.Token);
@@ -199,7 +220,13 @@ public sealed class AsaasProductionConsultaClient(HttpClient http, IConfiguratio
             meio is not ("PIX" or "BOLETO" or "CREDIT_CARD"))
             throw new ArgumentException("Expectativa de conciliacao invalida.");
 
-        var (key, account) = ExigirConfiguracao();
+        var (key, account, databaseIdentity, accountIdentity) = ExigirConfiguracao();
+        if (cobranca.Id == Guid.Empty || cliente.Id == Guid.Empty || cobranca.Vencimento == default)
+            throw new ArgumentException("Identidade de reserva invalida.");
+        var expectativa = new AsaasProductionReferenceExpectation(databaseIdentity, accountIdentity,
+            cobranca.Id, cobranca.SolicitacaoId, cobranca.MensalidadeId, cobranca.IntencaoVendaId,
+            cliente.Id, beneficiarioMensalidadeConfirmado, clienteId!, referencia, valor,
+            cobranca.Vencimento, meio, cobranca.AtualizadoEmUtc);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         await ExigirContaRemotaAsync(key, account, timeout.Token);
@@ -217,7 +244,7 @@ public sealed class AsaasProductionConsultaClient(HttpClient http, IConfiguratio
             throw new InvalidOperationException("Listagem Production incompleta ou ambigua.");
 
         if (data.GetArrayLength() == 0)
-            return new(AsaasProductionReferenceOutcome.AusenciaInconclusiva, null, null);
+            return new(AsaasProductionReferenceOutcome.AusenciaInconclusiva, null, null, expectativa);
 
         var p = data[0];
         ExigirObjetoSemDuplicatas(p);
@@ -232,6 +259,6 @@ public sealed class AsaasProductionConsultaClient(HttpClient http, IConfiguratio
             "REFUND_REQUESTED" or "CHARGEBACK_REQUESTED" or "CHARGEBACK_DISPUTE" or "AWAITING_CHARGEBACK_REVERSAL"))
             throw new JsonException("Status de conciliacao nao reconhecido.");
 
-        return new(AsaasProductionReferenceOutcome.CorrespondenciaUnica, pagamentoId, status);
+        return new(AsaasProductionReferenceOutcome.CorrespondenciaUnica, pagamentoId, status, expectativa);
     }
 }
