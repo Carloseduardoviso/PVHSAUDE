@@ -18,6 +18,13 @@ public sealed record AsaasProductionFilaEnsaioReserva(string EventoId, Guid Leas
 /// </summary>
 public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIdentity, Guid accountIdentity)
 {
+    private readonly bool schema;
+    private AsaasProductionFilaEnsaioStore(Context db, Guid databaseIdentity, Guid accountIdentity, bool schema)
+        : this(db, databaseIdentity, accountIdentity) => this.schema = schema;
+    public static AsaasProductionFilaEnsaioStore CriarPersistenciaEnsaio(Context db, Guid databaseIdentity, Guid accountIdentity) =>
+        new(db, databaseIdentity, accountIdentity, schema: true);
+    private AsaasProductionEnsaioBinding Binding => new(db, databaseIdentity, accountIdentity, schema);
+
     private sealed record Recibo(string Id, string Tipo, string Cobranca, string Hash);
     private sealed record Linha(Recibo Recibo, string Estado, int Tentativas, Guid? LeaseId, DateTime? LeaseAteUtc,
         bool ExigeLedger, Guid? LeaseConclusaoId, Guid? LeaseDecisaoId);
@@ -33,17 +40,9 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
             throw new InvalidOperationException("Identificador de recibo invalido.");
     }
 
-    private Task<IDbContextTransaction> AbrirAsync(CancellationToken ct) =>
-        new AsaasProductionReservaEnsaioStore(db, databaseIdentity, accountIdentity).AbrirAsync(ct);
+    private Task<IDbContextTransaction> AbrirAsync(CancellationToken ct) => Binding.AbrirAsync(ct);
 
-    private DbCommand Comando(IDbContextTransaction tx, string sql)
-    {
-        var command = db.Database.GetDbConnection().CreateCommand();
-        command.Transaction = tx.GetDbTransaction();
-        command.CommandTimeout = 10;
-        command.CommandText = sql;
-        return command;
-    }
+    private DbCommand Comando(IDbContextTransaction tx, string sql) => Binding.Comando(tx, sql);
 
     private static void Add(DbCommand command, string nome, object value, DbType type, int? size = null)
     {
@@ -134,6 +133,8 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         bool exigeLedger, CancellationToken ct)
     {
         ExigirEvento(id);
+        if (schema && !exigeLedger)
+            throw new InvalidOperationException("Schema persistente exige fluxo atomico com ledger.");
         if (db.Database.CurrentTransaction?.TransactionId != tx.TransactionId)
             throw new InvalidOperationException("Transacao de ensaio divergente.");
         var recibo = await LerReciboAsync(tx, id, ct);
@@ -148,8 +149,8 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         await using var command = Comando(tx, """
             INSERT INTO dbo.AsaasProductionFilaEnsaio
                 (EventoId, Tipo, CobrancaId, PayloadHash, Estado, Tentativas, LeaseId,
-                 LeaseAteUtc, EnfileiradoEmUtc, AtualizadoEmUtc, ExigeLedger)
-            VALUES (@id,@tipo,@cobranca,@hash,'Pendente',0,NULL,NULL,SYSUTCDATETIME(),SYSUTCDATETIME(),@exigeLedger);
+                 LeaseAteUtc, EnfileiradoEmUtc, AtualizadoEmUtc, ExigeLedger/*ScopeColumns*/)
+            VALUES (@id,@tipo,@cobranca,@hash,'Pendente',0,NULL,NULL,SYSUTCDATETIME(),SYSUTCDATETIME(),@exigeLedger/*ScopeValues*/);
             """);
         AddId(command, id);
         Add(command, "@tipo", recibo.Tipo, DbType.String, 100);
@@ -290,7 +291,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
             cliente.Id, titular, cliente.ClienteAsaasId, registro.ReferenciaExterna, registro.Valor,
             registro.Vencimento, registro.Meio, registro.AtualizadoEmUtc);
         return new(item.Recibo.Id, item.Recibo.Tipo, item.Recibo.Cobranca, item.Recibo.Hash,
-            lease, DateTime.SpecifyKind(item.LeaseAteUtc!.Value, DateTimeKind.Utc), item.Tentativas, item.ExigeLedger, local);
+            lease, DateTime.SpecifyKind(item.LeaseAteUtc!.Value, DateTimeKind.Utc), item.Tentativas, item.ExigeLedger, local, schema);
     }
 
     /// <summary>Captura expectativa sob marcador/lease, sem manter transacao durante HTTP.</summary>
@@ -315,7 +316,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
     {
         ArgumentNullException.ThrowIfNull(recibo);
         var esperado = recibo.Snapshot;
-        if (esperado.Local.DatabaseIdentity != databaseIdentity || esperado.Local.AccountIdentity != accountIdentity ||
+        if (esperado.SchemaPersistente != schema || esperado.Local.DatabaseIdentity != databaseIdentity || esperado.Local.AccountIdentity != accountIdentity ||
             !AsaasEventoFinanceiroPolicy.Conciliavel(esperado.Tipo, recibo.StatusRemoto))
             throw new InvalidOperationException("Recibo de decisao Production invalido.");
         await using var tx = await AbrirAsync(ct);
@@ -335,8 +336,8 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
 
         await using var insert = Comando(tx, """
             INSERT INTO dbo.AsaasProductionDecisaoEnsaio
-                (EventoId, LeaseId, Tipo, CobrancaId, PayloadHash, StatusRemoto, SnapshotHash, ContextHash, Tentativa, RegistradoEmUtc)
-            SELECT @id,@lease,@tipo,@cobranca,@hash,@status,@snapshotHash,@contextHash,@tentativa,SYSUTCDATETIME()
+                (EventoId, LeaseId, Tipo, CobrancaId, PayloadHash, StatusRemoto, SnapshotHash, ContextHash, Tentativa, RegistradoEmUtc/*ScopeColumns*/)
+            SELECT @id,@lease,@tipo,@cobranca,@hash,@status,@snapshotHash,@contextHash,@tentativa,SYSUTCDATETIME()/*ScopeValues*/
             WHERE EXISTS (SELECT 1 FROM dbo.AsaasProductionFilaEnsaio WITH (UPDLOCK,HOLDLOCK)
                 WHERE EventoId=@id AND Estado='Reservado' AND LeaseId=@lease AND LeaseAteUtc>SYSUTCDATETIME());
             """);
@@ -361,8 +362,9 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
     // O contexto nao inclui lease/expiracao/tentativa; permite nova consulta exata
     // apos recuperacao sem substituir a decisao imutavel do lease original.
     private static string HashContexto(AsaasProductionFilaConsultaSnapshot s) =>
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
-        { s.EventoId, s.Tipo, s.PagamentoId, s.PayloadHash, s.ExigeLedger, s.Local })));
+        Convert.ToHexString(SHA256.HashData(s.SchemaPersistente
+            ? JsonSerializer.SerializeToUtf8Bytes(new { s.EventoId, s.Tipo, s.PagamentoId, s.PayloadHash, s.ExigeLedger, s.Local, s.SchemaPersistente })
+            : JsonSerializer.SerializeToUtf8Bytes(new { s.EventoId, s.Tipo, s.PagamentoId, s.PayloadHash, s.ExigeLedger, s.Local })));
 
     private sealed record DecisaoRegistrada(Guid LeaseId, string SnapshotHash, int Tentativa);
 
@@ -463,7 +465,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         ArgumentNullException.ThrowIfNull(recibo);
         var esperado = recibo.Snapshot;
         var local = esperado.Local;
-        if (local.DatabaseIdentity != databaseIdentity || local.AccountIdentity != accountIdentity ||
+        if (esperado.SchemaPersistente != schema || local.DatabaseIdentity != databaseIdentity || local.AccountIdentity != accountIdentity ||
             !AsaasEventoFinanceiroPolicy.Conciliavel(esperado.Tipo, recibo.StatusRemoto))
             throw new InvalidOperationException("Recibo financeiro sintetico invalido.");
         await using var tx = await AbrirAsync(ct);
@@ -522,9 +524,9 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         await using var insert = Comando(tx, """
             INSERT INTO dbo.AsaasProductionLedgerEnsaio
                 (EventoId,LeaseId,LeaseAplicacaoId,CobrancaId,ReservaId,SolicitacaoId,ClienteVinculoId,ClienteAsaasId,
-                 OrigemTipo,OrigemId,TitularId,Operacao,Valor,Meio,PayloadHash,SnapshotHash,RegistradoEmUtc)
+                 OrigemTipo,OrigemId,TitularId,Operacao,Valor,Meio,PayloadHash,SnapshotHash,RegistradoEmUtc/*ScopeColumns*/)
             SELECT @id,@leaseDecisao,@lease,@cobranca,@reserva,@solicitacao,@clienteVinculo,@cliente,
-                @origemTipo,@origemId,@titular,@operacao,@valor,@meio,@hash,@snapshotHash,SYSUTCDATETIME()
+                @origemTipo,@origemId,@titular,@operacao,@valor,@meio,@hash,@snapshotHash,SYSUTCDATETIME()/*ScopeValues*/
             WHERE EXISTS (SELECT 1 FROM dbo.AsaasProductionFilaEnsaio WITH (UPDLOCK,HOLDLOCK)
                 WHERE EventoId=@id AND Estado='Reservado' AND LeaseId=@lease AND LeaseAteUtc>SYSUTCDATETIME());
             """);

@@ -12,10 +12,17 @@ namespace PVHSAUDE.Api.Services;
 /// <summary>
 /// Ensaio somente em LocalDB descartavel GUID com marcador Production. Nao registrado
 /// no DI, sem rota, configuracao ativa, payload bruto, fila ou efeito financeiro.
-/// A tabela e criada apenas pela fixture. Token publico sintetico nao e credencial real.
+/// Binding legado ou schema EF exercitado apenas na fixture. Token publico sintetico nao e credencial real.
 /// </summary>
 public sealed class AsaasProductionWebhookEnsaioStore(Context db, Guid databaseIdentity, Guid accountIdentity)
 {
+    private readonly bool schema;
+    private AsaasProductionWebhookEnsaioStore(Context db, Guid databaseIdentity, Guid accountIdentity, bool schema)
+        : this(db, databaseIdentity, accountIdentity) => this.schema = schema;
+    public static AsaasProductionWebhookEnsaioStore CriarPersistenciaEnsaio(Context db, Guid databaseIdentity, Guid accountIdentity) =>
+        new(db, databaseIdentity, accountIdentity, schema: true);
+    private AsaasProductionEnsaioBinding Binding => new(db, databaseIdentity, accountIdentity, schema);
+
     private const string TokenEnsaio = "PVHSAUDE_TESTE_WEBHOOK_PRODUCTION_NAO_SECRET_2026";
     private const int MaxBytes = 32768;
 
@@ -76,6 +83,8 @@ public sealed class AsaasProductionWebhookEnsaioStore(Context db, Guid databaseI
     private async Task<bool> ReceberCoreAsync(string? token, ReadOnlyMemory<byte> payload, bool enfileirar,
         CancellationToken ct)
     {
+        if (schema && !enfileirar)
+            throw new InvalidOperationException("Schema persistente exige recepcao atomica com fila.");
         if (!TokenValido(token))
             throw new InvalidOperationException("Token sintetico invalido.");
         if (payload.Length is < 1 or > MaxBytes)
@@ -95,19 +104,15 @@ public sealed class AsaasProductionWebhookEnsaioStore(Context db, Guid databaseI
 
         // Guard/lock do ensaio ja existente comprova destino descartavel e marcador dentro da
         // mesma transacao. Nao usa tabelas Sandbox nem o inbox financeiro legado.
-        var guard = new AsaasProductionReservaEnsaioStore(db, databaseIdentity, accountIdentity);
-        await using var tx = await guard.AbrirAsync(ct);
-        var connection = db.Database.GetDbConnection();
+        var binding = Binding;
+        await using var tx = await binding.AbrirAsync(ct);
         var existe = false;
-        await using (var select = connection.CreateCommand())
-        {
-            select.Transaction = tx.GetDbTransaction();
-            select.CommandTimeout = 10;
-            select.CommandText = """
+        await using (var select = binding.Comando(tx, """
                 SELECT EventoId, Tipo, CobrancaId, PayloadHash
                 FROM dbo.AsaasProductionEventoEnsaio WITH (UPDLOCK,HOLDLOCK)
                 WHERE EventoId = @id;
-                """;
+                """))
+        {
             Add(select, "@id", id, 150);
             await using var reader = await select.ExecuteReaderAsync(ct);
             if (await reader.ReadAsync(ct))
@@ -124,13 +129,10 @@ public sealed class AsaasProductionWebhookEnsaioStore(Context db, Guid databaseI
 
         if (!existe)
         {
-            await using var insert = connection.CreateCommand();
-            insert.Transaction = tx.GetDbTransaction();
-            insert.CommandTimeout = 10;
-            insert.CommandText = """
-                INSERT INTO dbo.AsaasProductionEventoEnsaio (EventoId, Tipo, CobrancaId, PayloadHash)
-                VALUES (@id, @tipo, @cobranca, @hash);
-                """;
+            await using var insert = binding.Comando(tx, """
+                INSERT INTO dbo.AsaasProductionEventoEnsaio (EventoId, Tipo, CobrancaId, PayloadHash/*ScopeColumns*//*ReceiptColumn*/)
+                VALUES (@id, @tipo, @cobranca, @hash/*ScopeValues*//*ReceiptValue*/);
+                """);
             Add(insert, "@id", id, 150);
             Add(insert, "@tipo", tipo, 100);
             Add(insert, "@cobranca", cobranca, 100);
@@ -138,8 +140,9 @@ public sealed class AsaasProductionWebhookEnsaioStore(Context db, Guid databaseI
             if (await insert.ExecuteNonQueryAsync(ct) != 1)
                 throw new InvalidOperationException("Recibo sintetico nao inserido.");
         }
-        var filaNova = enfileirar && await new AsaasProductionFilaEnsaioStore(db, databaseIdentity, accountIdentity)
-            .EnfileirarNaTransacaoAsync(tx, id, exigeLedger: true, ct);
+        var filaStore = schema ? AsaasProductionFilaEnsaioStore.CriarPersistenciaEnsaio(db, databaseIdentity, accountIdentity)
+            : new AsaasProductionFilaEnsaioStore(db, databaseIdentity, accountIdentity);
+        var filaNova = enfileirar && await filaStore.EnfileirarNaTransacaoAsync(tx, id, exigeLedger: true, ct);
         await tx.CommitAsync(ct);
         return !existe || filaNova;
     }
