@@ -2,3 +2,17 @@
 Invoke-PvhSqlBackupRestoreFixture.ps1 -text
 PvhSqlBackupRestoreFixture.Guards.psm1 -text
 Test-PvhSqlBackupRestoreFixture.Guards.ps1 -text
+
+# Candidate TLS exact reviewed bytes (including historical dependency source).
+Build-PvhApiTlsFixtureImage.ps1 -text
+Prepare-PvhApiTlsFixture.ps1 -text
+Invoke-PvhApiTlsCandidateFixture.EfRuntimeIdentityV2.ps1 -text
+Invoke-PvhApiTlsCandidateFixture.MigrationBatches.ps1 -text
+Invoke-PvhApiTlsCandidateFixture.SchemaSession.ps1 -text
+Prepare-PvhEfRuntimeFixtureIdentityV2.ps1 -text
+PvhApiTlsCandidateFixture.Diagnostics.psm1 -text
+PvhApiTlsCandidateFixture.EfRuntimeIdentityV2Guards.psm1 -text
+PvhApiTlsCandidateFixture.MigrationBatches.psm1 -text
+Run-PvhApiTlsCandidateGuarded.EfRuntimeIdentityV2.ps1 -text
+Test-PvhApiMigrationBatchOrchestration.ps1 -text
+Test-PvhEfRuntimeFixture.IdentityV2Guards.ps1 -text

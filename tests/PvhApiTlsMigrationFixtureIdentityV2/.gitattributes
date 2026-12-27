@@ -1,0 +1,4 @@
+# Preserve exact fixture source bytes.
+Program.cs -text
+SelfTest.cs -text
+PvhApiTlsMigrationFixture.csproj -text
