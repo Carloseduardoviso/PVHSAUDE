@@ -23,15 +23,16 @@ public sealed class AsaasProductionReferenceObservation
     public string? PagamentoId { get; }
     public string? Status { get; }
     internal AsaasProductionReferenceExpectation Expectativa { get; }
+    internal bool Operacional { get; }
 
     // Nao e um DTO de entrada; apenas o cliente GET pode produzir o recibo neste fluxo.
     internal AsaasProductionReferenceObservation(AsaasProductionReferenceOutcome resultado,
-        string? pagamentoId, string? status, AsaasProductionReferenceExpectation expectativa)
+        string? pagamentoId, string? status, AsaasProductionReferenceExpectation expectativa, bool operacional=false)
     {
         Resultado = resultado;
         PagamentoId = pagamentoId;
         Status = status;
-        Expectativa = expectativa;
+        Expectativa = expectativa; Operacional=operacional;
     }
 }
 

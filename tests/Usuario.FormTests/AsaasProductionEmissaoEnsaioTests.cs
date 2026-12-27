@@ -70,7 +70,7 @@ internal static class AsaasProductionEmissaoEnsaioTests
                     throw new Exception("FAIL: POST fora do contrato");
                 PostBody = await request.Content.ReadAsStringAsync(ct);
             }
-            else if (request.Method != HttpMethod.Get || request.RequestUri.AbsolutePath != "/v3/myAccount/status/")
+            else if (request.Method != HttpMethod.Get || (request.RequestUri.AbsolutePath != "/v3/myAccount/status/" && request.RequestUri.AbsolutePath != "/v3/payments"))
                 throw new Exception("FAIL: GET fora do contrato");
             return await response(request, Calls, PostBody, ct);
         }
@@ -111,7 +111,7 @@ internal static class AsaasProductionEmissaoEnsaioTests
         Check(!AsaasProductionRuntimePolicy.Avaliar(empty).PodeOperar, "Sem configuracao runtime desativado");
     }
 
-    public static async Task Run(bool http = false)
+    public static async Task Run(bool http = false, bool runtime = false)
     {
         static void Check(bool ok, string label)
         {
@@ -167,6 +167,119 @@ internal static class AsaasProductionEmissaoEnsaioTests
             fixture.Add(plano);
             await fixture.SaveChangesAsync();
 
+            if (runtime)
+            {
+                const string identity = """{"id":"account_synthetic","commercialInfo":"APPROVED","bankAccountInfo":"APPROVED","documentation":"APPROVED","general":"APPROVED"}""";
+                const string empty = """{"object":"list","hasMore":false,"limit":2,"offset":0,"totalCount":0,"data":[]}""";
+                IConfiguration ConfigRuntime()
+                {
+                    var config = Config(dbId, account, optIn:false);
+                    config["Asaas:Production:RuntimeValidationEnabled"]="true";
+                    config["Asaas:Production:RemoteAccountId"]="account_synthetic";
+                    config["Asaas:Production:DatabaseServer"]=@"(localdb)\MSSQLLocalDB";
+                    config["Asaas:Production:DatabaseName"]=database;
+                    return config;
+                }
+                Context Open() => new(options,null!);
+                HttpResponseMessage Reply(string json) => new(System.Net.HttpStatusCode.OK) { Content=new StringContent(json,Encoding.UTF8,"application/json") };
+                string Payment(string? body)
+                {
+                    using var parsed=JsonDocument.Parse(body!);
+                    var e=parsed.RootElement;
+                    return JsonSerializer.Serialize(new { id="pay_"+Guid.NewGuid().ToString("N"), customer=e.GetProperty("customer").GetString(),
+                        externalReference=e.GetProperty("externalReference").GetString(), billingType=e.GetProperty("billingType").GetString(),
+                        value=e.GetProperty("value").GetDecimal(), deleted=false,status="PENDING",invoiceUrl="https://www.asaas.com/i/fatura-ficticia" });
+                }
+                async Task RejectRuntime(Func<Task> call,string label)
+                {
+                    try { await call(); } catch(Exception e) when(e is InvalidOperationException or JsonException or HttpRequestException or OperationCanceledException)
+                    { Console.WriteLine("PASS: "+label); return; }
+                    throw new Exception("FAIL: "+label);
+                }
+                HttpContractHandler Handler(string list=empty, Func<string?,HttpResponseMessage>? post=null) =>
+                    new((r,_,body,_)=>Task.FromResult(r.Method==HttpMethod.Post ? (post??(b=>Reply(Payment(b))))(body) :
+                    r.RequestUri!.AbsolutePath=="/v3/myAccount/status/" ? Reply(identity) : Reply(list)));
+                foreach(var meio in new[]{"PIX","BOLETO","CREDIT_CARD"})
+                {
+                    var req=await Reserve(meio); var ticket=(await Claim(req))!;
+                    using var h=Handler(); using var client=AsaasProductionHttpEmissaoClient.CriarValidacaoOperacional(ConfigRuntime(),Open,h);
+                    var result=await client.EmitirAsync(ticket,default);
+                    Check(h.Calls==3 && h.Posts==1 && result.Status=="PENDING","Adapter real valida conta/lista vazia antes do unico POST "+meio);
+                    await RejectRuntime(()=>client.EmitirAsync(ticket,default),"Ticket consumido "+meio);
+                    Check(await Link(req,result)==AsaasProductionReferenceOutcome.CorrespondenciaUnica && h.Posts==1,"Recibo vinculado sem reenvio "+meio);
+                }
+                foreach(var list in new[]{empty.Replace("false","true"),empty.Replace("totalCount\":0","totalCount\":1"),empty.Replace("limit\":2","limit\":3")})
+                {
+                    var req=await Reserve("PIX"); var ticket=(await Claim(req))!;
+                    using var h=Handler(list); using var client=AsaasProductionHttpEmissaoClient.CriarValidacaoOperacional(ConfigRuntime(),Open,h);
+                    await RejectRuntime(()=>client.EmitirAsync(ticket,default),"Listagem inconclusiva nao autoriza envio");
+                    Check(h.Posts==0 && await Claim(req) is null && (await Read(req)).Estado=="ReconciliacaoPendente","Sem POST e incerto duravel");
+                }
+                {
+                    var req=await Reserve("PIX"); var ticket=(await Claim(req))!;
+                    var row=await Read(req);
+                    var cliente=await fixture.AsaasClientes.AsNoTracking().SingleAsync(x=>x.IntencaoVendaId==row.IntencaoVendaId);
+                    var list=JsonSerializer.Serialize(new { @object="list",hasMore=false,limit=2,offset=0,totalCount=1,
+                        data=new[]{new {id="pay_reconciliar",customer=cliente.ClienteAsaasId,externalReference=row.ReferenciaExterna,
+                            billingType=row.Meio,value=row.Valor,deleted=false,status="PENDING"}} });
+                    using var h=Handler(list);
+                    using var client=AsaasProductionHttpEmissaoClient.CriarValidacaoOperacional(ConfigRuntime(),Open,h);
+                    await RejectRuntime(()=>client.EmitirAsync(ticket,default),"Referencia ja existe, nenhum POST");
+                    var obs=await client.BuscarResultadoIncertoAsync(req,default);
+                    Check(obs.Resultado==AsaasProductionReferenceOutcome.CorrespondenciaUnica && obs.PagamentoId=="pay_reconciliar" &&
+                        h.Posts==0 && (await Read(req)).Estado=="ReconciliacaoPendente","GET unico tipado nao grava nem reenvia");
+                    Check(await Use(x=>x.ConciliarResultadoAsync(req,obs,default))==AsaasProductionReferenceOutcome.CorrespondenciaUnica,
+                        "Recibo GET vincula somente pela transacao existente");
+                }
+                {
+                    var req=await Reserve("PIX"); var ticket=(await Claim(req))!;
+                    await fixture.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.AsaasAmbienteBanco SET ContaAsaasIdentidade={Guid.NewGuid()} WHERE Id=1");
+                    try
+                    {
+                        using var h=Handler(); using var client=AsaasProductionHttpEmissaoClient.CriarValidacaoOperacional(ConfigRuntime(),Open,h);
+                        await RejectRuntime(()=>client.EmitirAsync(ticket,default),"Marcador persistido divergente");
+                        Check(h.Calls==0,"SQL divergente sem HTTP");
+                    }
+                    finally { await fixture.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.AsaasAmbienteBanco SET ContaAsaasIdentidade={account} WHERE Id=1"); }
+                }
+                {
+                    var req=await Reserve("PIX"); var ticket=(await Claim(req))!;
+                    var cfg=ConfigRuntime(); cfg["Asaas:Production:AccountIdentity"]=Guid.NewGuid().ToString();
+                    using var h=Handler(); using var client=AsaasProductionHttpEmissaoClient.CriarValidacaoOperacional(cfg,Open,h);
+                    await RejectRuntime(()=>client.EmitirAsync(ticket,default),"Marcador/conta divergente bloqueia envio");
+                    Check(h.Calls==0,"Identidade divergente sem HTTP");
+                }
+                {
+                    var req=await Reserve("PIX"); var ticket=(await Claim(req))!;
+                    using var h=Handler(post:_=>throw new HttpRequestException("synthetic"));
+                    using(var client=AsaasProductionHttpEmissaoClient.CriarValidacaoOperacional(ConfigRuntime(),Open,h))
+                        await RejectRuntime(()=>client.EmitirAsync(ticket,default),"POST incerto bloqueado");
+                    using var h2=Handler();
+                    using var retry=AsaasProductionHttpEmissaoClient.CriarValidacaoOperacional(ConfigRuntime(),Open,h2);
+                    var observation=await retry.BuscarResultadoIncertoAsync(req,default);
+                    Check(observation.Resultado==AsaasProductionReferenceOutcome.AusenciaInconclusiva && h2.Posts==0 &&
+                        (await Read(req)).Estado=="ReconciliacaoPendente" && await Claim(req) is null,"Reinicio GET vazio nao libera POST");
+                }
+                {
+                    var req=await Reserve("PIX"); var ticket=(await Claim(req))!; var cfg=ConfigRuntime();
+                    using var h=new HttpContractHandler((r,_,_,_)=>{ if(r.RequestUri!.AbsolutePath=="/v3/myAccount/status/") return Task.FromResult(Reply(identity));
+                        cfg["Asaas:Production:RemoteAccountId"]="account_changed"; return Task.FromResult(Reply(empty)); });
+                    using var client=AsaasProductionHttpEmissaoClient.CriarValidacaoOperacional(cfg,Open,h);
+                    await RejectRuntime(()=>client.EmitirAsync(ticket,default),"Drift apos GET bloqueia POST");
+                    Check(h.Posts==0,"Drift sem envio");
+                }
+                {
+                    using var h=Handler(); var cfg=ConfigRuntime(); cfg["Asaas:Production:RuntimeValidationEnabled"]="false";
+                    await RejectRuntime(()=>Task.Run(()=>AsaasProductionHttpEmissaoClient.CriarValidacaoOperacional(cfg,Open,h)),"Validacao runtime default-off");
+                    cfg=ConfigRuntime(); cfg["Asaas:Production:ApiKey"]="$aact_prod_fake_not_a_secret";
+                    await RejectRuntime(()=>Task.Run(()=>AsaasProductionHttpEmissaoClient.CriarValidacaoOperacional(cfg,Open,h)),"Segredo real proibido em validacao");
+                    cfg=ConfigRuntime();
+                    await RejectRuntime(()=>Task.Run(()=>AsaasProductionHttpEmissaoClient.CriarOperacional(cfg,Open)),"Factory operacional permanece NO-GO");
+                    Check(h.Calls==0,"Fabricas invalidas sem HTTP");
+                }
+                Check(!await fixture.AsaasBaixas.AnyAsync() && !await fixture.Pagamentos.AnyAsync(),"Sem baixa ou pagamento real");
+                return;
+            }
             if (http)
             {
                 const string identity = """

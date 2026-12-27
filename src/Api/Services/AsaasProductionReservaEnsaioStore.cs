@@ -237,6 +237,7 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
         AsaasProductionReferenceObservation observacao, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(observacao);
+        if(observacao.Operacional) throw new InvalidOperationException("Recibo operacional proibido em ensaio.");
         return VincularResultadoAsync(solicitacao, observacao.Expectativa, observacao.Resultado,
             observacao.PagamentoId, observacao.Status, ct);
     }
@@ -246,7 +247,7 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
         AsaasProductionEmissaoObservation observacao, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(observacao);
-        if (observacao.Status != "PENDING")
+        if (observacao.Operacional || observacao.Status != "PENDING")
             throw new InvalidOperationException("Status de emissao sintetica invalido.");
         return VincularResultadoAsync(solicitacao, observacao.Expectativa,
             AsaasProductionReferenceOutcome.CorrespondenciaUnica, observacao.PagamentoId, observacao.Status, ct);

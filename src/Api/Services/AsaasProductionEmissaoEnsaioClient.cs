@@ -3,18 +3,19 @@ using Microsoft.Extensions.Configuration;
 
 namespace PVHSAUDE.Api.Services;
 
-/// <summary>Ticket de fixture emitido somente apos estado incerto persistido.
+/// <summary>Ticket de capacidade interna emitido somente apos estado incerto persistido.
 /// Consumo unico em memoria; reiniciar nao recria o ticket.</summary>
 public sealed class AsaasProductionEmissaoEnsaioTicket
 {
     private int consumido;
     internal AsaasProductionReferenceExpectation Expectativa { get; }
     internal AsaasCobrancaAvulsaPayload Payload { get; }
+    internal bool Operacional { get; }
     internal AsaasProductionEmissaoEnsaioTicket(AsaasProductionReferenceExpectation expectativa,
-        AsaasCobrancaAvulsaPayload payload)
+        AsaasCobrancaAvulsaPayload payload, bool operacional = false)
     {
         Expectativa = expectativa;
-        Payload = payload;
+        Payload = payload; Operacional=operacional;
     }
 
     internal void Consumir()
@@ -24,18 +25,20 @@ public sealed class AsaasProductionEmissaoEnsaioTicket
     }
 }
 
-/// <summary>Resposta simulada tipada, sem URL real, baixa ou permissao financeira.</summary>
+/// <summary>Resposta tipada, sem baixa ou permissao financeira; URL apenas interna no modo operacional.</summary>
 public sealed class AsaasProductionEmissaoObservation
 {
     public string PagamentoId { get; }
     public string Status { get; }
+    internal bool Operacional { get; }
+    internal string? UrlHospedada { get; }
     internal AsaasProductionReferenceExpectation Expectativa { get; }
     internal AsaasProductionEmissaoObservation(AsaasProductionReferenceExpectation expectativa,
-        string pagamentoId, string status)
+        string pagamentoId, string status, bool operacional=false, string? urlHospedada=null)
     {
         Expectativa = expectativa;
         PagamentoId = pagamentoId;
-        Status = status;
+        Status = status; Operacional=operacional; UrlHospedada=urlHospedada;
     }
 }
 
@@ -94,6 +97,7 @@ public sealed class AsaasProductionEmissaoEnsaioClient(IConfiguration config,
     {
         ArgumentNullException.ThrowIfNull(ticket);
         ArgumentNullException.ThrowIfNull(transporte);
+        if (ticket.Operacional) throw new InvalidOperationException("Ticket operacional proibido em ensaio.");
         var esperado = ticket.Expectativa;
         ExigirConfiguracao(esperado);
         // Um erro de transporte, cancelamento, resposta invalida ou timeout depois deste

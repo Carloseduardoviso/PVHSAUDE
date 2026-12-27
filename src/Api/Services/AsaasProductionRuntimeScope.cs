@@ -1,0 +1,151 @@
+using System.Data;
+using System.Security.Cryptography;
+using System.Text;
+using Infra.Data.Base;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Configuration;
+
+namespace PVHSAUDE.Api.Services;
+
+/// <summary>Escopo do adaptador operacional, sem segredos serializados. A validacao
+/// executa o mesmo caminho exclusivamente em LocalDB descartavel e handler terminal.
+/// Uma futura liberacao exige a policy global, nao apenas um flag de configuracao.</summary>
+internal sealed class AsaasProductionRuntimeScope
+{
+    internal Guid Db { get; }
+    internal Guid Conta { get; }
+    internal string ContaRemota { get; }
+    internal bool Validacao { get; }
+    private readonly string servidor;
+    private readonly string banco;
+    private readonly byte[] digest;
+    private readonly string chave;
+    internal const string TokenFicticio = "$aact_prod_PVHSAUDE_HTTP_TESTE_NAO_SECRET";
+
+    private AsaasProductionRuntimeScope(Guid db,Guid conta,string remote,string server,string database,bool validacao,string chave)
+    {
+        Db=db; Conta=conta; ContaRemota=remote; servidor=server; banco=database; Validacao=validacao;
+        this.chave=chave; digest=SHA256.HashData(Encoding.UTF8.GetBytes(chave));
+    }
+
+    internal static AsaasProductionRuntimeScope Exigir(IConfiguration config,bool validacao)
+    {
+        // O transporte real continua inacessivel enquanto a policy retornar false.
+        if (!validacao && !AsaasProductionRuntimePolicy.Avaliar(config).PodeOperar)
+            throw new InvalidOperationException("Runtime Production nao homologado.");
+        var server=config["Asaas:Production:DatabaseServer"];
+        var database=config["Asaas:Production:DatabaseName"];
+        var remote=config["Asaas:Production:RemoteAccountId"];
+        var rawKey=config["Asaas:Production:ApiKey"];
+        bool False(string flag)=>AsaasProductionRuntimePolicy.ExplicitamenteFalso(config[flag]);
+        bool Off(string flag)=>config[flag] is null || False(flag);
+        if (config["Asaas:Environment"]!=AsaasEnvironmentPolicy.Production || !False("Asaas:Enabled") ||
+            AsaasProductionRuntimePolicy.SandboxFlags.Any(x=>!False("Asaas:"+x)) ||
+            !string.IsNullOrEmpty(config["Asaas:ApiKey"]) || !string.IsNullOrEmpty(config["Asaas:Sandbox:ApiKey"]) ||
+            !string.IsNullOrEmpty(config["Asaas:WebhookAuthToken"]) ||
+            !Off("Asaas:Production:ReadOnlyProbeEnabled") || !Off("Asaas:Production:EmissionSimulationEnabled") ||
+            !Off("Asaas:Production:HttpContractSimulationEnabled") || !Off("Asaas:Production:IngressSimulationEnabled") ||
+            !Off("Asaas:Production:WorkerSimulationEnabled") ||
+            !Guid.TryParse(config["Asaas:DatabaseIdentity"],out var db) || db==Guid.Empty ||
+            !Guid.TryParse(config["Asaas:Production:AccountIdentity"],out var conta) || conta==Guid.Empty || conta==db ||
+            remote is not {Length: >0 and <=150} || !remote.All(c=>char.IsAsciiLetterOrDigit(c)||c is '-' or '_') ||
+            server is not {Length: >0 and <=256} || server.Any(char.IsControl) || server.Trim()!=server ||
+            database is not {Length: >0 and <=128} || database.Any(char.IsControl) || database.Trim()!=database ||
+            new[]{"master","model","msdb","tempdb"}.Contains(database,StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Escopo Production invalido.");
+        if (validacao)
+        {
+            if (!AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:RuntimeValidationEnabled"]) ||
+                !Off("Asaas:Production:RuntimeEnabled") || !Off("Asaas:Production:OperationalEmissionEnabled") ||
+                remote!="account_synthetic" || !string.IsNullOrEmpty(rawKey) ||
+                !AsaasProductionReservaEnsaioStore.BancoDescartavel(server,database))
+                throw new InvalidOperationException("Validacao Production exige ambiente descartavel.");
+        }
+        else
+        {
+            if (!Off("Asaas:Production:RuntimeValidationEnabled") ||
+                !AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:RuntimeEnabled"]) ||
+                !AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:OperationalEmissionEnabled"]) ||
+                remote=="account_synthetic" || server.StartsWith("(localdb)",StringComparison.OrdinalIgnoreCase) ||
+                database.StartsWith("PVHSAUDE_AsaasProductionTeste_",StringComparison.OrdinalIgnoreCase) ||
+                rawKey is null || !rawKey.StartsWith("$aact_prod_",StringComparison.Ordinal) || rawKey.Length<=11 ||
+                rawKey.Length>512 || rawKey==TokenFicticio || !rawKey.All(c=>char.IsAsciiLetterOrDigit(c)||c is '$' or '_' or '-'))
+                throw new InvalidOperationException("Escopo operacional Production incompleto.");
+        }
+        return new(db,conta,remote,server,database,validacao,validacao?TokenFicticio:rawKey!);
+    }
+
+    internal string Revalidar(IConfiguration config)
+    {
+        var novo=Exigir(config,Validacao);
+        if (Db!=novo.Db || Conta!=novo.Conta || ContaRemota!=novo.ContaRemota ||
+            servidor!=novo.servidor || banco!=novo.banco ||
+            !CryptographicOperations.FixedTimeEquals(digest,novo.digest))
+            throw new InvalidOperationException("Escopo Production alterado.");
+        return chave;
+    }
+
+    // Nao abre conexao fora do alvo exato, nao aceita fallback, attach ou certificado
+    // ignorado no caminho operacional; validacao LocalDB nao carrega credencial SQL.
+    internal async Task<IDbContextTransaction> AbrirAsync(Context ctx,IConfiguration config,CancellationToken ct)
+    {
+        _=Revalidar(config);
+        if (!ctx.Database.IsSqlServer() || ctx.Database.CurrentTransaction is not null || ctx.ChangeTracker.Entries().Any())
+            throw new InvalidOperationException("Escopo Production exige contexto SQL novo.");
+        var connection=ctx.Database.GetDbConnection();
+        var cs=new SqlConnectionStringBuilder(connection.ConnectionString);
+        if (!string.Equals(cs.DataSource,servidor,StringComparison.OrdinalIgnoreCase) || cs.InitialCatalog!=banco ||
+            cs.AttachDBFilename.Length!=0 || cs.FailoverPartner.Length!=0 ||
+            (Validacao ? !cs.IntegratedSecurity || cs.UserID.Length!=0 || cs.Password.Length!=0 :
+                cs.TrustServerCertificate || cs.Encrypt.ToString() is not ("Mandatory" or "Strict")))
+            throw new InvalidOperationException("Alvo SQL Production divergente.");
+        var tx=await ctx.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        try
+        {
+            if (!string.Equals(connection.DataSource,servidor,StringComparison.OrdinalIgnoreCase)||connection.Database!=banco)
+                throw new InvalidOperationException("Alvo SQL Production mudou.");
+            await ctx.Database.ExecuteSqlRawAsync(
+                "DECLARE @r int; EXEC @r = sp_getapplock @Resource='Asaas:Production:EnsaioReserva', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @r < 0 THROW 50011, 'Bloqueio Asaas indisponivel.', 1;",ct);
+            await using var command=connection.CreateCommand();
+            command.Transaction=tx.GetDbTransaction(); command.CommandTimeout=10;
+            command.CommandText="SELECT Id, AmbienteAsaas, DatabaseIdentity, ContaAsaasIdentidade FROM dbo.AsaasAmbienteBanco WITH (UPDLOCK,HOLDLOCK)";
+            await using var reader=await command.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)||reader.GetInt32(0)!=1 ||
+                !AsaasDatabaseGuard.Corresponde(reader.GetString(1),reader.GetGuid(2),reader.GetGuid(3),AsaasEnvironmentPolicy.Production,Db,Conta) ||
+                await reader.ReadAsync(ct))
+                throw new InvalidOperationException("Marcador Production divergente.");
+            _=Revalidar(config);
+            return tx;
+        }
+        catch { await tx.DisposeAsync(); throw; }
+    }
+
+    // Reutiliza a validacao comercial existente sem o seletor de banco da fixture.
+    // Cada snapshot e resolvido do SQL sob a mesma trava, nunca de DTO externo.
+    internal async Task<AsaasProductionReferenceExpectation> SnapshotAsync(Func<Context> fabricar,IConfiguration config,
+        Guid solicitacao,CancellationToken ct)
+    {
+        if (solicitacao==Guid.Empty) throw new InvalidOperationException("Solicitacao Production invalida.");
+        _=Revalidar(config);
+        await using var ctx=fabricar();
+        await using var tx=await AbrirAsync(ctx,config,ct);
+        var registro=await ctx.AsaasCobrancas.AsNoTracking().SingleOrDefaultAsync(x=>x.SolicitacaoId==solicitacao,ct)
+            ?? throw new InvalidOperationException("Reserva Production inexistente.");
+        registro.ExigirAmbiente(AsaasEnvironmentPolicy.Production);
+        if (registro.Estado!="ReconciliacaoPendente" || registro.CobrancaAsaasId is not null || registro.AtualizadoEmUtc is null)
+            throw new InvalidOperationException("Reserva sem resultado incerto duravel.");
+        var (cliente,titular)=await new AsaasProductionReservaEnsaioStore(ctx,Db,Conta).ValidarOrigemAsync(registro,null,ct,conciliacao:true);
+        if (registro.Id==Guid.Empty || cliente.Id==Guid.Empty || registro.ReferenciaExterna!="pvh-"+solicitacao.ToString("N") ||
+            cliente.ClienteAsaasId is not {Length: >4 and <=100} id || !id.StartsWith("cus_",StringComparison.Ordinal) ||
+            !id.All(c=>char.IsAsciiLetterOrDigit(c)||c is '_' or '-') ||
+            registro.Valor<=0 || decimal.Round(registro.Valor,2)!=registro.Valor || registro.Vencimento==default ||
+            registro.Meio is not ("PIX" or "BOLETO" or "CREDIT_CARD"))
+            throw new InvalidOperationException("Snapshot Production invalido.");
+        var result=new AsaasProductionReferenceExpectation(Db,Conta,registro.Id,solicitacao,registro.MensalidadeId,
+            registro.IntencaoVendaId,cliente.Id,titular,id,registro.ReferenciaExterna,registro.Valor,registro.Vencimento,registro.Meio,registro.AtualizadoEmUtc);
+        _=Revalidar(config); await tx.CommitAsync(ct);
+        return result;
+    }
+}
