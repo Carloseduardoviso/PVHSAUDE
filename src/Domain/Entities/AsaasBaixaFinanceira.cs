@@ -22,9 +22,16 @@ public sealed class AsaasBaixaFinanceira
 
     private AsaasBaixaFinanceira() { }
 
-    public AsaasBaixaFinanceira(AsaasCobrancaVinculo cobranca, string eventoConfirmacaoId)
+    public AsaasBaixaFinanceira(AsaasCobrancaVinculo cobranca,string eventoConfirmacaoId)
+        :this(cobranca,eventoConfirmacaoId,"Sandbox") {}
+
+    public static AsaasBaixaFinanceira CriarProduction(AsaasCobrancaVinculo cobranca,string eventoConfirmacaoId)
+        =>new(cobranca,eventoConfirmacaoId,"Production");
+
+    private AsaasBaixaFinanceira(AsaasCobrancaVinculo cobranca,string eventoConfirmacaoId,string ambiente)
     {
         ArgumentNullException.ThrowIfNull(cobranca);
+        cobranca.ExigirAmbiente(ambiente); AmbienteAsaas=ambiente;
         if (cobranca.Estado != "Criada" || string.IsNullOrWhiteSpace(cobranca.CobrancaAsaasId) ||
             string.IsNullOrWhiteSpace(eventoConfirmacaoId) || eventoConfirmacaoId.Length > 150)
             throw new ArgumentException("Cobranca ou comprovante de confirmacao invalido.");

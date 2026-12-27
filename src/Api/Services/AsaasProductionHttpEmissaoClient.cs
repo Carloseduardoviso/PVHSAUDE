@@ -284,8 +284,43 @@ public sealed class AsaasProductionHttpEmissaoClient : IDisposable
             !value.TryGetDecimal(out var quantia)||quantia!=e.Local.Valor||!p.TryGetProperty("deleted",out var deleted)||deleted.ValueKind!=JsonValueKind.False||
             !AsaasEventoFinanceiroPolicy.Conciliavel(e.Tipo,status))
             throw new InvalidOperationException("Evento Production nao conciliavel.");
+        decimal? estornado=status=="REFUNDED"?ExigirEstornoIntegral(p,e.Local.Valor):null;
         await Conferir(); deadline.Token.ThrowIfCancellationRequested();
-        return new(e,status,!runtime.Validacao);
+        return new(e,status,!runtime.Validacao,estornado);
+    }
+    // API Asaas retorna refunds[].status (DONE/PENDING/CANCELLED) e value.
+    // Apenas o somatorio comprovado de todos DONE, exatamente integral, estorna.
+    private static decimal ExigirEstornoIntegral(JsonElement pagamento,decimal esperado)
+    {
+        if(!pagamento.TryGetProperty("refunds",out var refunds)||refunds.ValueKind!=JsonValueKind.Array||
+            refunds.GetArrayLength() is <1 or >100)
+            throw new InvalidOperationException("Estorno Production sem comprovante integral.");
+        decimal total=0; bool pendente=false;
+        var fingerprints=new HashSet<string>(StringComparer.Ordinal);
+        var ids=new HashSet<string>(StringComparer.Ordinal);
+        foreach(var item in refunds.EnumerateArray())
+        {
+            var status=Texto(item,"status");
+            if(status is not ("DONE" or "PENDING" or "CANCELLED") ||
+                !item.TryGetProperty("value",out var value)||value.ValueKind!=JsonValueKind.Number||
+                !value.TryGetDecimal(out var valor)||valor<=0||valor>esperado||decimal.Round(valor,2)!=valor ||
+                !fingerprints.Add(AsaasWebhookFingerprint.Calculate(item)))
+                throw new InvalidOperationException("Comprovante de estorno Production invalido.");
+            if(item.TryGetProperty("id",out var id))
+            {
+                if(id.ValueKind!=JsonValueKind.String||id.GetString() is not {Length: >0 and <=150} key||
+                    !key.All(c=>char.IsAsciiLetterOrDigit(c)||c is '-' or '_')||!ids.Add(key))
+                    throw new InvalidOperationException("Identidade de estorno Production ambigua.");
+            }
+            if(status=="DONE")
+            {
+                if(valor>esperado-total) throw new InvalidOperationException("Estorno Production excede valor.");
+                total+=valor;
+            }
+            else if(status=="PENDING") pendente=true;
+        }
+        if(total!=esperado||pendente) throw new InvalidOperationException("Estorno Production parcial ou pendente.");
+        return total;
     }
     public void Dispose() => http.Dispose();
 }

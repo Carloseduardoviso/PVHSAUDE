@@ -10,7 +10,8 @@ public sealed class AsaasProductionRuntimeWorker(IServiceScopeFactory factory,IC
 {
     internal static bool Habilitado(IConfiguration config) =>
         AsaasProductionRuntimePolicy.Avaliar(config).PodeOperar &&
-        AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:OperationalWorkerEnabled"]);
+        AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:OperationalWorkerEnabled"]) &&
+        AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:OperationalFinancialPostingEnabled"]);
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer=new PeriodicTimer(TimeSpan.FromSeconds(10));

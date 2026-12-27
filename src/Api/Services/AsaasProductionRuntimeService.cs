@@ -105,9 +105,8 @@ public sealed class AsaasProductionRuntimeService
             using var http=Http(scope);
             var receipt=await http.ObservarEventoRuntimeAsync(snapshot,ct);
             _=await Fila(scope,x=>x.RegistrarDecisaoWorkerAsync(receipt,ct));
-            // Etapa 20A: decisão durável, mas nenhuma conclusão antecipada. A baixa
-            // de negócio e conclusão da fila serão atômicas em 20B.
-            return AsaasProductionWorkerResultado.Pendente;
+            return await Fila(scope,x=>x.AplicarEConcluirFluxoEnsaioAsync(receipt,ct))
+                ?AsaasProductionWorkerResultado.Concluido:AsaasProductionWorkerResultado.Pendente;
         }
         catch(OperationCanceledException) when(!ct.IsCancellationRequested){return AsaasProductionWorkerResultado.Incerto;}
         catch(Exception e) when(e is InvalidOperationException or FormatException or ArgumentException or JsonException or

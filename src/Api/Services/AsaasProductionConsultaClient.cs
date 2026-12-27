@@ -40,7 +40,8 @@ public sealed class AsaasProductionReferenceObservation
 internal sealed record AsaasProductionReferenceExpectation(Guid DatabaseIdentity, Guid AccountIdentity,
     Guid ReservaId, Guid SolicitacaoId, Guid? MensalidadeId, Guid? IntencaoVendaId,
     Guid ClienteVinculoId, Guid? Titular, string ClienteAsaasId, string Referencia, decimal Valor,
-    DateTime Vencimento, string Meio, DateTime? AtualizadoEmUtc);
+    DateTime Vencimento, string Meio, DateTime? AtualizadoEmUtc,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] Guid? ContratoId=null);
 
 /// <summary>Snapshot emitido pelo store de ensaio sob lease, sem construcao publica.</summary>
 public sealed class AsaasProductionFilaConsulta
@@ -53,12 +54,13 @@ public sealed class AsaasProductionFilaConsulta
 public sealed class AsaasProductionEventoObservation
 {
     public string StatusRemoto { get; }
+    internal decimal? TotalEstornado { get; }
     internal bool Operacional { get; }
     internal AsaasProductionFilaConsultaSnapshot Snapshot { get; }
-    internal AsaasProductionEventoObservation(AsaasProductionFilaConsultaSnapshot snapshot, string statusRemoto,bool operacional=false)
+    internal AsaasProductionEventoObservation(AsaasProductionFilaConsultaSnapshot snapshot, string statusRemoto,bool operacional=false,decimal? totalEstornado=null)
     {
         Snapshot = snapshot;
-        StatusRemoto = statusRemoto; Operacional=operacional;
+        StatusRemoto = statusRemoto; Operacional=operacional; TotalEstornado=totalEstornado;
     }
 }
 

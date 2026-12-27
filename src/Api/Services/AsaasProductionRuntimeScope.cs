@@ -63,7 +63,7 @@ internal sealed class AsaasProductionRuntimeScope
         {
             if (!AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:RuntimeValidationEnabled"]) ||
                 !Off("Asaas:Production:RuntimeEnabled") || !Off("Asaas:Production:OperationalEmissionEnabled") ||
-                !Off("Asaas:Production:OperationalIngressEnabled") || !Off("Asaas:Production:OperationalWorkerEnabled") || !string.IsNullOrEmpty(config["Asaas:Production:WebhookAuthToken"]) ||
+                !Off("Asaas:Production:OperationalIngressEnabled") || !Off("Asaas:Production:OperationalWorkerEnabled") || !Off("Asaas:Production:OperationalFinancialPostingEnabled") || !string.IsNullOrEmpty(config["Asaas:Production:WebhookAuthToken"]) ||
                 remote!="account_synthetic" || !string.IsNullOrEmpty(rawKey) ||
                 !AsaasProductionReservaEnsaioStore.BancoDescartavel(server,database))
                 throw new InvalidOperationException("Validacao Production exige ambiente descartavel.");
@@ -73,6 +73,7 @@ internal sealed class AsaasProductionRuntimeScope
             if (!Off("Asaas:Production:RuntimeValidationEnabled") ||
                 !AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:RuntimeEnabled"]) ||
                 !AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:Operational"+capacidade+"Enabled"]) ||
+                (capacidade=="Worker"&&!AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:OperationalFinancialPostingEnabled"])) ||
                 remote=="account_synthetic" || server.StartsWith("(localdb)",StringComparison.OrdinalIgnoreCase) ||
                 database.StartsWith("PVHSAUDE_AsaasProductionTeste_",StringComparison.OrdinalIgnoreCase) ||
                 rawKey is null || !rawKey.StartsWith("$aact_prod_",StringComparison.Ordinal) || rawKey.Length<=11 ||

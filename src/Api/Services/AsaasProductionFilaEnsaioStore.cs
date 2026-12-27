@@ -6,6 +6,7 @@ using Infra.Data.Base;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
+using PVHSAUDE.Domain.Entities;
 
 namespace PVHSAUDE.Api.Services;
 
@@ -313,8 +314,14 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
             registro.Vencimento == default || registro.Meio is not ("PIX" or "BOLETO" or "CREDIT_CARD"))
             throw new InvalidOperationException("Cobranca vinculada diverge do evento.");
 
-        var guard = new AsaasProductionReservaEnsaioStore(db, databaseIdentity, accountIdentity);
-        var (cliente, titular) = await guard.ValidarOrigemAsync(registro, null, ct, conciliacao: true);
+        AsaasClienteVinculo cliente; Guid? titular,contrato=null;
+        if(runtime is null)
+            (cliente,titular)=await new AsaasProductionReservaEnsaioStore(db,databaseIdentity,accountIdentity).ValidarOrigemAsync(registro,null,ct,conciliacao:true);
+        else
+        {
+            var origem=await new AsaasProductionEfeitoFinanceiro(db,runtime,config!).ValidarOrigemAsync(registro,ct);
+            cliente=origem.Cliente; titular=origem.Titular; contrato=origem.Contrato;
+        }
         if (cliente.Id == Guid.Empty || cliente.ClienteAsaasId is null ||
             !IdValido(cliente.ClienteAsaasId, "cus_", 100))
             throw new InvalidOperationException("Cliente vinculado invalido.");
@@ -322,7 +329,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         var local = new AsaasProductionReferenceExpectation(databaseIdentity, accountIdentity,
             registro.Id, registro.SolicitacaoId, registro.MensalidadeId, registro.IntencaoVendaId,
             cliente.Id, titular, cliente.ClienteAsaasId, registro.ReferenciaExterna, registro.Valor,
-            registro.Vencimento, registro.Meio, registro.AtualizadoEmUtc);
+            registro.Vencimento, registro.Meio, registro.AtualizadoEmUtc,contrato);
         return new(item.Recibo.Id, item.Recibo.Tipo, item.Recibo.Cobranca, item.Recibo.Hash,
             lease, DateTime.SpecifyKind(item.LeaseAteUtc!.Value, DateTimeKind.Utc), item.Tentativas, item.ExigeLedger, local, schema);
     }
@@ -355,6 +362,8 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
     {
         ArgumentNullException.ThrowIfNull(recibo);
         if(recibo.Operacional!=(runtime is {Validacao:false})) throw new InvalidOperationException("Recibo de capacidade divergente.");
+        if(runtime is not null && (runtime.Capacidade!="Worker" || (recibo.StatusRemoto=="REFUNDED" ? recibo.TotalEstornado!=recibo.Snapshot.Local.Valor : recibo.TotalEstornado is not null)))
+            throw new InvalidOperationException("Comprovante financeiro Production divergente.");
         if (permitirRecuperacao && !schema)
             throw new InvalidOperationException("Recuperacao worker exige schema persistente de ensaio.");
         var esperado = recibo.Snapshot;
@@ -503,12 +512,19 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
     {
         ArgumentNullException.ThrowIfNull(recibo);
         if(recibo.Operacional!=(runtime is {Validacao:false})) throw new InvalidOperationException("Recibo de capacidade divergente.");
+        if(runtime is not null && (runtime.Capacidade!="Worker" || (recibo.StatusRemoto=="REFUNDED" ? recibo.TotalEstornado!=recibo.Snapshot.Local.Valor : recibo.TotalEstornado is not null)))
+            throw new InvalidOperationException("Comprovante financeiro Production divergente.");
         var esperado = recibo.Snapshot;
         var local = esperado.Local;
         if (esperado.SchemaPersistente != schema || local.DatabaseIdentity != databaseIdentity || local.AccountIdentity != accountIdentity ||
             !AsaasEventoFinanceiroPolicy.Conciliavel(esperado.Tipo, recibo.StatusRemoto))
             throw new InvalidOperationException("Recibo financeiro sintetico invalido.");
         await using var tx = await AbrirAsync(ct);
+        if(runtime is not null)
+        {
+            if(!concluirFluxo) throw new InvalidOperationException("Runtime exige efeito e conclusao atomicos.");
+            await new AsaasProductionEfeitoFinanceiro(db,runtime,config!).BloquearOrigemAsync(esperado,ct);
+        }
         var atual = await LerConsultaAsync(tx, esperado.EventoId, esperado.LeaseId, ct);
         if (atual != esperado || atual.ExigeLedger != concluirFluxo)
             throw new InvalidOperationException("Snapshot ou modo do fluxo diverge da decisao financeira.");
@@ -552,6 +568,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
             ?? throw new InvalidOperationException("Origem de ledger sintetico invalida.");
         var operacao = Operacao(esperado.Tipo);
         var historico = await ConferirHistoricoLedgerAsync(tx, esperado, origemTipo, origemId, ct);
+        if(runtime is not null) await new AsaasProductionEfeitoFinanceiro(db,runtime,config!).AplicarAsync(esperado,operacao,historico.Contains(operacao),ct);
         if (historico.Contains(operacao))
         {
             if (!await LeaseVigenteAsync(tx, esperado.EventoId, esperado.LeaseId, ct))
