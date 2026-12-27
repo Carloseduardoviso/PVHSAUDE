@@ -13,7 +13,23 @@ using Web.Services;
 if (args.Contains("--whatsapp-meta-cloud")) { await MetaWhatsAppCloudApiTests.Run(); return; }
 if (args.Contains("--mensageria-whatsapp-outbox")) { await MensageriaWhatsAppOutboxTests.Run(); return; }
 if (args.Contains("--mensageria-whatsapp")) { await MensageriaWhatsAppTests.Run(); return; }
-if (args.Contains("--asaas-regressao-offline")) { await AsaasRegressaoOfflineRunner.Run(); return; }
+if (args.Contains("--asaas-regressao-offline") || args.Contains("--asaas-regressao-offline-portatil"))
+{
+    if (args.Length != 1 || (!OperatingSystem.IsWindows() && args[0] == "--asaas-regressao-offline"))
+    {
+        Console.Error.WriteLine("Regressao completa exige Windows com SQL Server LocalDB descartavel; em Linux use exclusivamente --asaas-regressao-offline-portatil (resultado parcial).");
+        Environment.ExitCode = 2;
+        return;
+    }
+    await AsaasRegressaoOfflineRunner.Run(somentePortateis: args[0] == "--asaas-regressao-offline-portatil");
+    return;
+}
+if (!OperatingSystem.IsWindows() && args.Any(AsaasRegressaoOfflineRunner.RequerLocalDb))
+{
+    Console.Error.WriteLine("Suite SQL exige Windows com SQL Server LocalDB descartavel; nenhum SQL foi aberto.");
+    Environment.ExitCode = 2;
+    return;
+}
 if (args.Contains("--asaas-ambientes")) { AsaasEnvironmentPolicyTests.Run(); return; }
 if (args.Length==1 && args[0]=="--asaas-production-sql-scope") { AsaasProductionSqlScopeTests.Run(); return; }
 if (args.Contains("--asaas-production-preflight")) { AsaasProductionOperationalPreflightTests.Run(); return; }

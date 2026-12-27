@@ -45,11 +45,34 @@ internal static class AsaasRegressaoOfflineRunner
         ("--asaas-mensalidade-checkout", AsaasMensalidadeCheckoutTests.Run)
     ];
 
-    public static async Task Run()
+    // Allowlist conservadora: apenas suites sem conexao SQL real.
+    // Nunca trocar LocalDB por uma connection string operacional.
+    private static readonly HashSet<string> SuitesPortateis = new(StringComparer.Ordinal)
     {
-        int passed = 0, checkedCount = 0;
+        "--asaas", "--asaas-ambientes", "--asaas-production-consulta",
+        "--asaas-emissao-avulsa-payload", "--asaas-production-reserva-guard",
+        "--asaas-checkout", "--asaas-disponibilidade", "--asaas-parcelamento",
+        "--asaas-parcelas-painel-web", "--asaas-probe", "--asaas-diagnostico"
+    };
+
+    internal static bool RequerLocalDb(string suite) =>
+        Suites.Any(s => s.Nome == suite) && !SuitesPortateis.Contains(suite);
+
+    public static async Task Run(bool somentePortateis = false)
+    {
+        if (!somentePortateis && !OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException(
+                "Regressao completa requer Windows com SQL Server LocalDB descartavel. Use --asaas-regressao-offline-portatil para verificacoes sem SQL.");
+
+        int passed = 0, checkedCount = 0, naoExecutadas = 0;
         foreach (var suite in Suites)
         {
+            if (somentePortateis && RequerLocalDb(suite.Nome))
+            {
+                Console.WriteLine("NAO_EXECUTADA_LOCALDB: " + suite.Nome);
+                naoExecutadas++;
+                continue;
+            }
             Console.WriteLine("Executando suite C#: " + suite.Nome);
             var original = Console.Out;
             using var buffer = new StringWriter(new StringBuilder());
@@ -72,8 +95,9 @@ internal static class AsaasRegressaoOfflineRunner
             Console.WriteLine($"PASS: {suite.Nome} ({checks} verificacoes C#)");
             passed++;
         }
-        Console.WriteLine(
-            $"PASS: regressao Asaas offline C#. Suites={passed}; verificacoes={checkedCount}.");
+        Console.WriteLine(somentePortateis
+            ? $"PASS: regressao Asaas offline PORTATIL (parcial). Suites={passed}; verificacoes={checkedCount}; naoExecutadasLocalDb={naoExecutadas}."
+            : $"PASS: regressao Asaas offline C#. Suites={passed}; verificacoes={checkedCount}.");
         Console.WriteLine("Nenhum script PowerShell e invocado por este runner.");
     }
 }
