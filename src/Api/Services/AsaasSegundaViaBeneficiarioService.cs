@@ -7,7 +7,7 @@ namespace PVHSAUDE.Api.Services;
 
 public sealed record AsaasSegundaViaBeneficiarioVm(string Status, decimal Valor, string Meio,
     string? UrlPagamento, string? PixCopiaCola = null, string? PixQrCodeBase64 = null,
-    string? LinhaDigitavel = null);
+    string? LinhaDigitavel = null,string AmbienteAsaas="Sandbox");
 
 /// <summary>Segunda via apenas de cobranca preexistente e validada, nunca cria pagamento.</summary>
 public sealed class AsaasSegundaViaBeneficiarioService(Context db, AsaasSandboxOperacoesClient asaas,

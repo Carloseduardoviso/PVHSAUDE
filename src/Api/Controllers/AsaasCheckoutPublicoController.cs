@@ -14,7 +14,16 @@ namespace PVHSAUDE.Api.Controllers;
 public sealed class AsaasCheckoutPublicoController(AsaasCheckoutPublicoService service) : ControllerBase
 {
     [HttpGet("disponibilidade"), EnableRateLimiting("login")]
-    public IActionResult Disponibilidade() => Ok(new { habilitado = service.Disponivel });
+    public IActionResult Disponibilidade() => Ok(new { habilitado = service.Disponivel, ambienteAsaas=service.AmbienteAsaas });
+    private bool AmbienteDaSolicitacaoValido()
+    {
+        var ambiente=service.AmbienteAsaas;
+        if(ambiente is not ("Production" or "Sandbox"))return false;
+        var h=Request.Headers["X-Checkout-Environment"];
+        // Clientes legados Sandbox sem header permanecem apenas Sandbox;
+        // Production sempre exige escolha explicita e nunca aceita fallback.
+        return h.Count==0?ambiente=="Sandbox":h.Count==1&&h[0]==ambiente;
+    }
 
     // Cotacao somente leitura, calculada a partir do plano no SQL.
     // O preco enviado pelo navegador nunca serve de base para emitir cobranca.
@@ -51,6 +60,7 @@ public sealed class AsaasCheckoutPublicoController(AsaasCheckoutPublicoService s
         [FromHeader(Name = "X-Checkout-Token")] string? token,
         [FromBody] IntencaoVendaEntradaVm dados, CancellationToken ct)
     {
+        if (!AmbienteDaSolicitacaoValido()) return NotFound();
         if (!AsaasCheckoutPublicoService.TokenValido(token)) return BadRequest();
         try { return Ok(await service.CriarAsync(token, dados, ct)); }
         catch (ArgumentException) { return BadRequest(); }
@@ -61,6 +71,7 @@ public sealed class AsaasCheckoutPublicoController(AsaasCheckoutPublicoService s
     public async Task<IActionResult> Consultar(
         [FromHeader(Name = "X-Checkout-Token")] string? token, CancellationToken ct)
     {
+        if(!AmbienteDaSolicitacaoValido())return NotFound();
         var pedido = await service.ConsultarAsync(token, ct);
         return pedido is null ? NotFound() : Ok(pedido);
     }
@@ -73,6 +84,7 @@ public sealed class AsaasCheckoutPublicoController(AsaasCheckoutPublicoService s
         [FromHeader(Name = "X-Checkout-Token")] string? token,
         [FromBody] EmissaoPedido pedido, CancellationToken ct)
     {
+        if (!AmbienteDaSolicitacaoValido()) return NotFound();
         if (!AsaasCheckoutPublicoService.TokenValido(token)) return NotFound();
         try
         {

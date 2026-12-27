@@ -63,7 +63,7 @@ internal static class AsaasProductionCheckoutRuntimeTests
             Check(await Publico(x=>x.ConsultarAsync(Token(),default)) is null && state.Calls==0,"Token estranho sem acesso HTTP");
             await Reject(()=>Publico(x=>x.EmitirAsync(token,"CREDIT_CARD",default,2,100m,"fake")),"Parcelamento Production bloqueado");
             var emitted=await Publico(x=>x.EmitirAsync(token,"CREDIT_CARD",default));
-            Check(emitted?.UrlPagamento=="https://www.asaas.com/i/fatura-ficticia" && emitted.Meio=="CREDIT_CARD" &&
+            Check(emitted?.UrlPagamento=="https://www.asaas.com/i/fatura-ficticia" && emitted.Meio=="CREDIT_CARD" && emitted.AmbienteAsaas=="Production" &&
                 state.ClientPosts==1 && state.PaymentPosts==1 && state.PaymentGets==1,"Checkout publico novo cliente e cartao hospedado revalidado por GET");
             Check(await fixture.AsaasClientes.AsNoTracking().CountAsync(x=>x.AmbienteAsaas=="Production")==1,"Novo cliente Production persistido");
             var replay=await Publico(x=>x.EmitirAsync(token,"CREDIT_CARD",default));
@@ -97,10 +97,10 @@ internal static class AsaasProductionCheckoutRuntimeTests
             before=state.Calls;
             Check(await Mensal(x=>x.ConfirmarAsync(Guid.NewGuid(),mensalidade.Id,"BOLETO",default)) is null&&state.Calls==before,
                 "Usuario fora da origem nao inicia cliente ou cobranca");
-            Check((await Mensal(x=>x.ResumoAsync(usuario.Id,mensalidade.Id,default)))?.EmissaoHabilitada==true,"Resumo autenticado Production");
+            Check((await Mensal(x=>x.ResumoAsync(usuario.Id,mensalidade.Id,default))) is {EmissaoHabilitada:true,AmbienteAsaas:"Production"},"Resumo autenticado Production");
             Check((await Mensal(x=>x.ConfirmarAsync(usuario.Id,mensalidade.Id,"BOLETO",default)))?.CobrancaExistente==true &&
                 state.ClientPosts==4 && state.PaymentPosts==3,"Mensalidade cria cliente titular e boleto uma vez");
-            Check((await Via(usuario.Id,mensalidade.Id))?.UrlPagamento=="https://www.asaas.com/i/fatura-ficticia","Segunda via autenticada reconfirma GET");
+            Check((await Via(usuario.Id,mensalidade.Id)) is {UrlPagamento:"https://www.asaas.com/i/fatura-ficticia",AmbienteAsaas:"Production"},"Segunda via autenticada reconfirma GET");
             before=state.Calls;Check(await Via(Guid.NewGuid(),mensalidade.Id) is null && state.Calls==before,"Segunda via bloqueia outro usuario");
             var revogado=Token();await Criar(revogado,"Ficticio revogado");
             var hashRevogado=Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(revogado)));

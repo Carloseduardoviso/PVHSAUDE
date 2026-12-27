@@ -25,11 +25,11 @@ internal static class AsaasCheckoutInterfaceTests
             "Checkout nao coleta dados sensiveis de cartao");
         var jsPublico = File.ReadAllText(Path.Combine(root, "wwwroot", "js", "carteirinha-checkout.js"));
         var controlador = File.ReadAllText(Path.Combine(root, "Controllers", "CarteirinhaController.cs"));
-        Check(controlador.Contains("CheckoutDisponivelAsync(cancellationToken)") &&
-              controlador.Contains("ViewBag.CheckoutSandboxHabilitado = false"),
+        Check(controlador.Contains("CheckoutDisponivelAsync(cancellationToken,ambiente)") &&
+              controlador.Contains("ViewBag.CheckoutAmbiente = null"),
               "Interface exige disponibilidade da API e inicia com emissao fechada");
-        Check(view.Contains("ViewBag.CheckoutSandboxHabilitado == true") &&
-              view.Contains("id=\"checkout-submit\""), "Checkout publico so aparece com opt-in Sandbox");
+        Check(view.Contains("@if (checkoutAtivo)") && view.Contains("data-ambiente=\"@checkoutAmbiente\"") &&
+              view.Contains("id=\"checkout-submit\""), "Checkout publico so aparece com ambiente validado");
         Check(jsPublico.Contains("sessionStorage") && jsPublico.Contains("crypto.getRandomValues") &&
               !jsPublico.Contains("localStorage"), "Token forte restrito a sessao do navegador");
         Check(view.Contains("id=\"parcelamento-previa\"") &&
@@ -44,16 +44,17 @@ internal static class AsaasCheckoutInterfaceTests
               !jsPublico.Contains("installmentCount"),
               "Checkout parcelado exige cotacao, aceite e autorizacao Sandbox sem dados de cartao");
         Check(jsPublico.Contains("RequestVerificationToken") &&
-              jsPublico.Contains("X-Checkout-Token"), "Checkout usa antiforgery e token de recuperacao");
-        Check(jsPublico.Contains("sandbox.asaas.com") &&
-              jsPublico.Contains("url.hostname") && !jsPublico.Contains("numeroCartao"),
+              jsPublico.Contains("X-Checkout-Token")&&jsPublico.Contains("X-Checkout-Environment"), "Checkout usa antiforgery e token de recuperacao");
+        var helper=File.ReadAllText(Path.Combine(root,"wwwroot","js","checkout-asaas-link.js"));
+        Check(helper.Contains("sandbox.asaas.com")&&helper.Contains("https://www.asaas.com/i/")&&helper.Contains("esperado !== recebido")&&
+              jsPublico.Contains("PvhAsaasCheckoutLink.seguro") && !jsPublico.Contains("numeroCartao"),
               "Link validado e dados de cartao fora do frontend");
         Check(!js.Contains("A emissão da cobrança Asaas está em homologação.") &&
               js.Contains("checkoutSandboxDisponivel") &&
               js.Contains("A seleção não gera cobrança"),
               "Mensagem de pagamento informa disponibilidade real do checkout Sandbox");
         Check(view.Contains("A cobrança é gerada somente após a revisão e confirmação") &&
-              view.Contains("As instruções PIX, boleto ou cartão serão exibidas apenas se a cobrança oficial for gerada"),
+              view.Contains("a confirmacao cria uma cobranca real") && view.Contains("Nenhum pagamento real sera realizado"),
               "Fluxo explicita que escolher meio nao emite cobranca");
         Check(jsPublico.Contains("pix.hidden = false;") &&
               jsPublico.Contains("typeof result.pixCopiaCola === 'string'") &&

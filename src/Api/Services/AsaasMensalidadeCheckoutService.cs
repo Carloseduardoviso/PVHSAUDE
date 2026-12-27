@@ -6,7 +6,7 @@ namespace PVHSAUDE.Api.Services;
 
 public sealed record CheckoutMensalidadeResumoVm(Guid MensalidadeId, decimal Saldo,
     DateTime Vencimento, bool CobrancaExistente, string? MeioExistente,
-    bool EmissaoHabilitada);
+    bool EmissaoHabilitada,string AmbienteAsaas="Sandbox");
 
 /// <summary>Checkout familiar com confirmacao explicita, lock SQL e opt-in exclusivo Sandbox.</summary>
 public sealed class AsaasMensalidadeCheckoutService(Context db,
@@ -19,6 +19,8 @@ public sealed class AsaasMensalidadeCheckoutService(Context db,
         config.GetValue<bool>("Asaas:SandboxMensalidadeCheckoutEnabled") &&
         AsaasApiRequestPolicy.TemChaveSandbox(config);
 
+    public string? AmbienteAsaas => config["Asaas:Environment"] is string a && a is ("Sandbox" or "Production") ? a : null;
+    public bool EmissaoDisponivel => AmbienteAsaas=="Production"?runtime?.CheckoutDisponivel("MensalidadeCheckout")==true:Habilitado();
     public async Task<CheckoutMensalidadeResumoVm?> ResumoAsync(Guid usuarioId,
         Guid mensalidadeId, CancellationToken ct)
     {

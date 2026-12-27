@@ -85,11 +85,12 @@ public class AcessoBeneficiarioController(IPortalAcessoService service, IConfirm
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Financeiro(
         [FromServices] PVHSAUDE.Api.Services.FinanceiroBeneficiarioConsultaService financeiro,
+        [FromServices] PVHSAUDE.Api.Services.AsaasMensalidadeCheckoutService checkout,
         CancellationToken ct)
     {
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var usuarioId)) return Unauthorized();
         var resultado = await financeiro.ConsultarAsync(usuarioId, ct);
-        return resultado is null ? Forbid() : Ok(resultado);
+        return resultado is null ? Forbid() : Ok(resultado with { PagamentoOnlineHabilitado=checkout.EmissaoDisponivel,AmbienteAsaas=checkout.AmbienteAsaas });
     }
 
     [HttpGet("financeiro/mensalidades/{mensalidadeId:guid}/checkout"), Authorize(Roles = "Beneficiario")]
@@ -112,6 +113,9 @@ public class AcessoBeneficiarioController(IPortalAcessoService service, IConfirm
     {
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var usuarioId)) return Unauthorized();
         if (entrada is null || entrada.Confirmar != true) return BadRequest("Confirmacao explicita obrigatoria.");
+        var ambiente=checkout.AmbienteAsaas;
+        if(ambiente is not ("Sandbox" or "Production") ||
+            (entrada.AmbienteAsaas is null ? ambiente!="Sandbox" : entrada.AmbienteAsaas!=ambiente))return Conflict("Ambiente de pagamento divergente.");
         try
         {
             var resultado = await checkout.ConfirmarAsync(usuarioId, mensalidadeId, entrada.Meio, ct);
@@ -152,7 +156,7 @@ public class AcessoBeneficiarioController(IPortalAcessoService service, IConfirm
         Executar(async () => { await service.AprovarAsync(usuarioId, model.BeneficiarioId, ct); return NoContent(); });
 }
 
-public sealed record ConfirmarCheckoutMensalidadeVm(string Meio, bool Confirmar);
+public sealed record ConfirmarCheckoutMensalidadeVm(string Meio, bool Confirmar,string? AmbienteAsaas=null);
 public record AprovarAcessoBeneficiarioVm(Guid BeneficiarioId);
 public record EmitirAcessoBeneficiarioVm(string Cpf);
 public record SolicitarConfirmacaoAcessoVm(string Cpf);

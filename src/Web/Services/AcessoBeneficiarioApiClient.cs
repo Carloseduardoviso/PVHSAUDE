@@ -8,12 +8,12 @@ public sealed record MensalidadeBeneficiarioVm(Guid Id, string Contrato, int Par
     DateTime Vencimento, decimal Valor, decimal Recebido, decimal Saldo, string Situacao,
     bool CobrancaAsaasVinculada, string? MeioAsaas);
 public sealed record FinanceiroBeneficiarioVm(bool EhDependente, string NomeTitular,
-    IReadOnlyList<MensalidadeBeneficiarioVm> Mensalidades, bool PagamentoOnlineHabilitado = false);
+    IReadOnlyList<MensalidadeBeneficiarioVm> Mensalidades, bool PagamentoOnlineHabilitado = false,string? AmbienteAsaas=null);
 public sealed record CheckoutMensalidadeResumoVm(Guid MensalidadeId, decimal Saldo,
-    DateTime Vencimento, bool CobrancaExistente, string? MeioExistente, bool EmissaoHabilitada);
+    DateTime Vencimento, bool CobrancaExistente, string? MeioExistente, bool EmissaoHabilitada,string? AmbienteAsaas=null);
 public sealed record AsaasSegundaViaBeneficiarioVm(string Status, decimal Valor, string Meio,
     string? UrlPagamento, string? PixCopiaCola = null, string? PixQrCodeBase64 = null,
-    string? LinhaDigitavel = null);
+    string? LinhaDigitavel = null,string? AmbienteAsaas=null);
 
 public class AcessoBeneficiarioApiClient(HttpClient client)
 {
@@ -96,11 +96,11 @@ public class AcessoBeneficiarioApiClient(HttpClient client)
             $"api/acesso-beneficiario/financeiro/mensalidades/{mensalidadeId:D}/checkout", ct);
 
     public async Task<CheckoutMensalidadeResumoVm?> ConfirmarCheckoutMensalidadeAsync(
-        Guid mensalidadeId, string meio, CancellationToken ct)
+        Guid mensalidadeId, string meio, CancellationToken ct,string? ambienteAsaas=null)
     {
         using var resposta = await client.PostAsJsonAsync(
             $"api/acesso-beneficiario/financeiro/mensalidades/{mensalidadeId:D}/checkout",
-            new { Meio = meio, Confirmar = true }, ct);
+            new { Meio = meio, Confirmar = true,AmbienteAsaas=ambienteAsaas }, ct);
         resposta.EnsureSuccessStatusCode();
         return await resposta.Content.ReadFromJsonAsync<CheckoutMensalidadeResumoVm>(ct);
     }

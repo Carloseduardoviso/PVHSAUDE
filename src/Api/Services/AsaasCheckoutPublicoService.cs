@@ -14,7 +14,7 @@ namespace PVHSAUDE.Api.Services;
 public sealed record CheckoutPublicoCriado(string Token, DateTime ExpiraEmUtc);
 public sealed record CheckoutPublicoSituacao(string Status, decimal Valor, string? UrlPagamento,
     string? Meio = null, string? PixCopiaCola = null, string? PixQrCodeBase64 = null,
-    string? LinhaDigitavel = null, int QuantidadeParcelas = 1, decimal? ValorOriginal = null);
+    string? LinhaDigitavel = null, int QuantidadeParcelas = 1, decimal? ValorOriginal = null,string AmbienteAsaas="Sandbox");
 
 /// <summary>
 /// Token de 256 bits gerado pelo navegador, usado tanto para idempotencia como para
@@ -36,6 +36,7 @@ public sealed class AsaasCheckoutPublicoService(
 
     /// <summary>Disponibilidade efetiva somente do Sandbox, sem divulgar a chave de API.</summary>
     public bool Disponivel => Habilitado();
+    public string? AmbienteAsaas => config["Asaas:Environment"] is string a && a is ("Sandbox" or "Production") ? a : null;
 
     public static bool TokenValido(string? token) =>
         token is { Length: 64 } && token.All(Uri.IsHexDigit);

@@ -120,7 +120,7 @@ public sealed partial class AsaasProductionRuntimeService
     {
         var v=await LerView(scope,ct);if(v is null)return null;
         var url=await Link(scope,v,ct);
-        return new(v.Estado,v.Valor,url,url is null?null:v.Meio);
+        return new(v.Estado,v.Valor,url,url is null?null:v.Meio,AmbienteAsaas:"Production");
     }
     internal async Task<CheckoutPublicoSituacao?> EmitirPublicoAsync(string? token,string meio,CancellationToken ct)
     {
@@ -140,7 +140,7 @@ public sealed partial class AsaasProductionRuntimeService
         if(!CheckoutDisponivel("MensalidadeCheckout"))return null;
         var scope=await Autorizar("MensalidadeCheckout",null,user,mensal,ct);
         var v=scope is null?null:await LerView(scope,ct);
-        return v is null?null:new(mensal,v.Valor,v.Vencimento,v.Existe,v.Meio,!v.Existe);
+        return v is null?null:new(mensal,v.Valor,v.Vencimento,v.Existe,v.Meio,!v.Existe,"Production");
     }
     internal async Task<CheckoutMensalidadeResumoVm?> ConfirmarMensalidadeAsync(Guid user,Guid mensal,string meio,CancellationToken ct)
     {
@@ -153,7 +153,7 @@ public sealed partial class AsaasProductionRuntimeService
         if(await GarantirCliente(scope,ct))
             _=await EmitirCoreAsync(mensal,x=>x.ReservarMensalidadeAsync(mensal,mensal,titular,v.Valor,v.Vencimento,meio,ct),ct,scope);
         var atual=await LerView(scope,ct);
-        return atual is null?null:new(mensal,atual.Valor,atual.Vencimento,atual.Existe,atual.Meio,!atual.Existe);
+        return atual is null?null:new(mensal,atual.Valor,atual.Vencimento,atual.Existe,atual.Meio,!atual.Existe,"Production");
     }
     internal async Task<AsaasSegundaViaBeneficiarioVm?> SegundaViaAsync(Guid user,Guid mensal,CancellationToken ct)
     {
@@ -162,6 +162,6 @@ public sealed partial class AsaasProductionRuntimeService
         if(scope is null)return null;
         var v=await LerView(scope,ct);if(v?.Link is null)return null;
         var url=await Link(scope,v,ct);
-        return url is null?null:new("Aguardando pagamento",v.Valor,v.Meio!,url);
+        return url is null?null:new("Aguardando pagamento",v.Valor,v.Meio!,url,AmbienteAsaas:"Production");
     }
 }

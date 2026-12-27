@@ -178,11 +178,12 @@
             if (revision === cepRevision) cepRequest = null;
         }
     });
-    const checkoutSandboxDisponivel = !!document.getElementById('checkout-submit');
+    const checkoutAmbiente = document.getElementById('checkout-submit')?.dataset.ambiente;
+    const checkoutSandboxDisponivel = checkoutAmbiente === 'Sandbox';
     function atualizarPagamentoSelecionado() {
         const selecionado = form.querySelector('input[name="pagamento"]:checked')?.value || 'Pix';
         document.getElementById('summary-payment').textContent = selecionado;
-        const instrucao = checkoutSandboxDisponivel
+        const instrucao = checkoutAmbiente === "Production" ? "Revise a solicitacao e confirme apenas se deseja uma cobranca real do Asaas." : checkoutSandboxDisponivel
             ? 'Revise a solicitação e confirme para gerar sua cobrança de teste do Asaas Sandbox. Nenhum pagamento real será realizado.'
             : 'Pagamento online ainda não liberado. A seleção não gera cobrança ou instruções de pagamento.';
         document.getElementById('payment-note').textContent = selecionado + ' selecionado. ' + instrucao;

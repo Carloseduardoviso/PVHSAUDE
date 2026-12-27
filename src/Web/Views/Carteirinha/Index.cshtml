@@ -1,4 +1,7 @@
 @{
+    var checkoutAmbiente = ViewBag.CheckoutAmbiente as string;
+    var checkoutAtivo = checkoutAmbiente is "Sandbox" or "Production";
+    var checkoutReal = checkoutAmbiente == "Production";
     ViewData["Title"] = "Peça sua carteirinha";
 }
 <link rel="stylesheet" href="~/css/carteirinha.css" asp-append-version="true" />
@@ -64,7 +67,7 @@
                 </section>
                 <section data-step="3" aria-labelledby="pagamento-title" hidden>
                     <h2 id="pagamento-title" tabindex="-1">Como você prefere pagar?</h2>
-                    <p class="carteirinha-muted">Escolha como prefere pagar. A cobrança é gerada somente após a revisão e confirmação da solicitação, quando o checkout Asaas Sandbox estiver disponível.</p>
+                    <p class="carteirinha-muted">Escolha como prefere pagar. A cobrança é gerada somente após a revisão e confirmação da solicitação, @(checkoutReal ? "quando a emissão real Asaas estiver disponível." : "quando o checkout Asaas Sandbox estiver disponível.")</p>
                     <div class="carteirinha-payments" role="radiogroup" aria-label="Meio de pagamento">
                         <label><input type="radio" name="pagamento" value="Pix" checked /><span><strong>Pix</strong><small>QR Code ou código copia e cola gerado pelo Asaas.</small></span></label>
                         <label><input type="radio" name="pagamento" value="Boleto" /><span><strong>Boleto bancário</strong><small>Boleto oficial com vencimento gerado pelo Asaas.</small></span></label>
@@ -80,10 +83,10 @@
                         </label>
                         <small>A escolha somente cria uma cobrança após a confirmação. Parcelamento disponível exclusivamente quando autorizado no Asaas Sandbox.</small>
                     </div>
-                    <p class="carteirinha-payment-note" id="payment-note" role="status" aria-live="polite">Aguarde a confirmação da solicitação para gerar uma cobrança de teste, quando disponível.</p>
-                    @if (ViewBag.CheckoutSandboxHabilitado == true)
+                    <p class="carteirinha-payment-note" id="payment-note" role="status" aria-live="polite">@(checkoutReal ? "Aguarde sua confirmacao para solicitar a cobranca real." : "Aguarde a confirmacao para gerar cobranca de teste, quando disponivel.")</p>
+                    @if (checkoutAtivo)
                     {
-                        <div class="carteirinha-notice" id="carteirinha-pagamento-indisponivel" role="status">Asaas Sandbox habilitado para homologação. Revise os dados no próximo passo e confirme para solicitar uma cobrança de teste. As instruções PIX, boleto ou cartão serão exibidas apenas se a cobrança oficial for gerada. Nenhum pagamento real será realizado.</div>
+                        <div class="carteirinha-notice" id="carteirinha-pagamento-indisponivel" role="status">@(checkoutReal ? "Asaas Production: a confirmacao cria uma cobranca real; confira os dados antes de prosseguir." : "Asaas Sandbox habilitado para homologação. Nenhum pagamento real sera realizado.")</div>
                     }
                     else
                     {
@@ -93,14 +96,14 @@
                 <div class="carteirinha-actions"><button type="button" class="carteirinha-link" id="step-back" hidden>← Voltar e editar</button><button type="button" class="carteirinha-primary" id="step-next">Próximo passo <span aria-hidden="true">→</span></button></div>
             </form>
             <section id="carteirinha-review" hidden aria-labelledby="review-title"><h2 id="review-title" tabindex="-1">Revise sua solicitação</h2><p>Confira os dados que você preencheu.</p><dl id="review-values" class="carteirinha-review-values"></dl>
-                @if (ViewBag.CheckoutSandboxHabilitado == true)
+                @if (checkoutAtivo)
                 {
                     <div class="carteirinha-checkout-sandbox">
-                        <p><strong>Ambiente de testes Asaas.</strong> Nenhum pagamento real será realizado.</p>
-                        <button type="button" class="carteirinha-primary" id="checkout-submit">Registrar solicitação e gerar pagamento de teste</button>
-                        <button type="button" class="carteirinha-link" id="checkout-resume" hidden>Consultar solicitação de teste</button>
+                        <p><strong>@(checkoutReal ? "Ambiente Production Asaas." : "Ambiente de testes Asaas.")</strong> @(checkoutReal ? "Ao confirmar voce solicita uma cobranca real." : "Nenhum pagamento real sera realizado.")</p>
+                        <button type="button" class="carteirinha-primary" id="checkout-submit" data-ambiente="@checkoutAmbiente">@(checkoutReal ? "Registrar solicitacao e gerar cobranca real" : "Registrar solicitacao e gerar pagamento de teste")</button>
+                        <button type="button" class="carteirinha-link" id="checkout-resume" hidden>Consultar solicitacao</button>
                         <p id="checkout-status" role="status" aria-live="polite"></p>
-                        <a id="checkout-link" class="carteirinha-primary" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir pagamento no Asaas Sandbox</a>
+                        <a id="checkout-link" class="carteirinha-primary" href="#" target="_blank" rel="noopener noreferrer" hidden>@(checkoutReal ? "Abrir cobranca oficial Asaas" : "Abrir pagamento no Asaas Sandbox")</a>
                         <div id="checkout-pix" class="carteirinha-pix-box" hidden>
                             <p><strong>PIX de teste oficial Asaas Sandbox</strong></p>
                             <img id="checkout-pix-qr" alt="QR Code PIX da cobranca de teste" width="240" height="240" hidden />
@@ -114,7 +117,7 @@
                             <button type="button" id="checkout-copy-boleto" class="carteirinha-link">Copiar linha digitavel</button>
                         </div>
                     </div>
-                }<div class="carteirinha-notice" id="checkout-review-notice">Seus dados ainda não foram enviados. A contratação online será liberada após a homologação do Asaas. Nenhum pagamento é solicitado nesta página enquanto isso.</div><button type="button" class="carteirinha-link" id="review-back">← Voltar e editar</button></section>
+                }<div class="carteirinha-notice" id="checkout-review-notice">@(checkoutReal ? "Confirme somente se deseja gerar uma cobranca real." : "Seus dados ainda nao foram enviados. A contratacao online depende da homologacao Asaas.")</div><button type="button" class="carteirinha-link" id="review-back">← Voltar e editar</button></section>
             <noscript><p class="carteirinha-notice">Ative o JavaScript do navegador para preencher as etapas.</p></noscript>
         </div>
         <aside class="carteirinha-summary" aria-labelledby="summary-title">
@@ -158,5 +161,5 @@
 </section>
 @section Scripts {
     <script src="~/js/carteirinha.js" asp-append-version="true"></script>
-    @if (ViewBag.CheckoutSandboxHabilitado == true) { <script src="~/js/carteirinha-checkout.js" asp-append-version="true"></script> }
+    @if (checkoutAtivo) { <script src="~/js/checkout-asaas-link.js" asp-append-version="true"></script><script src="~/js/carteirinha-checkout.js" asp-append-version="true"></script> }
 }

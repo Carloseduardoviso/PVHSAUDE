@@ -7,8 +7,14 @@ namespace PVHSAUDE.Web.Areas.Beneficiario.Controllers;
 
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Area("Beneficiario"), Authorize(AuthenticationSchemes = BeneficiarioAuthentication.Scheme, Roles = "Beneficiario")]
-public class MinhaAreaController(AcessoBeneficiarioApiClient acessos) : Controller
+public class MinhaAreaController(AcessoBeneficiarioApiClient acessos,IConfiguration? config=null) : Controller
 {
+    private string? AmbienteCheckout => config?["Asaas:Environment"]=="Sandbox"?"Sandbox":
+        config?["Asaas:Environment"]=="Production"&&string.Equals(config?["Asaas:Production:RuntimeEnabled"],"true",StringComparison.OrdinalIgnoreCase)
+            ?"Production":null;
+    private bool CheckoutGate(string tipo) => AmbienteCheckout=="Sandbox" ||
+        (AmbienteCheckout=="Production"&&string.Equals(config?["Asaas:Production:Operational"+tipo+"Enabled"],"true",StringComparison.OrdinalIgnoreCase));
+
     public Task<IActionResult> Index(CancellationToken ct) => Pagina(nameof(Index), ct);
     public Task<IActionResult> Dados(CancellationToken ct) => Pagina(nameof(Dados), ct);
     public Task<IActionResult> Plano(CancellationToken ct) => Pagina(nameof(Plano), ct);
@@ -19,6 +25,7 @@ public class MinhaAreaController(AcessoBeneficiarioApiClient acessos) : Controll
         try
         {
             ViewBag.Financeiro = await acessos.FinanceiroAsync(ct);
+            ViewBag.CheckoutAmbiente=AmbienteCheckout;
             return resultado;
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
@@ -31,25 +38,26 @@ public class MinhaAreaController(AcessoBeneficiarioApiClient acessos) : Controll
     [HttpGet]
     public async Task<IActionResult> CheckoutMensalidade(Guid mensalidadeId, CancellationToken ct)
     {
-        if (mensalidadeId == Guid.Empty) return NotFound();
+        if (mensalidadeId == Guid.Empty||!CheckoutGate("MensalidadeCheckout")) return NotFound();
         try
         {
             var resumo = await acessos.CheckoutMensalidadeAsync(mensalidadeId, ct);
-            return resumo is null ? NotFound() : View(resumo);
+            return resumo is null||!AsaasCheckoutUiPolicy.MesmoAmbiente(AmbienteCheckout,resumo.AmbienteAsaas) ? NotFound() : View(resumo);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { return NotFound(); }
         catch (HttpRequestException) { return StatusCode(503); }
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> CheckoutMensalidade(Guid mensalidadeId, string meio, bool confirmar, CancellationToken ct)
+    public async Task<IActionResult> CheckoutMensalidade(Guid mensalidadeId, string meio, bool confirmar, CancellationToken ct,string? ambienteAsaas=null)
     {
+        if (!CheckoutGate("MensalidadeCheckout")||!AsaasCheckoutUiPolicy.MesmoAmbiente(AmbienteCheckout,ambienteAsaas))return NotFound();
         if (mensalidadeId == Guid.Empty || !confirmar || meio is not ("PIX" or "BOLETO" or "CREDIT_CARD"))
             return BadRequest();
         try
         {
-            var resultado = await acessos.ConfirmarCheckoutMensalidadeAsync(mensalidadeId, meio, ct);
-            if (resultado is null) return NotFound();
+            var resultado = await acessos.ConfirmarCheckoutMensalidadeAsync(mensalidadeId, meio, ct,ambienteAsaas);
+            if(resultado is null||!AsaasCheckoutUiPolicy.MesmoAmbiente(AmbienteCheckout,resultado.AmbienteAsaas))return NotFound();
             TempData["CheckoutMensalidadeAviso"] = "Solicitacao encaminhada. Consulte a segunda via quando o vinculo Asaas estiver confirmado.";
             return RedirectToAction(nameof(Pagamentos));
         }
@@ -62,12 +70,14 @@ public class MinhaAreaController(AcessoBeneficiarioApiClient acessos) : Controll
     [HttpGet]
     public async Task<IActionResult> SegundaVia(Guid mensalidadeId, CancellationToken ct)
     {
-        if (mensalidadeId == Guid.Empty) return NotFound();
+        if (mensalidadeId == Guid.Empty||!CheckoutGate("SecondVia")) return NotFound();
         try
         {
             var resultado = await acessos.SegundaViaAsaasAsync(mensalidadeId, ct);
-            if (resultado is null) return NotFound();
-            return View(resultado);
+            if(resultado is null||!AsaasCheckoutUiPolicy.MesmoAmbiente(AmbienteCheckout,resultado.AmbienteAsaas))return NotFound();
+            var url=AsaasCheckoutUiPolicy.UrlSegura(AmbienteCheckout,resultado.AmbienteAsaas,resultado.UrlPagamento,resultado.Meio);
+            return View(resultado with {UrlPagamento=url,PixCopiaCola=url is not null&&AmbienteCheckout=="Sandbox"?resultado.PixCopiaCola:null,
+                PixQrCodeBase64=url is not null&&AmbienteCheckout=="Sandbox"?resultado.PixQrCodeBase64:null,LinhaDigitavel=url is not null&&AmbienteCheckout=="Sandbox"?resultado.LinhaDigitavel:null});
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
         {

@@ -11,17 +11,37 @@ public class CarteirinhaController(PlanoApiClient planos, IntencaoVendaApiClient
 {
     private bool CheckoutSandboxHabilitado =>
         config.GetValue<bool>("Asaas:SandboxPublicCheckoutEnabled") &&
-        string.Equals(config["Asaas:Environment"], "Sandbox", StringComparison.Ordinal);
-
+        config["Asaas:Environment"]=="Sandbox";
+    private string? AmbienteCheckoutConfigurado => CheckoutSandboxHabilitado?"Sandbox":
+        config["Asaas:Environment"]=="Production" &&
+        string.Equals(config["Asaas:Production:RuntimeEnabled"],"true",StringComparison.OrdinalIgnoreCase)&&
+        string.Equals(config["Asaas:Production:OperationalPublicCheckoutEnabled"],"true",StringComparison.OrdinalIgnoreCase)
+            ?"Production":null;
+    private async Task<string?> AutorizadoAsync(CancellationToken ct)
+    {
+        var ambiente=AmbienteCheckoutConfigurado;
+        var h=Request.Headers["X-Checkout-Environment"];
+        if(ambiente is null||h.Count!=1||h[0]!=ambiente)return null;
+        return await intencoes.CheckoutDisponivelAsync(ct,ambiente)?ambiente:null;
+    }
+    private IActionResult Situacao(IntencaoVendaApiClient.CheckoutSituacao resultado,string ambiente)
+    {
+        if(!AsaasCheckoutUiPolicy.MesmoAmbiente(ambiente,resultado.AmbienteAsaas))return NotFound();
+        var url=AsaasCheckoutUiPolicy.UrlSegura(ambiente,resultado.AmbienteAsaas,resultado.UrlPagamento,resultado.Meio);
+        return Ok(resultado with {UrlPagamento=url,Meio=url is null?null:resultado.Meio,
+            PixCopiaCola=ambiente=="Sandbox"&&url is not null?resultado.PixCopiaCola:null,
+            PixQrCodeBase64=ambiente=="Sandbox"&&url is not null?resultado.PixQrCodeBase64:null,
+            LinhaDigitavel=ambiente=="Sandbox"&&url is not null?resultado.LinhaDigitavel:null});
+    }
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
         // A UI so oferece emissao quando a API confirma todos os gates (incluindo credencial).
         // Nenhuma configuracao sensivel e enviada ao navegador.
-        ViewBag.CheckoutSandboxHabilitado = false;
-        if (CheckoutSandboxHabilitado)
+        ViewBag.CheckoutAmbiente = null;
+        if (AmbienteCheckoutConfigurado is string ambiente)
         {
-            try { ViewBag.CheckoutSandboxHabilitado = await intencoes.CheckoutDisponivelAsync(cancellationToken); }
+            try { if(await intencoes.CheckoutDisponivelAsync(cancellationToken,ambiente))ViewBag.CheckoutAmbiente=ambiente; }
             catch (HttpRequestException) { /* Falha fechada: nao oferecer emissao indisponivel. */ }
             catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
             { /* Falha fechada em timeout. */ }
@@ -53,8 +73,11 @@ public class CarteirinhaController(PlanoApiClient planos, IntencaoVendaApiClient
         [FromHeader(Name = "X-Checkout-Token")] string? token,
         [FromBody] IntencaoVendaEntradaVm pedido, CancellationToken ct)
     {
-        if (!CheckoutSandboxHabilitado) return NotFound();
-        try { return Ok(await intencoes.CriarCheckoutAsync(token ?? "", pedido, ct)); }
+        try
+        {
+            var ambiente=await AutorizadoAsync(ct);if(ambiente is null)return NotFound();
+            return Ok(await intencoes.CriarCheckoutAsync(token??"",pedido,ct,ambiente));
+        }
         catch (HttpRequestException ex) { return ErroApi(ex); }
     }
 
@@ -63,8 +86,11 @@ public class CarteirinhaController(PlanoApiClient planos, IntencaoVendaApiClient
     public async Task<IActionResult> ConsultarCheckout(
         [FromHeader(Name = "X-Checkout-Token")] string? token, CancellationToken ct)
     {
-        if (!CheckoutSandboxHabilitado) return NotFound();
-        try { return Ok(await intencoes.ConsultarCheckoutAsync(token ?? "", ct)); }
+        try
+        {
+            var ambiente=await AutorizadoAsync(ct);if(ambiente is null)return NotFound();
+            return Situacao(await intencoes.ConsultarCheckoutAsync(token??"",ct,ambiente),ambiente);
+        }
         catch (HttpRequestException ex) { return ErroApi(ex); }
     }
 
@@ -91,10 +117,13 @@ public class CarteirinhaController(PlanoApiClient planos, IntencaoVendaApiClient
         [FromHeader(Name = "X-Checkout-Token")] string? token,
         [FromBody] MeioCheckout pedido, CancellationToken ct)
     {
-        if (!CheckoutSandboxHabilitado) return NotFound();
-        try { return Ok(await intencoes.EmitirCheckoutAsync(token ?? "",
-            pedido.Meio, ct, pedido.QuantidadeParcelas, pedido.ValorTotalAceito,
-            pedido.VersaoPoliticaAceita)); }
+        try
+        {
+            var ambiente=await AutorizadoAsync(ct);if(ambiente is null)return NotFound();
+            if(ambiente=="Production"&&(pedido.QuantidadeParcelas!=1||pedido.ValorTotalAceito.HasValue))return BadRequest();
+            return Situacao(await intencoes.EmitirCheckoutAsync(token??"",pedido.Meio,ct,pedido.QuantidadeParcelas,
+                pedido.ValorTotalAceito,pedido.VersaoPoliticaAceita,ambiente),ambiente);
+        }
         catch (HttpRequestException ex) { return ErroApi(ex); }
     }
 

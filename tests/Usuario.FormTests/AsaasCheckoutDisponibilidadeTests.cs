@@ -52,8 +52,8 @@ internal static class AsaasCheckoutDisponibilidadeTests
                 throw new Exception("Preflight chamou API de forma insegura");
             return Task.FromResult(new HttpResponseMessage(DevolverStatus)
             {
-                Content = new StringContent(Disponivel ? "{\"habilitado\":true}" :
-                    "{\"habilitado\":false}", Encoding.UTF8, "application/json")
+                Content = new StringContent(Disponivel ? "{\"habilitado\":true,\"ambienteAsaas\":\"Sandbox\"}" :
+                    "{\"habilitado\":false,\"ambienteAsaas\":\"Sandbox\"}", Encoding.UTF8, "application/json")
             });
         }
     }

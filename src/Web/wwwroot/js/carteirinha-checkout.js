@@ -3,6 +3,9 @@
     const form = document.getElementById('carteirinha-form');
     const send = document.getElementById('checkout-submit');
     if (!form || !send) return;
+    const ambiente = send.dataset.ambiente;
+    if (!["Sandbox","Production"].includes(ambiente) || !globalThis.PvhAsaasCheckoutLink) {send.disabled=true;return;}
+    const real = ambiente === "Production";
     const status = document.getElementById('checkout-status');
     const link = document.getElementById('checkout-link');
     const resume = document.getElementById('checkout-resume');
@@ -31,7 +34,7 @@
     };
     document.getElementById('checkout-copy-pix').addEventListener('click', () => safeCopy(pixCode.value));
     document.getElementById('checkout-copy-boleto').addEventListener('click', () => safeCopy(boletoCode.value));
-    const tokenKey = 'pvhsaude:checkout-sandbox:token';
+    const tokenKey = 'pvhsaude:checkout-' + ambiente.toLowerCase() + ':token';
     let token = sessionStorage.getItem(tokenKey);
     function limparInstrucaoAnterior() {
         link.hidden = true;
@@ -47,7 +50,7 @@
         limparInstrucaoAnterior();
         if (token) status.textContent = 'Forma de pagamento alterada. Consulte a solicitação existente antes de tentar gerar outra cobrança.';
     }));
-    notice.textContent = 'Ambiente de homologação: seus dados serão enviados somente se solicitar o teste. Nenhum pagamento real será efetuado.';
+    notice.textContent = real ? 'Ambiente Production: a confirmacao solicita uma cobranca real. Revise os dados.' : 'Ambiente de homologacao: nenhum pagamento real sera efetuado.';
     resume.hidden = !token;
     const field = name => form.elements.namedItem(name);
     let cotacaoSequencia = 0;
@@ -62,6 +65,7 @@
         versaoPoliticaCotacao = null;
         if (aceiteBox) aceiteBox.hidden = true;
         if (aceiteParcela) aceiteParcela.checked = false;
+        if (real) return;
         const pagamento = form.querySelector('input[name="pagamento"]:checked')?.value || '';
         const planoId = field('planoId')?.value || '';
         if (!pagamento.toLocaleLowerCase('pt-BR').includes('cr') || !/^[a-f0-9-]{36}$/i.test(planoId))
@@ -172,6 +176,7 @@
     async function request(action, method, data) {
         const headers = {
             'X-Checkout-Token': token,
+            'X-Checkout-Environment': ambiente,
             'RequestVerificationToken': form.querySelector('input[name="__RequestVerificationToken"]').value
         };
         if (data !== undefined) headers['Content-Type'] = 'application/json';
@@ -183,12 +188,14 @@
             const message = response.status === 409
                 ? 'Solicitação existente ou aguardando conciliação. Consulte seu pedido antes de tentar novamente.'
                 : response.status === 429 ? 'Muitas tentativas. Tente novamente mais tarde.'
-                : 'Não foi possível acessar o checkout de homologação.';
+                : 'Nao foi possivel acessar o checkout.';
             throw new Error(message);
         }
         return response.json();
     }
     function show(result) {
+        limparInstrucaoAnterior();
+        if (!result || result.ambienteAsaas !== ambiente) {status.textContent="Ambiente do checkout divergente.";return;}
         status.textContent = result.quantidadeParcelas > 1
             ? 'Proposta de ' + result.quantidadeParcelas + ' parcelas, total ' +
                 brl(result.valor) + '. A confirmação depende do Asaas Sandbox.'
@@ -196,7 +203,7 @@
             ? 'Pagamento confirmado. A emissão da carteirinha depende da validação cadastral.'
             : 'Solicitação registrada. A confirmação depende do Asaas e não ocorre ao abrir o link.';
         limparInstrucaoAnterior();
-        if (result.meio === 'PIX' && typeof result.pixCopiaCola === 'string' &&
+        if (!real && result.meio === 'PIX' && typeof result.pixCopiaCola === 'string' &&
             result.pixCopiaCola.length > 0 && result.pixCopiaCola.length <= 4096) {
             pixCode.value = result.pixCopiaCola;
             pix.hidden = false;
@@ -207,28 +214,20 @@
                 qr.hidden = false;
             }
         }
-        if (result.meio === 'BOLETO' && result.linhaDigitavel &&
+        if (!real && result.meio === 'BOLETO' && result.linhaDigitavel &&
             /^[\d. -]{1,100}$/.test(result.linhaDigitavel)) {
             boletoCode.value = result.linhaDigitavel;
             boleto.hidden = false;
         }
-        if (result.urlPagamento) {
-            const url = new URL(result.urlPagamento);
-            const faturaCartao = result.meio !== 'CREDIT_CARD' ||
-                (url.pathname.startsWith('/i/') &&
-                    /^[A-Za-z0-9_-]{4,256}$/.test(url.pathname.slice(3)) &&
-                    !url.search && !url.hash);
-            if (url.protocol === 'https:' && url.hostname === 'sandbox.asaas.com' &&
-                !url.username && !url.password && (url.port === '' || url.port === '443') &&
-                faturaCartao) {
-                link.href = url.href;
-                link.hidden = false;
-            }
+        const url = globalThis.PvhAsaasCheckoutLink.seguro(ambiente,result.ambienteAsaas,result.urlPagamento,result.meio);
+        if (url) {
+            link.href = url;
+            link.hidden = false;
         }
     }
     send.addEventListener('click', async () => {
         send.disabled = true;
-        status.textContent = 'Registrando solicitação no ambiente de testes...';
+        status.textContent = real ? 'Registrando solicitacao de pagamento...' : 'Registrando solicitacao no ambiente de testes...';
         limparInstrucaoAnterior();
         try {
             // Exigir aceite do preco antes mesmo de criar a solicitacao.
@@ -239,9 +238,9 @@
             }
             await request('CriarCheckout', 'POST', pedido());
             resume.hidden = false;
-            status.textContent = 'Preparando a cobrança de teste...';
+            status.textContent = real ? 'Preparando cobranca real...' : 'Preparando cobranca de teste...';
             show(await request('EmitirCheckout', 'POST', escolha));
-            notice.textContent = 'Pedido de homologação registrado. Não ativa carteirinha nem substitui a validação cadastral.';
+            notice.textContent = real ? 'Pedido registrado. Nao comprova quitacao nem ativa carteirinha.' : 'Pedido de homologacao registrado. Nao ativa carteirinha.';
         } catch (error) {
             status.textContent = error.message;
         } finally {

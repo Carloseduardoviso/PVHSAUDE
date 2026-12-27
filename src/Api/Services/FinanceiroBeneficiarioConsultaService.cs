@@ -11,7 +11,7 @@ public sealed record MensalidadeBeneficiarioVm(Guid Id, string Contrato, int Par
     bool CobrancaAsaasVinculada, string? MeioAsaas);
 public sealed record FinanceiroBeneficiarioVm(bool EhDependente, string NomeTitular,
     IReadOnlyList<MensalidadeBeneficiarioVm> Mensalidades,
-    bool PagamentoOnlineHabilitado = false);
+    bool PagamentoOnlineHabilitado = false,string? AmbienteAsaas=null);
 
 /// <summary>Exclusivamente leitura dos contratos do titular autenticado e seus dependentes.</summary>
 public sealed class FinanceiroBeneficiarioConsultaService(Context db)

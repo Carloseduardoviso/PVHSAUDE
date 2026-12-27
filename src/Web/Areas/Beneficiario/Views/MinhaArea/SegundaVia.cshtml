@@ -1,20 +1,19 @@
 @model Web.Services.AsaasSegundaViaBeneficiarioVm
 @{
-    ViewData["Title"] = "Segunda via Asaas - Sandbox";
+    ViewData["Title"] = "Segunda via Asaas";
     var cultura = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
-    var url = Model.UrlPagamento;
-    var seguro = Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
-        uri!.Scheme == Uri.UriSchemeHttps && uri.Host == "sandbox.asaas.com" &&
-        uri.Port == 443 && string.IsNullOrEmpty(uri.UserInfo);
+    var real = Model.AmbienteAsaas == "Production";
+    var url = Web.Services.AsaasCheckoutUiPolicy.UrlSegura(Model.AmbienteAsaas,Model.AmbienteAsaas,Model.UrlPagamento,Model.Meio);
+    var seguro = url is not null;
 }
 <div class="beneficiario-area">
     <h1>Segunda via da mensalidade</h1>
     <div class="beneficiario-card">
-        <p><strong>Ambiente Asaas Sandbox - somente testes.</strong> Nenhum pagamento real sera efetuado.</p>
+        <p><strong>@(real ? "Asaas Production." : "Asaas Sandbox - somente testes.")</strong> @(real ? "O pagamento sera feito apenas no portal oficial." : "Nenhum pagamento real sera efetuado.")</p>
         <p><strong>Valor:</strong> @Model.Valor.ToString("C", cultura)</p>
         <p><strong>Situacao:</strong> @Model.Status</p>
         <p><strong>Meio de pagamento:</strong> @Model.Meio</p>
-        @if (Model.Meio == "PIX" && !string.IsNullOrWhiteSpace(Model.PixCopiaCola))
+        @if (!real && Model.Meio == "PIX" && !string.IsNullOrWhiteSpace(Model.PixCopiaCola))
         {
             <h2>PIX Copia e Cola</h2>
             @if (!string.IsNullOrWhiteSpace(Model.PixQrCodeBase64))
@@ -23,7 +22,7 @@
             <textarea id="segunda-via-pix" class="form-control" rows="3" readonly>@Model.PixCopiaCola</textarea>
             <button type="button" class="btn btn-outline-primary mt-2" data-copy="segunda-via-pix">Copiar PIX</button>
         }
-        @if (Model.Meio == "BOLETO" && !string.IsNullOrWhiteSpace(Model.LinhaDigitavel))
+        @if (!real && Model.Meio == "BOLETO" && !string.IsNullOrWhiteSpace(Model.LinhaDigitavel))
         {
             <h2>Boleto bancario</h2>
             <label for="segunda-via-boleto">Linha digitavel</label>
@@ -31,7 +30,7 @@
             <button type="button" class="btn btn-outline-primary mt-2" data-copy="segunda-via-boleto">Copiar linha digitavel</button>
         }
         @if (seguro)
-        { <p class="mt-3"><a class="btn btn-primary" href="@url" target="_blank" rel="noopener noreferrer">Abrir cobranca oficial Asaas Sandbox</a></p> }
+        { <p class="mt-3"><a class="btn btn-primary" href="@url" target="_blank" rel="noopener noreferrer">@(real ? "Abrir cobranca oficial Asaas Production" : "Abrir cobranca oficial Asaas Sandbox")</a></p> }
         <p id="segunda-via-copy-status" role="status" aria-live="polite"></p>
         <p class="text-muted small">Essa consulta nao cria cobranças, nao comprova quitacao e nao altera a carteirinha. Cartao de credito e processado somente pelo checkout seguro do Asaas.</p>
         <a asp-action="Pagamentos">Voltar ao financeiro</a>
