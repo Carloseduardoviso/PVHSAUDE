@@ -50,6 +50,10 @@ internal static class SelfTest
             Check(MigrationCatalog.Hash(MigrationCatalog.Ordered)==MigrationCatalog.AllHash);
             Check(MigrationCatalog.Hash(MigrationCatalog.Ordered.Take(60))==MigrationCatalog.PrefixHash);
             Reject(()=>MigrationCatalog.AssertCatalog(MigrationCatalog.Ordered.Take(60).ToArray()));
+            Reject(()=>MigrationCatalog.AssertCatalog(MigrationCatalog.Ordered.Take(61).ToArray()));
+            MigrationCatalog.AssertPending(MigrationCatalog.Ordered.Skip(60).ToArray()); Check(true);
+            Reject(()=>MigrationCatalog.AssertPending(MigrationCatalog.Ordered.Skip(60).Take(1).ToArray()));
+            Reject(()=>MigrationCatalog.AssertPending(MigrationCatalog.Ordered.Skip(60).Reverse().ToArray()));
             Reject(()=>MigrationCatalog.AssertCatalog(MigrationCatalog.Ordered.Reverse().ToArray()));
             Reject(()=>MigrationCatalog.AssertCatalog(MigrationCatalog.Ordered.Concat(new[]{"unknown"}).ToArray()));
             var duplicate=MigrationCatalog.Ordered.ToArray();duplicate[2]=duplicate[1];Reject(()=>MigrationCatalog.AssertCatalog(duplicate));

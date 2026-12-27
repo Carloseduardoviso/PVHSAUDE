@@ -173,18 +173,24 @@ internal static class MigrationCatalog
         "20261212201230_AdicionaIntencaoAssinaturaAsaasSandbox",
         "20261212201923_AdicionaVencimentosIndividuaisParcelasAsaas",
         "20261226233733_AsaasProductionPersistenciaSegregada",
+        "20261227183000_AsaasProductionCheckpointHistorico",
     ];
-    internal const string AllHash = "985E9C766E35BB7C9F7D88D36C4C6CFADF540C3D01D22C35443F1586760B1321";
+    internal const string AllHash = "64F9DB383CED254102CEDEACC6E1A2E640B957B723EA82F71F7B22AD3E66524A";
     internal const string PrefixHash = "0C5148EEAD7300091EE6E76F593615CB164B05502042652BFE4B965D89E1A026";
     internal const int TargetCount = 60;
     internal static string Hash(IEnumerable<string> values) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', values))));
     internal static void AssertCatalog(IReadOnlyList<string> actual)
     {
-        if (actual.Count != 61 || Ordered.Length != 61 || !actual.SequenceEqual(Ordered, StringComparer.Ordinal) ||
+        if (actual.Count != 62 || Ordered.Length != 62 || !actual.SequenceEqual(Ordered, StringComparer.Ordinal) ||
             Hash(actual) != AllHash || Hash(actual.Take(TargetCount)) != PrefixHash ||
             actual[59] != "20261212201923_AdicionaVencimentosIndividuaisParcelasAsaas" ||
-            actual[60] != "20261226233733_AsaasProductionPersistenciaSegregada")
+            actual[60] != "20261226233733_AsaasProductionPersistenciaSegregada" ||
+            actual[61] != "20261227183000_AsaasProductionCheckpointHistorico")
             throw new FixtureFault("MIGRATION_CATALOG");
+    }
+    internal static void AssertPending(IReadOnlyList<string> actual)
+    {
+        if (!actual.SequenceEqual(Ordered.Skip(TargetCount), StringComparer.Ordinal)) throw new FixtureFault("FINAL_PENDING");
     }
     internal static void AssertApplied(IReadOnlyList<string> actual, int completed)
     {
@@ -432,10 +438,10 @@ internal static class Program
             }
             ordinal=60;stage="FINAL";
             var pending=(await db.Database.GetPendingMigrationsAsync(ct)).ToArray();
-            if (pending.Length!=1 || pending[0]!=MigrationCatalog.Ordered[60]) throw new FixtureFault("FINAL_PENDING");
+            MigrationCatalog.AssertPending(pending);
             await Identity.Verify(connection,input,clientId,initial,false,ct);
             MigrationCatalog.AssertApplied((await db.Database.GetAppliedMigrationsAsync(ct)).ToArray(),60);
-            Console.WriteLine("PVH_EF_MIGRATIONS_OK|60|PENDING_1");
+            Console.WriteLine("PVH_EF_MIGRATIONS_OK|60|PENDING_2");
             return 0;
         }
         catch (Exception e)

@@ -88,8 +88,11 @@ internal static class AsaasProductionSchemaTests
         try
         {
             var migrations = db.Database.GetMigrations().ToArray();
-            Check(migrations[^1].EndsWith("_AsaasProductionPersistenciaSegregada", StringComparison.Ordinal) &&
-                migrations[^2] == "20261212201923_AdicionaVencimentosIndividuaisParcelasAsaas",
+            const string previousMigration = "20261212201923_AdicionaVencimentosIndividuaisParcelasAsaas";
+            const string productionMigration = "20261226233733_AsaasProductionPersistenciaSegregada";
+            const string checkpointMigration = "20261227183000_AsaasProductionCheckpointHistorico";
+            Check(migrations.Length==62 && migrations[^1]==checkpointMigration && migrations[^2]==productionMigration &&
+                migrations[^3] == previousMigration,
                 "Migration aditiva identificada");
             await db.Database.MigrateAsync();
             Check(!db.Database.HasPendingModelChanges() && !(await db.Database.GetPendingMigrationsAsync()).Any(),
@@ -145,7 +148,7 @@ internal static class AsaasProductionSchemaTests
             var migrator = db.GetService<IMigrator>();
             try
             {
-                await migrator.MigrateAsync(migrations[^2]);
+                await migrator.MigrateAsync(previousMigration);
                 throw new Exception("FAIL: rollback com dados deveria bloquear");
             }
             catch (SqlException e) when (e.Number == 51131)
@@ -158,15 +161,53 @@ internal static class AsaasProductionSchemaTests
                 DELETE FROM dbo.AsaasProductionFila;
                 DELETE FROM dbo.AsaasProductionEvento;
                 """);
-            await migrator.MigrateAsync(migrations[^2]);
+            await migrator.MigrateAsync(previousMigration);
             Check(await db.Database.SqlQueryRaw<int>(
                 "SELECT COUNT(*) AS [Value] FROM sys.tables WHERE name IN ('AsaasProductionEvento','AsaasProductionFila','AsaasProductionDecisao','AsaasProductionLedger')").SingleAsync() == 0 &&
                 await db.Database.SqlQueryRaw<int>(
                 "SELECT COUNT(*) AS [Value] FROM sys.tables WHERE name IN ('AsaasEventoRecepcao','AsaasEventoFila','AsaasAmbienteBanco')").SingleAsync() == 3,
                 "Down retira somente quatro tabelas novas da fixture");
-            await migrator.MigrateAsync(migrations[^1]);
+            await migrator.MigrateAsync(checkpointMigration);
             Check(await Empty() && !db.Database.HasPendingModelChanges() && !(await db.Database.GetPendingMigrationsAsync()).Any(),
                 "Up novamente recria schema vazio e sincronizado");
+            const string checkpointTable = "SELECT COUNT(*) AS [Value] FROM sys.tables WHERE name='AsaasProductionCheckpointHistory'";
+            const string checkpointProc = "SELECT COUNT(*) AS [Value] FROM sys.procedures WHERE name='AsaasProductionCheckpointCommit'";
+            Check(await db.Database.SqlQueryRaw<int>(checkpointTable).SingleAsync()==1 &&
+                await db.Database.SqlQueryRaw<int>(checkpointProc).SingleAsync()==1 &&
+                await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM dbo.AsaasProductionCheckpointHistory").SingleAsync()==0,
+                "Checkpoint migration installs empty SQL-managed history and procedure");
+            var script=migrator.GenerateScript(productionMigration,checkpointMigration,MigrationsSqlGenerationOptions.Idempotent);
+            Check(script.Contains("EXEC(N'CREATE PROCEDURE",StringComparison.Ordinal) &&
+                script.Contains("AsaasProductionCheckpointHistory",StringComparison.Ordinal) &&
+                script.Contains(checkpointMigration,StringComparison.Ordinal),
+                "Idempotent checkpoint SQL creates procedure in a separate batch");
+            await migrator.MigrateAsync(productionMigration);
+            Check(await db.Database.SqlQueryRaw<int>(checkpointTable).SingleAsync()==0 &&
+                await db.Database.SqlQueryRaw<int>(checkpointProc).SingleAsync()==0 &&
+                await Empty(),"Checkpoint empty Down preserves prior financial schema");
+            await migrator.MigrateAsync(checkpointMigration);
+            Check(await db.Database.SqlQueryRaw<int>(checkpointTable).SingleAsync()==1 &&
+                await db.Database.SqlQueryRaw<int>(checkpointProc).SingleAsync()==1 &&
+                !(await db.Database.GetPendingMigrationsAsync()).Any(),"Checkpoint Up reapplies with consistent EF ledger");
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.AsaasAmbienteBanco(Id,AmbienteAsaas,DatabaseIdentity,ContaAsaasIdentidade) VALUES(1,{"Production"},{identities.Database},{identities.Account})");
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DECLARE @r int;
+                EXEC @r=dbo.AsaasProductionCheckpointCommit {Guid.NewGuid()},{identities.Database},{identities.Account},{hash},1,{hash},1;
+                IF @r<>0 THROW 51143,'Fixture commit failed',1;
+                """);
+            Check(await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM dbo.AsaasProductionCheckpointHistory WHERE TerminalStop=1").SingleAsync()==1,
+                "Migrated procedure records terminal checkpoint");
+            try
+            {
+                await migrator.MigrateAsync(productionMigration);
+                throw new Exception("FAIL: checkpoint rollback with evidence should fail");
+            }
+            catch(SqlException e) when(e.Number==51142)
+            { Console.WriteLine("PASS: EF rollback refuses deleting checkpoint evidence"); }
+            Check(await db.Database.SqlQueryRaw<int>(checkpointTable).SingleAsync()==1 &&
+                await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM dbo.AsaasProductionCheckpointHistory").SingleAsync()==1 &&
+                (await db.Database.GetAppliedMigrationsAsync()).Last()==checkpointMigration,
+                "Failed rollback retains checkpoint and migration ledger");
         }
         finally { await db.Database.EnsureDeletedAsync(); }
     }

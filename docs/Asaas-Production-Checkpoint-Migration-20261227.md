@@ -1,0 +1,9 @@
+# Asaas Production - migration de checkpoint (27/12/2026)
+
+Registrada a migration EF 20261227183000_AsaasProductionCheckpointHistorico, aditiva, sem seed, concessao de roles ou ativacao. O esquema e SQL-managed (historico, trigger e procedure); o modelo ORM e snapshot permanecem identicos ao anterior, com designer correspondente. DDL V1 congelada; futuras mudancas exigem nova migration. Cada lote DDL e executado via EXEC para compatibilidade com script idempotente.
+
+Validacao Windows LocalDB descartavel: build Release zero avisos/erros; suite de schema completo 44 verificacoes (inclui migration 62, ausencia de drift, script idempotente gerado, Up/Down vazio, procedimento instalado, Down com historico recusado e ledger preservado). Schema guard 14; procedure 26; checkpoint SQL 25; controle 31; admissao 35; escopo SQL puro 60 (mais linha de resumo); runtime 7. Helper de catalogo 240 e guardas PowerShell 187. Total 669 verificacoes. Todas executadas com exit 0; bases de ensaio removidas. Script idempotente foi gerado e inspecionado, nao executado separadamente.
+
+Catalogo atual 62 migrations; as primeiras 60, seu hash e alvo de ensaio TLS permanecem intactos, as duas finais ficam pendentes nesse ensaio. Helper atual emite PENDING_2, parser exige ExpectedPending=2 explicitamente; default PENDING_1 preserva o artefato historico aa7fcb6. Nao foram alterados os hashes, artefatos e runner pinados a esse commit. Uma nova execucao Linux do helper atual exige build, manifestos e runner revisados e repinados; a suite pura nao prova TLS real.
+
+Pendencias: ancora externa de continuidade contra restore/perda de banco, principal SQL minimo e TLS confiavel, homologacao container e Sandbox, backup/rollback e autorizacao da janela. A migration nao foi aplicada a VPS, nenhuma flag ou cobranca real foi habilitada.

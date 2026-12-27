@@ -39,17 +39,18 @@ function Get-PvhEfFixtureHelperEndpoint {
 }
 function Get-PvhEfFixtureReceipt {
  [CmdletBinding()]
- param([Parameter(Mandatory)][int]$ExitCode,[Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+ param([Parameter(Mandatory)][int]$ExitCode,[Parameter(Mandatory)][AllowEmptyString()][string]$Text,[ValidateSet(1,2)][int]$ExpectedPending=1)
+ $expectedSuccess="PVH_EF_MIGRATIONS_OK|60|PENDING_$ExpectedPending"
  $invalid=[pscustomobject]@{Valid=$false;Success=$false;IdentityVerified=$false;Progress=$null;Failure=$null}
  if($Text.Length -gt 32768){return $invalid}
  $progress=Get-PvhApiMigrationProgress $Text
  if(!$progress.Valid){return $invalid}
  $lines=@($Text -split '\r?\n'|ForEach-Object{$_.Trim()})
  $identity=@($lines|Where-Object{$_ -ceq 'PVH_EF_IDENTITY_OK'}).Count
- $success=@($lines|Where-Object{$_ -ceq 'PVH_EF_MIGRATIONS_OK|60|PENDING_1'}).Count
+ $success=@($lines|Where-Object{$_ -ceq $expectedSuccess}).Count
  $blocked=@($lines|Where-Object{$_ -match 'PVH_EF_BLOCKED'})
  if(@($lines|Where-Object{$_ -match 'PVH_EF_IDENTITY_OK' -and $_ -cne 'PVH_EF_IDENTITY_OK'}).Count -or
-    @($lines|Where-Object{$_ -match 'PVH_EF_MIGRATIONS_OK' -and $_ -cne 'PVH_EF_MIGRATIONS_OK|60|PENDING_1'}).Count -or
+    @($lines|Where-Object{$_ -match 'PVH_EF_MIGRATIONS_OK' -and $_ -cne $expectedSuccess}).Count -or
     $identity -gt 1 -or $success -gt 1 -or $blocked.Count -gt 1){return $invalid}
  if($ExitCode -eq 0){
   if($identity -ne 1 -or $success -ne 1 -or $blocked.Count -ne 0 -or !$progress.Complete){return $invalid}

@@ -25,6 +25,13 @@ for($i=1;$i -le 60;$i++){ $n=$i.ToString('000');$markers.Add("PVH_API_MIGRATION_
 $markers.Add('PVH_EF_MIGRATIONS_OK|60|PENDING_1')
 $receipt=Get-PvhEfFixtureReceipt 0 ($markers -join "`n")
 Check ($receipt.Valid -and $receipt.Success -and $receipt.IdentityVerified -and $receipt.Progress.LastCompleted -eq 60) 'actual EF success receipt'
+$currentText=($markers -join "`n").Replace('PENDING_1','PENDING_2')
+$r=Get-PvhEfFixtureReceipt 0 $currentText -ExpectedPending 2
+Check ($r.Valid -and $r.Success -and $r.Progress.LastCompleted -eq 60) 'current catalog receipt with explicit two pending'
+$r=Get-PvhEfFixtureReceipt 0 $currentText
+Check (!$r.Valid -and !$r.Success) 'historical pin does not accept new receipt implicitly'
+$r=Get-PvhEfFixtureReceipt 0 ($markers -join "`n") -ExpectedPending 2
+Check (!$r.Valid -and !$r.Success) 'current catalog rejects historical receipt'
 $prefix=($markers[0..5]) -join "`n"
 $r=Get-PvhEfFixtureReceipt 2 ($prefix+"`nPVH_EF_BLOCKED|MIGRATE|3|SQL_MULTIPLE_KNOWN|207,1750|false")
 Check ($r.Valid -and !$r.Success -and $r.Progress.LastCompleted -eq 2 -and $r.Progress.ActiveIndex -eq 3 -and $r.Failure.KnownNumbers.Count -eq 2) 'specific migration failure receipt'
