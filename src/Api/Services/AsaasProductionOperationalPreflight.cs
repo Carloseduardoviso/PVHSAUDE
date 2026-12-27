@@ -41,7 +41,11 @@ public static class AsaasProductionOperationalPreflight
         public bool AtivacaoAutorizada=>false;
     }
 
-    public static Report Avaliar(IConfiguration config)
+    public static Report Avaliar(IConfiguration config) => AvaliarCore(config, false);
+
+    public static Report AvaliarSolicitacaoAtivacao(IConfiguration config) => AvaliarCore(config, true);
+
+    private static Report AvaliarCore(IConfiguration config, bool ativacao)
     {
         ArgumentNullException.ThrowIfNull(config);
         var reasons=new SortedSet<string>(StringComparer.Ordinal);
@@ -53,7 +57,16 @@ public static class AsaasProductionOperationalPreflight
             Require(config["Asaas:Environment"]==AsaasEnvironmentPolicy.Production,"AMBIENTE_PRODUCTION_OBRIGATORIO");
             Require(Off("Asaas:Enabled"),"LEGADO_DEVE_ESTAR_DESATIVADO");
             Require(AsaasProductionRuntimePolicy.SandboxFlags.All(f=>Off("Asaas:"+f)),"FLAGS_SANDBOX_NAO_DESATIVADAS");
-            Require(OperationalFlags.All(f=>Off("Asaas:Production:"+f)),"FLAGS_OPERACIONAIS_NAO_DESATIVADAS");
+            if (!ativacao) Require(OperationalFlags.All(f=>Off("Asaas:Production:"+f)),"FLAGS_OPERACIONAIS_NAO_DESATIVADAS");
+            else
+            {
+                bool On(string f)=>AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:"+f]);
+                Require(OperationalFlags.All(f=>On(f)||Off("Asaas:Production:"+f)),"FLAGS_OPERACIONAIS_INVALIDAS");
+                Require(On("RuntimeEnabled")&&On("OperationalIngressEnabled"),"ATIVACAO_INGRESS_OBRIGATORIA");
+                Require(On("OperationalWorkerEnabled")==On("OperationalFinancialPostingEnabled"),"WORKER_BAIXA_INCOERENTES");
+                Require(!On("OperationalEmissionEnabled")||On("OperationalWorkerEnabled"),"EMISSAO_SEM_CONCILIACAO");
+                Require(new[]{"OperationalPublicCheckoutEnabled","OperationalMensalidadeCheckoutEnabled","OperationalSecondViaEnabled"}.All(f=>!On(f)||On("OperationalEmissionEnabled")),"CHECKOUT_SEM_EMISSAO");
+            }
             Require(SimulationFlags.All(f=>Off("Asaas:Production:"+f)),"FLAGS_ENSAIO_NAO_DESATIVADAS");
             Require(SandboxSlots.All(k=>string.IsNullOrEmpty(config[k])),"CREDENCIAIS_OU_IDENTIDADES_SANDBOX_PRESENTES");
             Require(Off("Asaas:AllowAutomaticMigrations")&&Off("Database:AutoMigrateOnStartup"),

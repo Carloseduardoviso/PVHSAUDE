@@ -74,6 +74,18 @@ internal static class AsaasProductionOperationalPreflightTests
 
     public static void Run()
     {
+        var activation=Values();
+        activation["Asaas:Production:RuntimeEnabled"]="true";
+        activation["Asaas:Production:OperationalIngressEnabled"]="true";
+        var candidate=AsaasProductionOperationalPreflight.AvaliarSolicitacaoAtivacao(Config(activation));
+        Check(candidate.ConfiguracaoPreparada&&NoAuthority(candidate),"Ingress candidate remains NO-GO");
+        activation["Asaas:Production:OperationalEmissionEnabled"]="true";
+        Check(AsaasProductionOperationalPreflight.AvaliarSolicitacaoAtivacao(Config(activation)).Motivos.Contains("EMISSAO_SEM_CONCILIACAO"),"Emission requires reconciliation");
+        activation["Asaas:Production:OperationalWorkerEnabled"]="true";
+        activation["Asaas:Production:OperationalFinancialPostingEnabled"]="true";
+        Check(AsaasProductionOperationalPreflight.AvaliarSolicitacaoAtivacao(Config(activation)).ConfiguracaoPreparada,"Coherent emission candidate");
+        activation["Asaas:Production:OperationalIngressEnabled"]="false";
+        Check(!AsaasProductionOperationalPreflight.AvaliarSolicitacaoAtivacao(Config(activation)).ConfiguracaoPreparada,"Missing ingress rejected");
         var ready=AsaasProductionOperationalPreflight.Avaliar(Config(Values()));
         Check(ready.ConfiguracaoPreparada&&ready.Estado=="CONFIGURACAO_DECLARADA_PRONTA_NO_GO"&&ready.Motivos.Count==0&&
             NoAuthority(ready)&&Redacted(ready)&&!AsaasProductionRuntimePolicy.Avaliar(Config(Values())).PodeOperar&&
