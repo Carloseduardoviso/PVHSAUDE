@@ -199,6 +199,7 @@ public sealed class AsaasProductionHttpEmissaoClient : IDisposable
         var url=AsaasCartaoFaturaPolicy.UrlProductionSegura(Texto(root,"invoiceUrl"));
         if (!Id(pagamentoId, "pay_", 100) || Texto(root, "externalReference") != e.Referencia ||
             Texto(root, "customer") != e.ClienteAsaasId || Texto(root, "billingType") != e.Meio ||
+            Texto(root, "dueDate") != ticket.Payload.DueDate ||
             !root.TryGetProperty("value", out var quantia) || quantia.ValueKind != JsonValueKind.Number ||
             !quantia.TryGetDecimal(out var valor) || valor != e.Valor ||
             !root.TryGetProperty("deleted", out var deleted) || deleted.ValueKind != JsonValueKind.False ||

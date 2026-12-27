@@ -188,7 +188,7 @@ internal static class AsaasProductionEmissaoEnsaioTests
                     var e=parsed.RootElement;
                     return JsonSerializer.Serialize(new { id="pay_"+Guid.NewGuid().ToString("N"), customer=e.GetProperty("customer").GetString(),
                         externalReference=e.GetProperty("externalReference").GetString(), billingType=e.GetProperty("billingType").GetString(),
-                        value=e.GetProperty("value").GetDecimal(), deleted=false,status="PENDING",invoiceUrl="https://www.asaas.com/i/fatura-ficticia" });
+                        value=e.GetProperty("value").GetDecimal(), dueDate=e.GetProperty("dueDate").GetString(), deleted=false,status="PENDING",invoiceUrl="https://www.asaas.com/i/fatura-ficticia" });
                 }
                 async Task RejectRuntime(Func<Task> call,string label)
                 {
@@ -300,7 +300,7 @@ internal static class AsaasProductionEmissaoEnsaioTests
                         customer = root.GetProperty("customer").GetString(),
                         billingType = root.GetProperty("billingType").GetString(),
                         externalReference = root.GetProperty("externalReference").GetString(),
-                        value = root.GetProperty("value").GetDecimal(), status, deleted = false, invoiceUrl = url });
+                        value = root.GetProperty("value").GetDecimal(), dueDate = root.GetProperty("dueDate").GetString(), status, deleted = false, invoiceUrl = url });
                 }
                 async Task RejectHttp(Func<Task> run, string label)
                 {
@@ -353,6 +353,10 @@ internal static class AsaasProductionEmissaoEnsaioTests
                 await Case("Resposta JSON duplicada", Handler(x => Reply(Payment(x).Replace("\"status\":\"PENDING\"","\"status\":\"PENDING\",\"status\":\"PENDING\""))));
                 await Case("Referencia divergente", Handler(x => Reply(Payment(x).Replace("pvh-", "unknown-"))));
                 await Case("Valor divergente", Handler(x => Reply(Payment(x).Replace("89.90", "90.00"))));
+                await Case("Vencimento divergente", Handler(x => Reply(Payment(x).Replace("2027-01-15", "2027-01-16"))));
+                await Case("Vencimento ausente", Handler(x => Reply(Payment(x).Replace("\"dueDate\":\"2027-01-15\",", ""))));
+                await Case("Vencimento nao canonico", Handler(x => Reply(Payment(x).Replace("2027-01-15", "2027-01-15T00:00:00Z"))));
+                await Case("Vencimento nulo", Handler(x => Reply(Payment(x).Replace("\"dueDate\":\"2027-01-15\"", "\"dueDate\":null"))));
                 var invalidUrlIndex = 0;
                 foreach (var url in new[] { "http://www.asaas.com/i/fatura-ficticia", "https://www.asaas.com.evil.invalid/i/fatura-ficticia",
                     "https://www.asaas.com/i/fatura-ficticia?redirect=x", "https://www.asaas.com/i/fatura%2Fficticia",

@@ -159,7 +159,7 @@ internal static class AsaasProductionCheckoutRuntimeTests
                 if(p.EnumerateObject().Count()!=5)throw new Exception("FAIL: payload avulso");
                 var reference=p.GetProperty("externalReference").GetString()!;
                 response=new{id="pay_"+Guid.NewGuid().ToString("N"),externalReference=reference,customer=p.GetProperty("customer").GetString(),
-                    billingType=p.GetProperty("billingType").GetString(),value=p.GetProperty("value").GetDecimal(),deleted=false,status="PENDING",
+                    billingType=p.GetProperty("billingType").GetString(),value=p.GetProperty("value").GetDecimal(),dueDate=p.GetProperty("dueDate").GetString(),deleted=false,status="PENDING",
                     invoiceUrl="https://www.asaas.com/i/url-post-nao-publicar"};
                 state.Payments.Add(reference,JsonSerializer.SerializeToElement(response));state.PaymentPosts++;
             }

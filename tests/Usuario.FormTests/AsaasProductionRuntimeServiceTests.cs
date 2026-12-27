@@ -169,15 +169,15 @@ internal static class AsaasProductionRuntimeServiceTests
     {
         public string Customer=>customer;
         public int Posts; public int EventGets;
-        public string Status="PENDING";
+        public string Status="PENDING"; public string? DueDate;
         public object? Refunds;
         public string Account=>"""{"id":"account_synthetic","commercialInfo":"APPROVED","bankAccountInfo":"APPROVED","documentation":"APPROVED","general":"APPROVED"}""";
         public string Payment()=>JsonSerializer.Serialize(new {id=pagamento,externalReference="pvh-"+reserva.ToString("N"),
-            customer,billingType="PIX",value=valor,refunds=Refunds,deleted=false,status=Status,invoiceUrl="https://www.asaas.com/i/fatura-ficticia"});
+            customer,billingType="PIX",value=valor,dueDate=DueDate,refunds=Refunds,deleted=false,status=Status,invoiceUrl="https://www.asaas.com/i/fatura-ficticia"});
     }
     private sealed class Handler(Remote remote):HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
             if(request.RequestUri?.Host!="api.asaas.com" || request.RequestUri.Scheme!="https" ||
@@ -188,11 +188,11 @@ internal static class AsaasProductionRuntimeServiceTests
             if(request.Method==HttpMethod.Get && path=="/v3/myAccount/status/") json=remote.Account;
             else if(request.Method==HttpMethod.Get && path=="/v3/payments")
                 json="""{"object":"list","hasMore":false,"limit":2,"offset":0,"totalCount":0,"data":[]}""";
-            else if(request.Method==HttpMethod.Post && path=="/v3/payments") {remote.Posts++; json=remote.Payment();}
+            else if(request.Method==HttpMethod.Post && path=="/v3/payments") {using var doc=JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct)); remote.DueDate=doc.RootElement.GetProperty("dueDate").GetString(); remote.Posts++; json=remote.Payment();}
             else if(request.Method==HttpMethod.Get && path.StartsWith("/v3/payments/pay_",StringComparison.Ordinal))
             {remote.EventGets++;json=remote.Payment();}
             else throw new Exception("FAIL: metodo ou rota inesperado");
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(json,Encoding.UTF8,"application/json")});
+            return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(json,Encoding.UTF8,"application/json")};
         }
     }
 }
