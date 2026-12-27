@@ -97,6 +97,7 @@ if (args.Contains("--asaas-production-runtime-policy")) { AsaasProductionEmissao
 if (args.Length == 1 && args[0] == "--asaas-production-admission-candidate") { AsaasProductionAdmissionCandidateTests.Run(); return; }
 if (args.Length == 1 && args[0] == "--asaas-production-checkpoint-procedure") { AsaasProductionCheckpointProcedureTests.Run(); return; }
 if (args.Length == 1 && args[0] == "--asaas-production-checkpoint-sql-ensaio") { AsaasProductionCheckpointSqlEnsaioTests.Run(); return; }
+if (args.Length == 1 && args[0] == "--asaas-production-continuity") { AsaasProductionContinuityCandidateTests.Run(); return; }
 if (args.Length == 1 && args[0] == "--asaas-production-dual-checkpoint") { AsaasProductionDualCheckpointCandidateTests.Run(); return; }
 if (args.Length == 1 && args[0] == "--asaas-production-control-candidate") { AsaasProductionControlCandidateTests.Run(); return; }
 if (args.Contains("--asaas-production-http-contract")) { await AsaasProductionEmissaoEnsaioTests.Run(http: true); return; }
