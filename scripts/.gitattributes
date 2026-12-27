@@ -26,3 +26,7 @@ Run-PvhTlsComposeSyntheticConfigOnly.NormalizedV4.ps1 -text
 Run-PvhTlsComposeSyntheticConfigOnly.ps1 -text
 Test-PvhTlsComposeStructuralValidator.NormalizedV2.ps1 -text
 Test-PvhTlsComposeStructuralValidator.ps1 -text
+Invoke-PvhSqlHealthTrustFixture.ps1 -text
+Invoke-PvhSqlHealthTrustFixture.V2.ps1 -text
+PvhSqlHealthTrustFixture.Guards.psm1 -text
+Test-PvhSqlHealthTrustFixture.Guards.ps1 -text
