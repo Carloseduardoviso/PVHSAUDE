@@ -1,0 +1,4 @@
+# Preserve the exact reviewed fixture bytes. No line-ending conversion.
+Invoke-PvhSqlBackupRestoreFixture.ps1 -text
+PvhSqlBackupRestoreFixture.Guards.psm1 -text
+Test-PvhSqlBackupRestoreFixture.Guards.ps1 -text
