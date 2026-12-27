@@ -143,7 +143,7 @@ internal sealed class AsaasProductionRuntimeScope
         if (!string.Equals(cs.DataSource,servidor,StringComparison.OrdinalIgnoreCase) || cs.InitialCatalog!=banco ||
             cs.AttachDBFilename.Length!=0 || cs.FailoverPartner.Length!=0 ||
             (Validacao ? !cs.IntegratedSecurity || cs.UserID.Length!=0 || cs.Password.Length!=0 :
-                cs.TrustServerCertificate || cs.Encrypt.ToString() is not ("Mandatory" or "Strict")))
+                !AsaasProductionOperationalPreflight.TlsSqlValido(cs)))
             throw new InvalidOperationException("Alvo SQL Production divergente.");
         var tx=await ctx.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         try
