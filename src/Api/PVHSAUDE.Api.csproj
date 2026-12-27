@@ -43,4 +43,5 @@
     <Content Remove="artifacts/**" />
     <None Remove="artifacts/**" />
   </ItemGroup>
+  <ItemGroup><Compile Include="..\Shared\AsaasSqlConnectionValidation.cs" Link="Shared\AsaasSqlConnectionValidation.cs" /></ItemGroup>
 </Project>

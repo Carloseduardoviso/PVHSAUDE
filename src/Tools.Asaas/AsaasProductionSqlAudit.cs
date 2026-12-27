@@ -1,28 +1,56 @@
-﻿using Microsoft.Data.SqlClient;
+using Microsoft.Data.SqlClient;
+using PVHSAUDE.Shared;
 
 internal static class AsaasProductionSqlAudit
 {
+    private static readonly HashSet<string> ForbiddenOverrides = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "AttachDBFilename", "FailoverPartner", "HostNameInCertificate",
+        "ServerCertificate", "NetworkLibrary", "UserInstance", "ServerSPN",
+        "FailoverPartnerSPN"
+    };
+
     internal static bool TryConfiguration(Func<string,string?> read, out Guid db, out Guid account, out string connection)
     {
         db = account = Guid.Empty;
         connection = "";
         if (read("Asaas__Environment") != "Production" || read("Asaas__Enabled") != "false" ||
             AsaasProductionDiagnostics.Flags.Any(f => read("Asaas__"+f) != "false") ||
-            !Guid.TryParse(read("Asaas__DatabaseIdentity"), out db) || db == Guid.Empty ||
-            !Guid.TryParse(read("Asaas__Production__AccountIdentity"), out account) || account == Guid.Empty || db == account)
+            !Guid.TryParseExact(read("Asaas__DatabaseIdentity"), "D", out var candidateDb) || candidateDb == Guid.Empty ||
+            !Guid.TryParseExact(read("Asaas__Production__AccountIdentity"), "D", out var candidateAccount) ||
+            candidateAccount == Guid.Empty || candidateDb == candidateAccount)
             return false;
+
+        var server = read("Asaas__Production__DatabaseServer");
+        var database = read("Asaas__Production__DatabaseName");
+        if (server is not { Length: > 0 and <= 256 } || server.Trim() != server ||
+            server.Any(char.IsControl) || server.StartsWith("(localdb)",StringComparison.OrdinalIgnoreCase) ||
+            database != "PVHSAUDE")
+            return false;
+
         try
         {
-            var b = new SqlConnectionStringBuilder(read("ConnectionStrings__DefaultConnection"));
-            if (b.InitialCatalog != "PVHSAUDE" || !string.IsNullOrEmpty(b.AttachDBFilename)) return false;
+            if (!AsaasSqlConnectionValidation.TryParseConnection(read("ConnectionStrings__DefaultConnection"),out var b) ||
+                b is null || !AsaasSqlConnectionValidation.TlsSqlValido(b) ||
+                b.DataSource != server || b.InitialCatalog != database ||
+                b.Keys.Cast<string>().Any(key => b.ShouldSerialize(key) &&
+                    ForbiddenOverrides.Contains(string.Concat(key.Where(char.IsLetterOrDigit)))))
+                return false;
             b.ApplicationIntent = ApplicationIntent.ReadOnly;
             b.ConnectTimeout = 5;
             b.Pooling = false;
+            // Publish validated identities/connection only after every guard.
             connection = b.ConnectionString;
+            db = candidateDb;
+            account = candidateAccount;
             return true;
         }
-        catch (ArgumentException) { return false; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException or NotSupportedException)
+        {
+            return false;
+        }
     }
+
     internal static async Task<bool> RunAsync(Func<string,string?> read, CancellationToken ct)
     {
         if (!TryConfiguration(read, out var db, out var account, out var cs)) return false;
