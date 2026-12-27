@@ -6,6 +6,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
+using PVHSAUDE.Shared;
 
 namespace PVHSAUDE.Api.Services;
 
@@ -131,6 +132,33 @@ internal sealed class AsaasProductionRuntimeScope
             CryptographicOperations.FixedTimeEquals(webhookDigest,SHA256.HashData(Encoding.UTF8.GetBytes(token)));
     }
 
+    // Pure configuration fence, invoked before any operational connection.
+    // Parse raw configuration and the context separately; a context that
+    // normalized an ambiguous raw declaration cannot bypass its validation.
+    internal static bool AlvoOperacionalValido(string? raw,string? effective,string? server,string? database)
+    {
+        if(!AsaasSqlConnectionValidation.TryOperationalTarget(raw,server,database,out var declared)||declared is null||
+            !AsaasSqlConnectionValidation.TryOperationalTarget(effective,server,database,out var actual)||actual is null||
+            declared.ApplicationIntent!=ApplicationIntent.ReadWrite||actual.ApplicationIntent!=ApplicationIntent.ReadWrite||
+            !string.Equals(declared.UserID,actual.UserID,StringComparison.Ordinal))
+            return false;
+        // Compare credential identity without exposing either value. Password
+        // is removed only from these private builders, never from actual config.
+        var declaredDigest=SHA256.HashData(Encoding.UTF8.GetBytes(declared.Password));
+        var actualDigest=SHA256.HashData(Encoding.UTF8.GetBytes(actual.Password));
+        try
+        {
+            if(!CryptographicOperations.FixedTimeEquals(declaredDigest,actualDigest))return false;
+            declared.Remove("Password");actual.Remove("Password");
+            return declared.EquivalentTo(actual);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(declaredDigest);
+            CryptographicOperations.ZeroMemory(actualDigest);
+        }
+    }
+
     // Nao abre conexao fora do alvo exato, nao aceita fallback, attach ou certificado
     // ignorado no caminho operacional; validacao LocalDB nao carrega credencial SQL.
     internal async Task<IDbContextTransaction> AbrirAsync(Context ctx,IConfiguration config,CancellationToken ct)
@@ -139,16 +167,22 @@ internal sealed class AsaasProductionRuntimeScope
         if (!ctx.Database.IsSqlServer() || ctx.Database.CurrentTransaction is not null || ctx.ChangeTracker.Entries().Any())
             throw new InvalidOperationException("Escopo Production exige contexto SQL novo.");
         var connection=ctx.Database.GetDbConnection();
-        var cs=new SqlConnectionStringBuilder(connection.ConnectionString);
-        if (!string.Equals(cs.DataSource,servidor,StringComparison.OrdinalIgnoreCase) || cs.InitialCatalog!=banco ||
-            cs.AttachDBFilename.Length!=0 || cs.FailoverPartner.Length!=0 ||
-            (Validacao ? !cs.IntegratedSecurity || cs.UserID.Length!=0 || cs.Password.Length!=0 :
-                !AsaasProductionOperationalPreflight.TlsSqlValido(cs)))
+        if(Validacao)
+        {
+            // Keep the existing disposable LocalDB fixture path unchanged.
+            var cs=new SqlConnectionStringBuilder(connection.ConnectionString);
+            if(!string.Equals(cs.DataSource,servidor,StringComparison.OrdinalIgnoreCase)||cs.InitialCatalog!=banco||
+                cs.AttachDBFilename.Length!=0||cs.FailoverPartner.Length!=0||
+                !cs.IntegratedSecurity||cs.UserID.Length!=0||cs.Password.Length!=0)
+                throw new InvalidOperationException("Alvo SQL Production divergente.");
+        }
+        else if(connection.State!=ConnectionState.Closed||
+            !AlvoOperacionalValido(config.GetConnectionString("DefaultConnection"),connection.ConnectionString,servidor,banco))
             throw new InvalidOperationException("Alvo SQL Production divergente.");
         var tx=await ctx.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         try
         {
-            if (!string.Equals(connection.DataSource,servidor,StringComparison.OrdinalIgnoreCase)||connection.Database!=banco)
+            if (!string.Equals(connection.DataSource,servidor,Validacao?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal)||connection.Database!=banco)
                 throw new InvalidOperationException("Alvo SQL Production mudou.");
             await ctx.Database.ExecuteSqlRawAsync(
                 "DECLARE @r int; EXEC @r = sp_getapplock @Resource='Asaas:Production:EnsaioReserva', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @r < 0 THROW 50011, 'Bloqueio Asaas indisponivel.', 1;",ct);

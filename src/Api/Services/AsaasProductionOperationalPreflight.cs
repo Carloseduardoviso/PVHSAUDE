@@ -83,20 +83,11 @@ public static class AsaasProductionOperationalPreflight
             if(!TryParseConnection(connection,out var sql)||sql is null)reasons.Add("CONEXAO_SQL_INVALIDA");
             else
             {
-                Require(targetOk&&string.Equals(sql.DataSource,server,StringComparison.OrdinalIgnoreCase)&&
-                    string.Equals(sql.InitialCatalog,database,StringComparison.Ordinal)&&string.IsNullOrEmpty(sql.AttachDBFilename)&&
-                    string.IsNullOrEmpty(sql.FailoverPartner)&&!sql.UserInstance,"CONEXAO_SQL_DIVERGENTE");
+                Require(targetOk&&AsaasSqlConnectionValidation.AlvoSqlValido(sql,server,database),"CONEXAO_SQL_DIVERGENTE");
                 Require(TlsSqlValido(sql),"TLS_SQL_INVALIDO");
-                // An explicitly separate identity remains a declaration: no
-                // authentication, effective SQL privileges or secret custody proved.
-                var user=sql.UserID;
-                var secret=sql.Password;
-                Require(sql.Authentication==SqlAuthenticationMethod.NotSpecified&&
-                    (sql.IntegratedSecurity?string.IsNullOrEmpty(user)&&string.IsNullOrEmpty(secret):
-                        user is {Length:>0 and <=128}&&user.Trim()==user&&!user.Any(char.IsControl)&&
-                        !string.Equals(user,"sa",StringComparison.OrdinalIgnoreCase)&&
-                        !string.IsNullOrWhiteSpace(secret)&&secret.Length<=1024),
-                    "IDENTIDADE_SQL_INVALIDA");
+                // The same declaration identity guard is used by the read-only
+                // audit and operational connection fence, not a permission proof.
+                Require(AsaasSqlConnectionValidation.IdentidadeSqlValida(sql),"IDENTIDADE_SQL_INVALIDA");
             }
         }
         catch(Exception ex) when(ex is ArgumentException or InvalidOperationException or FormatException or NotSupportedException)

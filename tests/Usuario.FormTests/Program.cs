@@ -15,6 +15,7 @@ if (args.Contains("--mensageria-whatsapp-outbox")) { await MensageriaWhatsAppOut
 if (args.Contains("--mensageria-whatsapp")) { await MensageriaWhatsAppTests.Run(); return; }
 if (args.Contains("--asaas-regressao-offline")) { await AsaasRegressaoOfflineRunner.Run(); return; }
 if (args.Contains("--asaas-ambientes")) { AsaasEnvironmentPolicyTests.Run(); return; }
+if (args.Length==1 && args[0]=="--asaas-production-sql-scope") { AsaasProductionSqlScopeTests.Run(); return; }
 if (args.Contains("--asaas-production-preflight")) { AsaasProductionOperationalPreflightTests.Run(); return; }
 if (args.Contains("--asaas-production-preflight-cli")) { await AsaasProductionPreflightCliTests.Run(args); return; }
 if (args.Contains("--asaas-production-consulta")) { await AsaasProductionConsultaClientTests.RunAsync(); return; }

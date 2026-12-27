@@ -3,13 +3,6 @@ using PVHSAUDE.Shared;
 
 internal static class AsaasProductionSqlAudit
 {
-    private static readonly HashSet<string> ForbiddenOverrides = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "AttachDBFilename", "FailoverPartner", "HostNameInCertificate",
-        "ServerCertificate", "NetworkLibrary", "UserInstance", "ServerSPN",
-        "FailoverPartnerSPN"
-    };
-
     internal static bool TryConfiguration(Func<string,string?> read, out Guid db, out Guid account, out string connection)
     {
         db = account = Guid.Empty;
@@ -30,11 +23,8 @@ internal static class AsaasProductionSqlAudit
 
         try
         {
-            if (!AsaasSqlConnectionValidation.TryParseConnection(read("ConnectionStrings__DefaultConnection"),out var b) ||
-                b is null || !AsaasSqlConnectionValidation.TlsSqlValido(b) ||
-                b.DataSource != server || b.InitialCatalog != database ||
-                b.Keys.Cast<string>().Any(key => b.ShouldSerialize(key) &&
-                    ForbiddenOverrides.Contains(string.Concat(key.Where(char.IsLetterOrDigit)))))
+            if (!AsaasSqlConnectionValidation.TryOperationalTarget(read("ConnectionStrings__DefaultConnection"),server,database,out var b) ||
+                b is null)
                 return false;
             b.ApplicationIntent = ApplicationIntent.ReadOnly;
             b.ConnectTimeout = 5;

@@ -79,6 +79,11 @@ internal static class AsaasProductionSqlAuditTests
         Connection("failover override denied",strictConnection+";Failover Partner=other.invalid");
         Connection("hostname certificate override denied",strictConnection+";Host Name In Certificate=offline.invalid");
         Connection("server certificate pin override denied",strictConnection+";Server Certificate=fixture.cer");
+        Connection("administrator denied","Server=offline.invalid;Database=PVHSAUDE;User ID=sa;Password=ficticio;Encrypt=True;TrustServerCertificate=False");
+        Connection("administrator case alias denied","Server=offline.invalid;Database=PVHSAUDE;User ID=SA;Password=ficticio;Encrypt=True;TrustServerCertificate=False");
+        Connection("blank SQL password denied","Server=offline.invalid;Database=PVHSAUDE;User ID=fixture-app;Password='';Encrypt=True;TrustServerCertificate=False");
+        Connection("integrated security mixed with password denied",strictConnection+";User ID=fixture-app;Password=ficticio");
+        Connection("persist secret denied",strictConnection+";Persist Security Info=True");
         Connection("malformed connection","invalid");
         Connection("empty connection","");
         Connection("control character denied",strictConnection+"\n");
