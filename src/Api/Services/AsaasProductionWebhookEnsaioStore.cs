@@ -26,7 +26,7 @@ public sealed class AsaasProductionWebhookEnsaioStore(Context db, Guid databaseI
     private const string TokenEnsaio = "PVHSAUDE_TESTE_WEBHOOK_PRODUCTION_NAO_SECRET_2026";
     private const int MaxBytes = 32768;
 
-    private static bool TokenValido(string? recebido)
+    internal static bool TokenValido(string? recebido)
     {
         if (recebido is null || recebido.Length is < 1 or > 255) return false;
         return CryptographicOperations.FixedTimeEquals(

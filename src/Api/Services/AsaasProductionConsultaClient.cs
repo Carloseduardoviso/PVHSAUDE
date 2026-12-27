@@ -131,16 +131,18 @@ public sealed class AsaasProductionConsultaClient(HttpClient http, IConfiguratio
 
     private async Task<JsonDocument> GetAsync(string rota, string key, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get,
-            AsaasApiRequestPolicy.CriarUri(AsaasEnvironmentPolicy.Production, rota));
+        var uri = AsaasApiRequestPolicy.CriarUri(AsaasEnvironmentPolicy.Production, rota);
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         request.Headers.Add("access_token", key);
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("PVHSAUDE", "1.0"));
-        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        if (response.StatusCode != HttpStatusCode.OK ||
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).WaitAsync(ct);
+        if (response.StatusCode != HttpStatusCode.OK || response.Headers.Location is not null ||
+            (response.RequestMessage is { } final && (final.RequestUri != uri || final.Method != HttpMethod.Get)) ||
+            response.Content.Headers.ContentType?.MediaType != "application/json" ||
             response.Content.Headers.ContentLength is > MaxResponseBytes)
             throw new InvalidOperationException("Consulta Production inconclusiva.");
-        await response.Content.LoadIntoBufferAsync(MaxResponseBytes, ct);
-        return JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct),
+        await response.Content.LoadIntoBufferAsync(MaxResponseBytes, ct).WaitAsync(ct);
+        return JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct).WaitAsync(ct),
             new JsonDocumentOptions { MaxDepth = 32 });
     }
 

@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Infra.Data.Base;
 using Microsoft.EntityFrameworkCore;
 using PVHSAUDE.Api.Services;
@@ -8,7 +10,7 @@ using PVHSAUDE.Domain.Enuns;
 
 internal static class AsaasProductionFluxoEnsaioTests
 {
-    public static async Task Run(bool schema = false)
+    public static async Task Run(bool schema = false, bool ports = false)
     {
         static void Check(bool ok, string label)
         {
@@ -117,6 +119,167 @@ internal static class AsaasProductionFluxoEnsaioTests
             Check(await Store(x => x.VincularEmissaoSimuladaAsync(req, emitted, default)) ==
                 AsaasProductionReferenceOutcome.CorrespondenciaUnica && transport.Calls == 1 &&
                 await LedgerCount() == 0, "Emissao ficticia vincula mas nao confirma ou baixa");
+
+            if (ports)
+            {
+                IConfiguration Config(bool ingress = true, bool worker = true)
+                {
+                    var c = AsaasProductionEmissaoEnsaioTests.Config(dbId, account, optIn: false);
+                    c["Asaas:Production:IngressSimulationEnabled"] = ingress.ToString();
+                    c["Asaas:Production:WorkerSimulationEnabled"] = worker.ToString();
+                    c["Asaas:Production:RemoteAccountId"] = "account_synthetic";
+                    return c;
+                }
+                Context NewContext() => new(options, null!);
+                var configuration = Config();
+                var ingressPort = new AsaasProductionIngressEnsaio(configuration, NewContext);
+                DefaultHttpContext Request(string id, string tipo = "PAYMENT_RECEIVED", string? token = AsaasProductionWebhookEnsaioTests.Token,
+                    byte[]? data = null, string contentType = "application/json", bool declared = true)
+                {
+                    var ctx = new DefaultHttpContext();
+                    ctx.Request.Method = "POST";
+                    ctx.Request.ContentType = contentType;
+                    var bytes = data ?? Encoding.UTF8.GetBytes(AsaasProductionWebhookEnsaioTests.Body
+                        .Replace("evt_synthetic", id).Replace("PAYMENT_RECEIVED", tipo));
+                    ctx.Request.Body = new MemoryStream(bytes);
+                    if (declared) ctx.Request.ContentLength = bytes.Length;
+                    if (token is not null) ctx.Request.Headers["asaas-access-token"] = token;
+                    return ctx;
+                }
+                Task<int> ReceiveHttp(string id, string tipo = "PAYMENT_RECEIVED") =>
+                    ingressPort.ReceberAsync(Request(id, tipo).Request, default);
+                async Task<int> Events() => await fixture.AsaasProductionEventos.CountAsync();
+                async Task<int> Rows() => await fixture.AsaasProductionFilas.CountAsync();
+                async Task<AsaasProductionWorkerResultado> Work(string status, int expectedCalls = 2, decimal value = 89.90m)
+                {
+                    var payment = JsonSerializer.Serialize(new { id = "pay_synthetic", externalReference = "pvh-" + req.ToString("N"),
+                        customer = "cus_synthetic", billingType = "PIX", value, deleted = false, status });
+                    using var handler = new AsaasProductionEventoDecisaoEnsaioTests.FakeHandler(remoteAccount, payment);
+                    using var worker = AsaasProductionWorkerEnsaio.CriarEnsaio(configuration, NewContext, handler);
+                    var result = await worker.ProcessarUmAsync(default);
+                    Check(handler.Calls == expectedCalls, "GET exato worker " + status + " count " + expectedCalls);
+                    return result;
+                }
+
+                var off = new AsaasProductionIngressEnsaio(Config(ingress:false), NewContext);
+                var offReq = Request(evt);
+                Check(await off.ReceberAsync(offReq.Request, default) == 503 && offReq.Request.Body.Position == 0,
+                    "Ingress default-off sem ler corpo");
+                var noToken = Request(evt, token: null);
+                Check(await ingressPort.ReceberAsync(noToken.Request, default) == 401 && noToken.Request.Body.Position == 0,
+                    "Token ausente bloqueia antes da leitura");
+                var badToken = Request(evt, token: "wrong");
+                Check(await ingressPort.ReceberAsync(badToken.Request, default) == 401 && badToken.Request.Body.Position == 0,
+                    "Token incorreto bloqueia antes da leitura");
+                var multi = Request(evt);
+                multi.Request.Headers["asaas-access-token"] = new[] { AsaasProductionWebhookEnsaioTests.Token, AsaasProductionWebhookEnsaioTests.Token };
+                Check(await ingressPort.ReceberAsync(multi.Request, default) == 401 && multi.Request.Body.Position == 0,
+                    "Token duplicado bloqueado");
+                var unsupported = Request(evt, contentType:"text/plain");
+                Check(await ingressPort.ReceberAsync(unsupported.Request, default) == 415 && unsupported.Request.Body.Position == 0,
+                    "Content type invalido nao lido");
+                var get = Request(evt); get.Request.Method = "GET";
+                Check(await ingressPort.ReceberAsync(get.Request, default) == 405, "Ingress aceita somente POST");
+                var encoded = Request(evt); encoded.Request.Headers["Content-Encoding"] = "gzip";
+                Check(await ingressPort.ReceberAsync(encoded.Request, default) == 415, "Content-Encoding fora do contrato");
+                Check(await ingressPort.ReceberAsync(Request(evt,data:new byte[32769]).Request, default) == 413,
+                    "Limite declarado antes da leitura");
+                Check(await ingressPort.ReceberAsync(Request(evt,data:new byte[32769],declared:false).Request, default) == 413,
+                    "Limite independente de Content-Length");
+                var wrongLen = Request(evt); wrongLen.Request.ContentLength = 1;
+                Check(await ingressPort.ReceberAsync(wrongLen.Request, default) == 400, "Content-Length divergente rejeitado");
+                Check(await ingressPort.ReceberAsync(Request(evt,data:Encoding.UTF8.GetBytes("{")).Request, default) == 400,
+                    "JSON invalido rejeitado");
+                var wrongConfig = Config(); wrongConfig["Asaas:Production:AccountIdentity"] = Guid.NewGuid().ToString();
+                Check(await new AsaasProductionIngressEnsaio(wrongConfig,NewContext).ReceberAsync(Request(evt).Request,default) == 503,
+                    "Marcador Production divergente nao confirma");
+                using (var aborted = new CancellationTokenSource())
+                {
+                    aborted.Cancel();
+                    try { _ = await ingressPort.ReceberAsync(Request(evt).Request,aborted.Token); throw new Exception("FAIL: cancelamento ingresso"); }
+                    catch (OperationCanceledException) { Console.WriteLine("PASS: cancelamento ingresso nao confirma"); }
+                }
+                Check(await Events() == 0 && await Rows() == 0, "Ingress invalidos sem recibo/fila");
+                await RawExec("""
+                    CREATE TRIGGER dbo.AsaaSFluxoFilaFalha ON dbo.AsaasProductionFila AFTER INSERT
+                    AS BEGIN SET NOCOUNT ON; THROW 51001,'Falha sintetica da fila',1; END;
+                    """);
+                try { Check(await ReceiveHttp(evt,"PAYMENT_CONFIRMED") == 503, "Falha SQL nao retorna HTTP 200"); }
+                finally { await RawExec("DROP TRIGGER dbo.AsaaSFluxoFilaFalha"); }
+                Check(await Events() == 0 && await Rows() == 0, "Rollback ingresso sem orfao");
+                Check(await ReceiveHttp(evt,"PAYMENT_CONFIRMED") == 200 && await Events() == 1 && await Rows() == 1 &&
+                    await State(evt) == "Pendente", "HTTP 200 somente com recibo/fila persistidos");
+                Check(await ReceiveHttp(evt,"PAYMENT_CONFIRMED") == 200 && await Events() == 1, "Reentrega identica confirma sem duplicar");
+                var duplicates = await Task.WhenAll(ReceiveHttp(evt,"PAYMENT_CONFIRMED"),ReceiveHttp(evt,"PAYMENT_CONFIRMED"));
+                Check(duplicates.All(x => x == 200) && await Events() == 1 && await Rows() == 1,
+                    "Ingress concorrente retorna 200 duravel sem outra fila");
+                Check(await ReceiveHttp(evt,"PAYMENT_RECEIVED") == 409 && await Events() == 1, "Conflito de evento nao confirma");
+                using (var handler = new AsaasProductionEventoDecisaoEnsaioTests.FakeHandler(remoteAccount, "{}"))
+                {
+                    await Reject(() => Task.Run(() => AsaasProductionWorkerEnsaio.CriarEnsaio(Config(worker:false),NewContext,handler)),
+                        "Worker opt-in desativado");
+                    Check(handler.Calls == 0 && await State(evt) == "Pendente", "Worker default-off nao reserva ou consulta");
+                }
+
+                using (var liveHandler = new HttpClientHandler())
+                    await Reject(() => Task.Run(() => AsaasProductionWorkerEnsaio.CriarEnsaio(configuration,NewContext,liveHandler)),
+                        "Worker rejeita handler real antes de reservar");
+                await RawExec("""
+                    CREATE TRIGGER dbo.AsaaSFluxoConclusaoFalha ON dbo.AsaasProductionFila AFTER UPDATE
+                    AS BEGIN SET NOCOUNT ON; IF EXISTS (SELECT 1 FROM inserted WHERE Estado='Concluido')
+                      THROW 51002,'Falha sintetica na conclusao',1; END;
+                    """);
+                try
+                {
+                    // Reproduz a restricao SQL nativa do OUTPUT direto na tabela com trigger.
+                    try
+                    {
+                        await Exec($"UPDATE dbo.AsaasProductionFila SET AtualizadoEmUtc=SYSUTCDATETIME() OUTPUT inserted.AtualizadoEmUtc WHERE EventoId={evt}");
+                        throw new Exception("FAIL: OUTPUT direto deveria falhar com trigger");
+                    }
+                    catch (Microsoft.Data.SqlClient.SqlException e) when (e.Number == 334)
+                    { Console.WriteLine("PASS: SQL 334 reproduz restricao de OUTPUT direto"); }
+                    Check(await Work("CONFIRMED") == AsaasProductionWorkerResultado.Incerto,
+                        "Worker preserva falha apos decisao");
+                }
+                finally { await RawExec("DROP TRIGGER dbo.AsaaSFluxoConclusaoFalha"); }
+                Check(await State(evt) == "Reservado" && await LedgerCount() == 0 && await fixture.AsaasProductionDecisoes.CountAsync() == 1,
+                    "Falha de conclusao preserva decisao e rollback ledger");
+                var leaseOriginal = await fixture.AsaasProductionDecisoes.Select(x => x.LeaseId).SingleAsync();
+                Check(await Work("CONFIRMED",0) == AsaasProductionWorkerResultado.SemEvento, "Worker nao reenvia lease vigente");
+                await Exec($"UPDATE dbo.AsaasProductionFila SET LeaseAteUtc=DATEADD(SECOND,-5,SYSUTCDATETIME()) WHERE EventoId={evt}");
+                using (var handler = new AsaasProductionEventoDecisaoEnsaioTests.FakeHandler(remoteAccount, "{}"))
+                using (var worker = AsaasProductionWorkerEnsaio.CriarEnsaio(configuration,NewContext,handler))
+                    Check(await worker.RecuperarExpiradoAsync(evt,default) && handler.Calls == 0, "Recuperacao lease explicita sem GET");
+                Check(await Work("CONFIRMED") == AsaasProductionWorkerResultado.Concluido &&
+                    await State(evt) == "Concluido" && await Net() == 89.90m && await LedgerCount() == 1,
+                    "Nova consulta revalida decisao e conclui atomicamente");
+                Check(await fixture.AsaasProductionDecisoes.Select(x => x.LeaseId).SingleAsync() == leaseOriginal &&
+                    await fixture.AsaasProductionLedgers.Select(x => x.LeaseAplicacaoId).SingleAsync() != leaseOriginal,
+                    "Worker recuperado preserva decisao original");
+                Check(await ReceiveHttp(evt,"PAYMENT_CONFIRMED") == 200 &&
+                    await Work("CONFIRMED",0) == AsaasProductionWorkerResultado.SemEvento, "Replay terminal nao reprocessa");
+                Check(await ReceiveHttp(failed) == 200 && await Work("RECEIVED", value:90m) == AsaasProductionWorkerResultado.Incerto &&
+                    await State(failed) == "Reservado" && await LedgerCount() == 1,
+                    "GET valor divergente bloqueia decisao/ledger");
+                await Exec($"UPDATE dbo.AsaasProductionFila SET LeaseAteUtc=DATEADD(SECOND,-5,SYSUTCDATETIME()) WHERE EventoId={failed}");
+                using (var handler = new AsaasProductionEventoDecisaoEnsaioTests.FakeHandler(remoteAccount,"{}"))
+                using (var worker = AsaasProductionWorkerEnsaio.CriarEnsaio(configuration,NewContext,handler))
+                    Check(await worker.RecuperarExpiradoAsync(failed,default), "Recupera lease sem decisao");
+                Check(await Work("RECEIVED") == AsaasProductionWorkerResultado.Concluido && await LedgerCount() == 1,
+                    "Evento distinto da mesma cobranca nao duplica baixa");
+                const string pendingPort = "evt_port_pendente", refundPort = "evt_port_estorno";
+                Check(await ReceiveHttp(pendingPort,"PAYMENT_REFUND_IN_PROGRESS") == 200 &&
+                    await Work("REFUND_REQUESTED") == AsaasProductionWorkerResultado.Pendente && await Net() == 89.90m &&
+                    await State(pendingPort) == "Reservado", "Estorno pendente nao conclui");
+                Check(await ReceiveHttp(refundPort,"PAYMENT_REFUNDED") == 200 &&
+                    await Work("REFUNDED") == AsaasProductionWorkerResultado.Concluido && await Net() == 0m &&
+                    await LedgerCount() == 2, "Estorno integral termina ledger tecnico");
+                Check(!await fixture.AsaasBaixas.AnyAsync() && !await fixture.Pagamentos.AnyAsync() &&
+                    (await fixture.IntencoesVenda.AsNoTracking().SingleAsync()).Status == StatusIntencaoVenda.AguardandoPagamento,
+                    "Portas E2E nenhum pagamento/baixa legado ou efeito real");
+                return;
+            }
 
             await RawExec("""
                 CREATE TRIGGER dbo.AsaaSFluxoFilaFalha ON dbo.AsaasProductionFilaEnsaio AFTER INSERT

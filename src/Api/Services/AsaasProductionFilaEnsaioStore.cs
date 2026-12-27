@@ -182,10 +182,12 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
 
         var lease = Guid.NewGuid();
         await using var update = Comando(tx, """
+            DECLARE @reservado TABLE (LeaseAteUtc datetime2 NOT NULL);
             UPDATE dbo.AsaasProductionFilaEnsaio SET Estado='Reservado', Tentativas=Tentativas+1,
                 LeaseId=@lease, LeaseAteUtc=DATEADD(SECOND,60,SYSUTCDATETIME()), AtualizadoEmUtc=SYSUTCDATETIME()
-            OUTPUT inserted.LeaseAteUtc
+            OUTPUT inserted.LeaseAteUtc INTO @reservado
             WHERE EventoId=@id AND Estado='Pendente' AND Tentativas<3;
+            SELECT LeaseAteUtc FROM @reservado;
             """);
         AddId(update, id);
         Add(update, "@lease", lease, DbType.Guid);
@@ -311,10 +313,18 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
     /// snapshot e o lease sob a mesma transacao; nunca marca processamento de fila,
     /// nem baixa, estorna ou altera a cobranca local.
     /// </summary>
-    public async Task<bool> RegistrarDecisaoAsync(AsaasProductionEventoObservation recibo,
-        CancellationToken ct)
+    public Task<bool> RegistrarDecisaoAsync(AsaasProductionEventoObservation recibo,
+        CancellationToken ct) => RegistrarDecisaoCoreAsync(recibo, permitirRecuperacao: false, ct);
+
+    internal Task<bool> RegistrarDecisaoWorkerAsync(AsaasProductionEventoObservation recibo,
+        CancellationToken ct) => RegistrarDecisaoCoreAsync(recibo, permitirRecuperacao: true, ct);
+
+    private async Task<bool> RegistrarDecisaoCoreAsync(AsaasProductionEventoObservation recibo,
+        bool permitirRecuperacao, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(recibo);
+        if (permitirRecuperacao && !schema)
+            throw new InvalidOperationException("Recuperacao worker exige schema persistente de ensaio.");
         var esperado = recibo.Snapshot;
         if (esperado.SchemaPersistente != schema || esperado.Local.DatabaseIdentity != databaseIdentity || esperado.Local.AccountIdentity != accountIdentity ||
             !AsaasEventoFinanceiroPolicy.Conciliavel(esperado.Tipo, recibo.StatusRemoto))
@@ -325,7 +335,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
             throw new InvalidOperationException("Snapshot local diverge do recibo consultivo.");
 
         var snapshotHash = HashSnapshot(esperado);
-        var existe = await ConferirDecisaoAsync(tx, esperado, recibo.StatusRemoto, snapshotHash, ct);
+        var existe = await LerDecisaoConferidaAsync(tx, esperado, recibo.StatusRemoto, snapshotHash, permitirRecuperacao, ct) is not null;
         if (existe)
         {
             if (!await LeaseVigenteAsync(tx, esperado.EventoId, esperado.LeaseId, ct))
@@ -368,9 +378,6 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
 
     private sealed record DecisaoRegistrada(Guid LeaseId, string SnapshotHash, int Tentativa);
 
-    private async Task<bool> ConferirDecisaoAsync(IDbContextTransaction tx,
-        AsaasProductionFilaConsultaSnapshot esperado, string status, string snapshotHash, CancellationToken ct) =>
-        await LerDecisaoConferidaAsync(tx, esperado, status, snapshotHash, permitirRecuperacao: false, ct) is not null;
 
     private async Task<DecisaoRegistrada?> LerDecisaoConferidaAsync(IDbContextTransaction tx,
         AsaasProductionFilaConsultaSnapshot esperado, string status, string snapshotHash,
