@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Globalization;
 
+if (args.Length == 1 && args[0] == "testar-backup-restore-fixture")
+    return SqlBackupRestoreFixturePolicyTests.Run() ? 0 : 1;
 if (args.Length == 1 && args[0] == "testar-catalogo-webhooks")
     return AsaasWebhookEventCatalogTests.Run() ? 0 : 1;
 if (args.Length == 1 && args[0] == "testar-cliente-producao")
