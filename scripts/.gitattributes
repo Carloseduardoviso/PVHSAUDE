@@ -18,3 +18,11 @@ Test-PvhApiMigrationBatchOrchestration.ps1 -text
 Test-PvhEfRuntimeFixture.IdentityV2Guards.ps1 -text
 PvhMssqlTlsConfigMerge.psm1 -text
 Test-PvhMssqlTlsConfigMerge.ps1 -text
+PvhTlsComposeStructuralValidator.NormalizedV2.psm1 -text
+PvhTlsComposeStructuralValidator.psm1 -text
+Run-PvhTlsComposeSyntheticConfigOnly.DiagnosticV2.ps1 -text
+Run-PvhTlsComposeSyntheticConfigOnly.ExplicitEmptyV3.ps1 -text
+Run-PvhTlsComposeSyntheticConfigOnly.NormalizedV4.ps1 -text
+Run-PvhTlsComposeSyntheticConfigOnly.ps1 -text
+Test-PvhTlsComposeStructuralValidator.NormalizedV2.ps1 -text
+Test-PvhTlsComposeStructuralValidator.ps1 -text

@@ -1,0 +1,107 @@
+# SYNTHETIC STRUCTURAL FIXTURE ONLY. NEVER START THIS STACK.
+name: pvh_tls_structural_fixture
+services:
+  sqlserver:
+    image: fixture.invalid/pvh-sqlserver@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    restart: "no"
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Developer"
+      MSSQL_SA_PASSWORD: "synthetic_fixture_only_123"
+    volumes:
+      - sql_data:/var/opt/mssql
+      - sql_backups:/var/opt/mssql/backups
+    networks:
+      fixture:
+        aliases: [sqlserver]
+    healthcheck:
+      test: ["CMD-SHELL","echo LEGACY_HEALTH_NEGATIVE_CONTROL -C"]
+      interval: 15s
+      timeout: 12s
+      retries: 10
+      start_period: 90s
+  db-bootstrap:
+    image: fixture.invalid/pvh-bootstrap@sha256:6666666666666666666666666666666666666666666666666666666666666666
+    restart: "no"
+    command: ["echo","LEGACY_BOOTSTRAP_MUST_NOT_RUN"]
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+        required: true
+    networks:
+      fixture:
+        aliases: [db-bootstrap]
+  migrator:
+    build:
+      context: .
+      dockerfile: Dockerfile.invalid
+    restart: "no"
+    command: ["echo","LEGACY_MIGRATOR_MUST_NOT_RUN"]
+    environment:
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=PVHComposeFixture_0123456789abcdef0123456789abcdef;User Id=pvh_compose_migrator;Password=synthetic_fixture_only_123;Encrypt=False;TrustServerCertificate=True"
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+        required: true
+    networks:
+      fixture:
+        aliases: [migrator]
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.invalid
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=PVHComposeFixture_0123456789abcdef0123456789abcdef;User Id=pvh_compose_api;Password=synthetic_fixture_only_123;Encrypt=False;TrustServerCertificate=True"
+      Database__AutoMigrateOnStartup: "true"
+      Asaas__AllowAutomaticMigrations: "true"
+      Asaas__Enabled: "false"
+      Asaas__Production__RuntimeEnabled: "false"
+      Asaas__SandboxWritesEnabled: "false"
+      Asaas__SandboxCheckoutEnabled: "false"
+      Asaas__SandboxPublicCheckoutEnabled: "false"
+      Asaas__SandboxMensalidadeCheckoutEnabled: "false"
+      Asaas__SandboxSegundaViaBeneficiarioEnabled: "false"
+      Asaas__SandboxWebhooksEnabled: "false"
+      Asaas__SandboxFinancialPostingEnabled: "false"
+      Asaas__SandboxWorkerEnabled: "false"
+      Asaas__SandboxReadProbeEnabled: "false"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+        required: true
+    networks:
+      fixture:
+        aliases: [api]
+    healthcheck:
+      test: ["CMD","echo","SYNTHETIC_API_HEALTH"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+  web:
+    image: fixture.invalid/pvh-web@sha256:4444444444444444444444444444444444444444444444444444444444444444
+    restart: "no"
+    depends_on:
+      api:
+        condition: service_healthy
+        required: true
+    networks:
+      fixture:
+        aliases: [web]
+  caddy:
+    image: fixture.invalid/pvh-caddy@sha256:5555555555555555555555555555555555555555555555555555555555555555
+    restart: "no"
+    depends_on:
+      web:
+        condition: service_healthy
+        required: true
+    networks:
+      fixture:
+        aliases: [caddy]
+networks:
+  fixture:
+    internal: true
+volumes:
+  sql_data: {}
+  sql_backups: {}

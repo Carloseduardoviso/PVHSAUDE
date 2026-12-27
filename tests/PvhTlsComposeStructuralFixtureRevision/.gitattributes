@@ -1,0 +1,4 @@
+# Preserve exact reviewed inert fixture bytes.
+normalized-baseline-v2.json -text
+normalized-candidate-v2.json -text
+overlay.explicit-empty.yaml.INERT -text

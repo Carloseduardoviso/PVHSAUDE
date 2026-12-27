@@ -1,0 +1,239 @@
+{
+  "name": "pvh_tls_structural_fixture",
+  "services": {
+    "sqlserver": {
+      "image": "fixture.invalid/pvh-sqlserver@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "restart": "no",
+      "environment": {
+        "ACCEPT_EULA": "Y",
+        "MSSQL_PID": "Developer",
+        "MSSQL_SA_PASSWORD": "synthetic_fixture_only_123",
+        "PVH_SQL_HEALTH_LOGIN": "pvh_compose_health"
+      },
+      "volumes": [
+        {
+          "type": "volume",
+          "source": "sql_data",
+          "target": "/var/opt/mssql",
+          "volume": {}
+        },
+        {
+          "type": "volume",
+          "source": "sql_backups",
+          "target": "/var/opt/mssql/backups",
+          "volume": {}
+        },
+        {
+          "type": "bind",
+          "source": "__FIXTURE_ROOT__/mssql.conf.fixture",
+          "target": "/var/opt/mssql/mssql.conf",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "__FIXTURE_ROOT__/leaf.crt.fixture",
+          "target": "/var/opt/mssql/pvh-server.crt",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "__FIXTURE_ROOT__/leaf.key.fixture",
+          "target": "/var/opt/mssql/pvh-server.key",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
+      "networks": {
+        "fixture": {
+          "aliases": [
+            "sqlserver"
+          ]
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "set -eu; test -n \"$$PVH_SQL_HEALTH_LOGIN\"; test -s /run/secrets/pvh_tls_health_password; export SQLCMDPASSWORD=\"$$(cat /run/secrets/pvh_tls_health_password)\"; exec /opt/mssql-tools18/bin/sqlcmd -S tcp:sqlserver,1433 -U \"$$PVH_SQL_HEALTH_LOGIN\" -d master -N -b -l 5 -t 5 -Q 'SET NOCOUNT ON; SELECT 1;' >/dev/null 2>&1"
+        ],
+        "interval": "15s",
+        "timeout": "12s",
+        "retries": 10,
+        "start_period": "90s"
+      },
+      "pull_policy": "never",
+      "secrets": [
+        {
+          "source": "pvh_tls_health_password",
+          "target": "pvh_tls_health_password"
+        }
+      ],
+      "command": null,
+      "entrypoint": null
+    },
+    "db-bootstrap": {
+      "image": "fixture.invalid/pvh-sqlserver@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "restart": "no",
+      "command": [],
+      "depends_on": {
+        "sqlserver": {
+          "condition": "service_healthy",
+          "required": true
+        }
+      },
+      "networks": {
+        "fixture": {
+          "aliases": [
+            "db-bootstrap"
+          ]
+        }
+      },
+      "pull_policy": "never",
+      "entrypoint": [
+        "/bin/sh",
+        "-c",
+        "exit 86"
+      ]
+    },
+    "migrator": {
+      "restart": "no",
+      "command": [],
+      "environment": {
+        "ConnectionStrings__DefaultConnection": "Server=sqlserver,1433;Database=PVHComposeFixture_0123456789abcdef0123456789abcdef;User Id=pvh_compose_migrator;Password=synthetic_fixture_only_123;Encrypt=True;TrustServerCertificate=False"
+      },
+      "depends_on": {
+        "db-bootstrap": {
+          "condition": "service_completed_successfully",
+          "required": true
+        }
+      },
+      "networks": {
+        "fixture": {
+          "aliases": [
+            "migrator"
+          ]
+        }
+      },
+      "pull_policy": "never",
+      "entrypoint": [
+        "/bin/sh",
+        "-c",
+        "exit 86"
+      ],
+      "image": "fixture.invalid/pvh-migrator@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    "api": {
+      "restart": "no",
+      "environment": {
+        "ASPNETCORE_ENVIRONMENT": "Production",
+        "ConnectionStrings__DefaultConnection": "Server=sqlserver,1433;Database=PVHComposeFixture_0123456789abcdef0123456789abcdef;User Id=pvh_compose_api;Password=synthetic_fixture_only_123;Encrypt=True;TrustServerCertificate=False",
+        "Database__AutoMigrateOnStartup": "false",
+        "Asaas__AllowAutomaticMigrations": "false",
+        "Asaas__Enabled": "false",
+        "Asaas__Production__RuntimeEnabled": "false",
+        "Asaas__SandboxWritesEnabled": "false",
+        "Asaas__SandboxCheckoutEnabled": "false",
+        "Asaas__SandboxPublicCheckoutEnabled": "false",
+        "Asaas__SandboxMensalidadeCheckoutEnabled": "false",
+        "Asaas__SandboxSegundaViaBeneficiarioEnabled": "false",
+        "Asaas__SandboxWebhooksEnabled": "false",
+        "Asaas__SandboxFinancialPostingEnabled": "false",
+        "Asaas__SandboxWorkerEnabled": "false",
+        "Asaas__SandboxReadProbeEnabled": "false"
+      },
+      "depends_on": {
+        "migrator": {
+          "condition": "service_completed_successfully",
+          "required": true
+        }
+      },
+      "networks": {
+        "fixture": {
+          "aliases": [
+            "api"
+          ]
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "echo",
+          "SYNTHETIC_API_HEALTH"
+        ],
+        "interval": "15s",
+        "timeout": "5s",
+        "retries": 3
+      },
+      "image": "fixture.invalid/pvh-api@sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "pull_policy": "never",
+      "command": null,
+      "entrypoint": null
+    },
+    "web": {
+      "image": "fixture.invalid/pvh-web@sha256:4444444444444444444444444444444444444444444444444444444444444444",
+      "restart": "no",
+      "depends_on": {
+        "api": {
+          "condition": "service_healthy",
+          "required": true
+        }
+      },
+      "networks": {
+        "fixture": {
+          "aliases": [
+            "web"
+          ]
+        }
+      },
+      "command": null,
+      "entrypoint": null
+    },
+    "caddy": {
+      "image": "fixture.invalid/pvh-caddy@sha256:5555555555555555555555555555555555555555555555555555555555555555",
+      "restart": "no",
+      "depends_on": {
+        "web": {
+          "condition": "service_healthy",
+          "required": true
+        }
+      },
+      "networks": {
+        "fixture": {
+          "aliases": [
+            "caddy"
+          ]
+        }
+      },
+      "command": null,
+      "entrypoint": null
+    }
+  },
+  "networks": {
+    "fixture": {
+      "name": "pvh_tls_structural_fixture_fixture",
+      "internal": true,
+      "ipam": {}
+    }
+  },
+  "volumes": {
+    "sql_data": {
+      "name": "pvh_tls_structural_fixture_sql_data"
+    },
+    "sql_backups": {
+      "name": "pvh_tls_structural_fixture_sql_backups"
+    }
+  },
+  "secrets": {
+    "pvh_tls_health_password": {
+      "file": "__FIXTURE_ROOT__/health-only.fixture",
+      "name": "pvh_tls_structural_fixture_pvh_tls_health_password"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+# Preserve exact reviewed inert fixture bytes.
+base.compose.yaml.INERT -text
+Dockerfile.invalid -text
+fixture.env.INERT -text
+health-only.fixture -text
+leaf.crt.fixture -text
+leaf.key.fixture -text
+mssql.conf.fixture -text
+normalized-baseline.json -text
+normalized-candidate.json -text
+overlay.compose.yaml.INERT -text

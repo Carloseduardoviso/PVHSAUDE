@@ -1,0 +1,78 @@
+# INERT REVIEW TEMPLATE: NOT a deployment file. No defaults, no production input.
+# Do not pass this file to docker compose until synthetic SQL proof and explicit review.
+# Existing compose topology is not authoritative for VPS overlays. hmlg must be separate.
+services:
+  sqlserver:
+    image: ${PVH_TLS_SQL_IMAGE:?reviewed immutable SQL image required}
+    pull_policy: never
+    # Preserve original named data/backups mounts; only add distinct files.
+    volumes:
+      - type: bind
+        source: ${PVH_TLS_MSSQL_CONF:?approved absolute mssql.conf path}
+        target: /var/opt/mssql/mssql.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PVH_TLS_LEAF_CERT:?approved absolute leaf certificate path}
+        target: /var/opt/mssql/pvh-server.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PVH_TLS_LEAF_KEY:?approved absolute leaf key path, no repository}
+        target: /var/opt/mssql/pvh-server.key
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      PVH_SQL_HEALTH_LOGIN: ${PVH_TLS_HEALTH_LOGIN:?existing independently verified minimum privilege login}
+    secrets:
+      - source: pvh_tls_health_password
+        target: pvh_tls_health_password
+    healthcheck:
+      # Exact internal DNS SAN; ODBC 18 strict trust, secret via file not argv.
+      test:
+        - CMD-SHELL
+        - >-
+          set -eu;
+          test -n "$$PVH_SQL_HEALTH_LOGIN";
+          test -s /run/secrets/pvh_tls_health_password;
+          export SQLCMDPASSWORD="$$(cat /run/secrets/pvh_tls_health_password)";
+          exec /opt/mssql-tools18/bin/sqlcmd -S tcp:sqlserver,1433
+          -U "$$PVH_SQL_HEALTH_LOGIN" -d master -N -b -l 5 -t 5
+          -Q 'SET NOCOUNT ON; SELECT 1;' >/dev/null 2>&1
+      interval: 15s
+      timeout: 12s
+      retries: 10
+      start_period: 90s
+  api:
+    image: ${PVH_TLS_API_IMAGE:?reviewed immutable API image required}
+    pull_policy: never
+    build: !reset null
+    environment:
+      # Existing authorized secret provider must resolve this, no fallback.
+      ConnectionStrings__DefaultConnection: ${PVH_TLS_API_CONNECTION:?strict verified connection required}
+      # Explicitly disable startup migrations, including inactive Asaas runtime.
+      Database__AutoMigrateOnStartup: "false"
+      Asaas__AllowAutomaticMigrations: "false"
+  db-bootstrap:
+    image: ${PVH_TLS_SQL_IMAGE:?reviewed immutable SQL client image required}
+    pull_policy: never
+    # Explicitly fail closed instead of invoking inherited legacy bootstrap.
+    entrypoint: ["/bin/sh", "-c", "exit 86"]
+    command: !reset []
+    restart: "no"
+  migrator:
+    image: ${PVH_TLS_MIGRATOR_IMAGE:?reviewed immutable migrator image required}
+    pull_policy: never
+    build: !reset null
+    environment:
+      ConnectionStrings__DefaultConnection: ${PVH_TLS_MIGRATOR_CONNECTION:?strict verified migration identity required}
+    # No migration may run during maintenance; inherited command removed.
+    entrypoint: ["/bin/sh", "-c", "exit 86"]
+    command: !reset []
+    restart: "no"
+secrets:
+  pvh_tls_health_password:
+    file: ${PVH_TLS_HEALTH_PASSWORD_FILE:?authorized protected secret file outside repository}
