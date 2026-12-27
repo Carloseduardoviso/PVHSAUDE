@@ -24,6 +24,7 @@ internal static class AsaasBaixaTests
         try
         {
             await db.Database.MigrateAsync();
+            await AsaasSandboxFinanceiroStrictTests.Mark(db);
             Check(db.Database.GetDbConnection().Database == nome, "Baixa utiliza banco de testes exclusivo");
 
             var hoje = new DateTime(2026, 12, 5);
@@ -52,15 +53,13 @@ internal static class AsaasBaixaTests
                 repetido, estorno, estornoEmAndamento);
             await db.SaveChangesAsync();
 
-            IConfiguration Config(bool escrita) => new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
+            IConfiguration Config(bool escrita) => AsaasSandboxFinanceiroStrictTests.Config(new Dictionary<string, string?>
                 {
                     ["Asaas:Enabled"] = "true",
                     ["Asaas:Environment"] = "Sandbox",
                     ["Asaas:SandboxWebhooksEnabled"] = "true",
-                    ["Asaas:SandboxFinancialPostingEnabled"] = escrita.ToString(),
-                    ["Asaas:ApiKey"] = "simulada"
-                }).Build();
+                    ["Asaas:SandboxFinancialPostingEnabled"] = escrita.ToString()
+                });
             var falso = new FakeHandler();
             using var http = new HttpClient(falso);
             var api = new AsaasSandboxOperacoesClient(http, Config(true));
@@ -77,11 +76,8 @@ internal static class AsaasBaixaTests
 
             void Responder(string status, decimal valor = 69.90m, string customer = "cus_baixa",
                 string meio = "PIX") =>
-                falso.Enqueue("{\"data\":[{\"id\":\"pay_baixa\",\"externalReference\":\"" +
-                    cobranca.ReferenciaExterna + "\",\"status\":\"" + status +
-                    "\",\"value\":" + valor.ToString(System.Globalization.CultureInfo.InvariantCulture) +
-                    ",\"customer\":\"" + customer + "\",\"billingType\":\"" + meio +
-                    "\"}],\"hasMore\":false}");
+                falso.Enqueue(AsaasSandboxFinanceiroStrictTests.List(AsaasSandboxFinanceiroStrictTests.Payment(
+                    "pay_baixa",cobranca.ReferenciaExterna,status,valor,customer,meio)));
 
             Responder("PENDING");
             Check(!await servico.AplicarAsync(confirmado.EventoId, default),
@@ -95,6 +91,14 @@ internal static class AsaasBaixaTests
             Responder("RECEIVED", meio: "CREDIT_CARD");
             Check(!await servico.AplicarAsync(confirmado.EventoId, default),
                 "Baixa financeira bloqueia cobranca com modalidade remota divergente");
+            var valid = AsaasSandboxFinanceiroStrictTests.List(AsaasSandboxFinanceiroStrictTests.Payment(
+                "pay_baixa",cobranca.ReferenciaExterna,"RECEIVED",69.90m,"cus_baixa"));
+            falso.Enqueue(valid.Replace("\"hasMore\":false,",""));
+            Check(!await servico.AplicarAsync(confirmado.EventoId,default) && await db.AsaasBaixas.CountAsync() == 0,
+                "Listagem financeira incompleta nao baixa");
+            falso.Enqueue(valid.Replace(",\"billingType\":\"PIX\"",""));
+            Check(!await servico.AplicarAsync(confirmado.EventoId,default) && await db.AsaasBaixas.CountAsync() == 0,
+                "Meio ausente nao baixa");
             Responder("RECEIVED");
             Check(await servico.AplicarAsync(confirmado.EventoId, default),
                 "Confirmacao gera baixa unica");
@@ -156,6 +160,7 @@ internal static class AsaasBaixaTests
         public void Enqueue(string json) => _resultados.Enqueue(json);
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            if (AsaasSandboxFinanceiroStrictTests.IsAccount(request)) return Task.FromResult(AsaasSandboxFinanceiroStrictTests.AccountResponse());
             Chamadas++;
             if (!_resultados.TryDequeue(out var json))
                 throw new InvalidOperationException("HTTP Asaas inesperado.");

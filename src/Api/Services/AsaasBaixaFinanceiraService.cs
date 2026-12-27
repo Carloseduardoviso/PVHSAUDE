@@ -42,13 +42,16 @@ public sealed class AsaasBaixaFinanceiraService(
         cobrancaPendente.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         // O primeiro pagamento de um parcelamento nao quita a adesao inteira.
         // A baixa de grupos exige conciliador proprio por parcela.
-        if (cobrancaPendente.QuantidadeParcelas > 1) return false;
+        if (cobrancaPendente.QuantidadeParcelas != 1 || cobrancaPendente.Estado != "Criada") return false;
 
+        var scope = AsaasSandboxFinanceiroScope.Exigir(config);
+        await scope.VerificarBancoAsync(db, ct);
         // Consulta novamente a API autenticada: webhook sozinho nao demonstra pagamento.
-        var remoto = await asaas.BuscarCobrancaAsync(cobrancaPendente.ReferenciaExterna, ct);
+        var observacao = await asaas.BuscarCobrancaFinanceiraAsync(cobrancaPendente.ReferenciaExterna, ct);
+        var remoto = observacao?.Pagamento;
         if (remoto is null || remoto.Id != cobrancaPendente.CobrancaAsaasId ||
             remoto.Valor != cobrancaPendente.Valor || string.IsNullOrWhiteSpace(remoto.ClienteId) ||
-            (remoto.Meio is not null && remoto.Meio != cobrancaPendente.Meio))
+            remoto.Meio != cobrancaPendente.Meio)
             return false;
 
         // REFUND_REQUESTED nao e estorno concluido: manter a baixa e o saldo
@@ -63,7 +66,7 @@ public sealed class AsaasBaixaFinanceiraService(
                 .Select(x => (Guid?)x.ContratoId).SingleOrDefaultAsync(ct)
             : null;
         if (cobrancaPendente.MensalidadeId.HasValue && !contratoId.HasValue) return false;
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (contratoId.HasValue)
         {
             var recursoContrato = "Financeiro:Contrato:" + contratoId.Value.ToString("D");
@@ -75,23 +78,27 @@ public sealed class AsaasBaixaFinanceiraService(
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"DECLARE @resultado int; EXEC @resultado=sp_getapplock @Resource={recurso}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @resultado < 0 THROW 50016, 'Bloqueio de baixa Asaas indisponivel.', 1;", ct);
 
-        var cobranca = await db.AsaasCobrancas
+        observacao!.ExigirVigente(config, scope);
+        await scope.VerificarBancoAsync(db, ct);
+        var cobranca = await db.AsaasCobrancas.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == cobrancaPendente.Id, ct);
-        var evento = await db.AsaasEventos.SingleAsync(x => x.EventoId == eventoId, ct);
+        var evento = await db.AsaasEventos.AsNoTracking().SingleAsync(x => x.EventoId == eventoId, ct);
         if (cobranca is not null) cobranca.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
         evento.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
-        if (cobranca is null || !evento.ProcessadoEmUtc.HasValue ||
-            cobranca.QuantidadeParcelas > 1 ||
-            cobranca.CobrancaAsaasId != remoto.Id || cobranca.Estado != "Criada")
+        if (cobranca is null || !AsaasSandboxFinanceiroScope.MesmoVinculo(cobrancaPendente,cobranca) ||
+            !AsaasSandboxFinanceiroScope.MesmoEvento(eventoPendente,evento) || !evento.ProcessadoEmUtc.HasValue ||
+            cobranca.QuantidadeParcelas != 1 || cobranca.CobrancaAsaasId != remoto.Id ||
+            cobranca.Estado != "Criada" || !AsaasEventoFinanceiroPolicy.PodeBaixar(evento.Tipo,remoto.Status))
             return false;
 
         Guid? beneficiarioId = null;
         Mensalidade? mensalidade = null;
         if (cobranca.MensalidadeId is Guid mensalidadeId)
         {
-            mensalidade = await db.Mensalidades.Include(x => x.Contrato)
+            mensalidade = await db.Mensalidades.AsNoTracking().Include(x => x.Contrato)
                 .SingleOrDefaultAsync(x => x.Id == mensalidadeId, ct);
-            beneficiarioId = mensalidade?.Contrato.BeneficiarioId;
+            if (mensalidade is null || mensalidade.ContratoId != contratoId) return false;
+            beneficiarioId = mensalidade.Contrato.BeneficiarioId;
         }
         var vinculoCliente = await db.AsaasClientes.AsNoTracking().AnyAsync(x =>
             x.AmbienteAsaas == AsaasEnvironmentPolicy.Sandbox &&
@@ -104,50 +111,77 @@ public sealed class AsaasBaixaFinanceiraService(
         var baixa = await db.AsaasBaixas.SingleOrDefaultAsync(x =>
             x.AsaasCobrancaVinculoId == cobranca.Id, ct);
 
-        if (baixa is not null) baixa.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
-        if (permiteConfirmacao)
+        if (baixa is not null)
         {
-            if (baixa is not null) return false;
-            if (mensalidade is not null)
+            await db.Entry(baixa).ReloadAsync(ct);
+            if (db.Entry(baixa).State == EntityState.Detached) return false;
+            baixa.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
+        }
+        observacao.ExigirVigente(config, scope);
+        if (!config.GetValue<bool>("Asaas:SandboxFinancialPostingEnabled"))
+            throw new InvalidOperationException("Baixa Sandbox desabilitada durante conciliacao.");
+        try
+        {
+            if (permiteConfirmacao)
             {
-                var historico = await db.Pagamentos.AsNoTracking()
-                    .Where(x => x.MensalidadeId == mensalidade.Id).ToListAsync(ct);
-                if (mensalidade.DataCancelamento is not null || mensalidade.Contrato.DataCancelamento is not null ||
-                    db.AsaasBaixas.Local.Any(x => x.MensalidadeId == mensalidade.Id) ||
-                    await db.AsaasBaixas.AnyAsync(x => x.MensalidadeId == mensalidade.Id, ct))
-                    return false;
-                try { RegraFinanceira.ValidarNovoPagamento(mensalidade, historico, cobranca.Valor, DateTime.UtcNow.Date); }
-                catch (InvalidOperationException) { return false; }
-            }
-            else if (cobranca.IntencaoVendaId is Guid intencaoId)
-            {
-                var intencao = await db.IntencoesVenda.SingleOrDefaultAsync(x => x.Id == intencaoId, ct);
-                if (intencao is null || intencao.Status != StatusIntencaoVenda.AguardandoPagamento ||
-                    intencao.ValorTotal != cobranca.Valor)
-                    return false;
-                // A confirmacao e a baixa compartilham a mesma transacao SQL.
-                // Nao cria beneficiario nem libera carteirinha sem validacao cadastral.
-                intencao.ConfirmarPagamentoAsaas();
-            }
-            else return false;
+                if (baixa is not null) return false;
+                if (mensalidade is not null)
+                {
+                    var historico = await db.Pagamentos.AsNoTracking()
+                        .Where(x => x.MensalidadeId == mensalidade.Id).ToListAsync(ct);
+                    if (mensalidade.DataCancelamento is not null || mensalidade.Contrato.DataCancelamento is not null ||
+                        db.AsaasBaixas.Local.Any(x => x.MensalidadeId == mensalidade.Id) ||
+                        await db.AsaasBaixas.AnyAsync(x => x.MensalidadeId == mensalidade.Id, ct))
+                        return false;
+                    try { RegraFinanceira.ValidarNovoPagamento(mensalidade, historico, cobranca.Valor, DateTime.UtcNow.Date); }
+                    catch (InvalidOperationException) { return false; }
+                }
+                else if (cobranca.IntencaoVendaId is Guid intencaoId)
+                {
+                    var intencao = await db.IntencoesVenda.SingleOrDefaultAsync(x => x.Id == intencaoId, ct);
+                    if (intencao is not null) await db.Entry(intencao).ReloadAsync(ct);
+                    if (intencao is null || db.Entry(intencao).State == EntityState.Detached ||
+                        intencao.Status != StatusIntencaoVenda.AguardandoPagamento ||
+                        intencao.ValorTotal != cobranca.Valor)
+                        return false;
+                    // A confirmacao e a baixa compartilham a mesma transacao SQL.
+                    // Nao cria beneficiario nem libera carteirinha sem validacao cadastral.
+                    intencao.ConfirmarPagamentoAsaas();
+                }
+                else return false;
 
-            db.AsaasBaixas.Add(new AsaasBaixaFinanceira(cobranca, eventoId));
-        }
-        else
-        {
-            // Estorno somente de uma baixa anteriormente confirmada e conciliada.
-            if (baixa is null || baixa.EstornadoEmUtc is not null) return false;
-            if (cobranca.IntencaoVendaId is Guid intencaoId)
-            {
-                var intencao = await db.IntencoesVenda.SingleOrDefaultAsync(x => x.Id == intencaoId, ct);
-                if (intencao is null || intencao.Status != StatusIntencaoVenda.PagamentoEfetuado)
-                    return false;
-                intencao.ReverterPagamentoAsaas();
+                db.AsaasBaixas.Add(new AsaasBaixaFinanceira(cobranca, eventoId));
             }
-            baixa.Estornar(eventoId);
+            else
+            {
+                // Estorno somente de uma baixa anteriormente confirmada e conciliada.
+                if (baixa is null || baixa.EstornadoEmUtc is not null) return false;
+                if (cobranca.IntencaoVendaId is Guid intencaoId)
+                {
+                    var intencao = await db.IntencoesVenda.SingleOrDefaultAsync(x => x.Id == intencaoId, ct);
+                    if (intencao is not null) await db.Entry(intencao).ReloadAsync(ct);
+                    if (intencao is null || db.Entry(intencao).State == EntityState.Detached ||
+                        intencao.Status != StatusIntencaoVenda.PagamentoEfetuado)
+                        return false;
+                    intencao.ReverterPagamentoAsaas();
+                }
+                baixa.Estornar(eventoId);
+            }
+            observacao.ExigirVigente(config, scope);
+            if (!config.GetValue<bool>("Asaas:SandboxFinancialPostingEnabled"))
+                throw new InvalidOperationException("Baixa Sandbox desabilitada durante conciliacao.");
+            await db.SaveChangesAsync(ct);
+            observacao.ExigirVigente(config, scope);
+            if (!config.GetValue<bool>("Asaas:SandboxFinancialPostingEnabled"))
+                throw new InvalidOperationException("Baixa Sandbox desabilitada durante conciliacao.");
+            await tx.CommitAsync(ct);
+            return true;
         }
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-        return true;
+        catch
+        {
+            // Contexto do worker pode ser reutilizado; rollback nao deixa alteracoes rastreadas.
+            db.ChangeTracker.Clear();
+            throw;
+        }
     }
 }

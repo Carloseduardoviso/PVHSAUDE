@@ -28,6 +28,7 @@ internal static class AsaasWorkerTests
         try
         {
             await db.Database.MigrateAsync();
+            await AsaasSandboxFinanceiroStrictTests.Mark(db);
             Check(db.Database.GetDbConnection().Database == banco, "Worker usa banco temporario isolado");
             var plano = new Plano("Plano worker", null, 50m, Periodicidade.Mensal, null);
             var pedido = new IntencaoVenda("Solicitante teste", "teste@example.invalid", "69999999999",
@@ -45,14 +46,14 @@ internal static class AsaasWorkerTests
             await db.SaveChangesAsync();
             var handler = new RespostasAsaas(cobranca.ReferenciaExterna, pedido.ValorTotal);
             using var http = new HttpClient(handler);
-            IConfiguration Config(bool ativo) => new ConfigurationBuilder().AddInMemoryCollection(
+            IConfiguration Config(bool ativo) => AsaasSandboxFinanceiroStrictTests.Config(
                 new Dictionary<string, string?> {
                     ["Asaas:Enabled"] = "true", ["Asaas:Environment"] = "Sandbox",
-                    ["Asaas:ApiKey"] = "simulada",
+
                     ["Asaas:SandboxWebhooksEnabled"] = "true",
                     ["Asaas:SandboxFinancialPostingEnabled"] = "true",
                     ["Asaas:SandboxWorkerEnabled"] = ativo.ToString()
-                }).Build();
+                });
             using var ligado = new ServiceCollection()
                 .AddLogging()
                 .AddSingleton(options)
@@ -132,12 +133,10 @@ internal static class AsaasWorkerTests
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (AsaasSandboxFinanceiroStrictTests.IsAccount(request)) return Task.FromResult(AsaasSandboxFinanceiroStrictTests.AccountResponse());
             Requisicoes++;
-            var pagamento = new {
-                id = "pay_worker", externalReference = referencia,
-                status = Status, value = valor, customer = "cus_worker"
-            };
-            var json = JsonSerializer.Serialize(new { data = new[] { pagamento }, hasMore = false });
+            var json = AsaasSandboxFinanceiroStrictTests.List(AsaasSandboxFinanceiroStrictTests.Payment(
+                "pay_worker",referencia,Status,valor,"cus_worker"));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             { Content = new StringContent(json, Encoding.UTF8, "application/json") });
         }

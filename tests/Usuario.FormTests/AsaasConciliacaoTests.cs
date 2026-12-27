@@ -24,6 +24,7 @@ internal static class AsaasConciliacaoTests
         try
         {
             await db.Database.MigrateAsync();
+            await AsaasSandboxFinanceiroStrictTests.Mark(db);
             Check(db.Database.GetDbConnection().Database == nomeBanco, "Conciliacao usa banco isolado");
 
             var data = new DateTime(2026, 12, 5);
@@ -43,11 +44,11 @@ internal static class AsaasConciliacaoTests
             db.AddRange(plano, beneficiario, contrato, parcela, vinculoCliente, vinculoCobranca, evento);
             await db.SaveChangesAsync();
 
-            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
+            var config = AsaasSandboxFinanceiroStrictTests.Config(new Dictionary<string,string?>
             {
                 ["Asaas:Enabled"] = "true", ["Asaas:Environment"] = "Sandbox",
-                ["Asaas:SandboxWebhooksEnabled"] = "true", ["Asaas:ApiKey"] = "chave-teste"
-            }).Build();
+                ["Asaas:SandboxWebhooksEnabled"] = "true"
+            });
             var bloqueado = new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string,string?>()).Build();
             var fake = new FakeHandler();
@@ -66,12 +67,8 @@ internal static class AsaasConciliacaoTests
 
             void Responder(decimal valor, string pagador, string cobrancaId = "pay_conciliacao",
                 string meio = "PIX", string status = "RECEIVED") =>
-                fake.Enqueue("{\"data\":[{\"id\":\"" + cobrancaId +
-                    "\",\"externalReference\":\"" + vinculoCobranca.ReferenciaExterna +
-                    "\",\"status\":\"" + status + "\",\"value\":" +
-                    valor.ToString(System.Globalization.CultureInfo.InvariantCulture) +
-                    ",\"customer\":\"" + pagador + "\",\"billingType\":\"" + meio +
-                    "\"}],\"hasMore\":false}");
+                fake.Enqueue(AsaasSandboxFinanceiroStrictTests.List(AsaasSandboxFinanceiroStrictTests.Payment(
+                    cobrancaId, vinculoCobranca.ReferenciaExterna, status, valor, pagador, meio)));
 
             Responder(1m, "cus_conciliacao");
             Check(!await conciliador.ConciliarAsync(evento.EventoId, default),
@@ -110,6 +107,33 @@ internal static class AsaasConciliacaoTests
                 "GET apenas confirmado nao concilia evento PAYMENT_RECEIVED");
             Check((await db.AsaasEventos.AsNoTracking().SingleAsync()).ProcessadoEmUtc is null,
                 "Webhook continua reprocessavel ate status remoto compativel");
+            var validPayment = AsaasSandboxFinanceiroStrictTests.Payment("pay_conciliacao",vinculoCobranca.ReferenciaExterna,"RECEIVED",49.90m,"cus_conciliacao");
+            fake.Enqueue(AsaasSandboxFinanceiroStrictTests.List(validPayment).Replace(",\"billingType\":\"PIX\"",""));
+            Check(!await conciliador.ConciliarAsync(evento.EventoId,default), "GET financeiro sem meio nao concilia");
+            fake.Enqueue(AsaasSandboxFinanceiroStrictTests.List(validPayment).Replace("\"deleted\":false","\"deleted\":true"));
+            Check(!await conciliador.ConciliarAsync(evento.EventoId,default), "GET financeiro excluido nao concilia");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.AsaasAmbienteBanco SET ContaAsaasIdentidade={Guid.NewGuid()} WHERE Id=1");
+            try { _ = await conciliador.ConciliarAsync(evento.EventoId,default); throw new Exception("FAIL: marcador deveria bloquear"); }
+            catch (InvalidOperationException) { Console.WriteLine("PASS: Marcador divergente bloqueia GET financeiro"); }
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.AsaasAmbienteBanco SET ContaAsaasIdentidade={AsaasSandboxFinanceiroStrictTests.AccountIdentity} WHERE Id=1");
+            fake.AfterPayment = async () => { await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.AsaasAmbienteBanco SET ContaAsaasIdentidade={Guid.NewGuid()} WHERE Id=1"); };
+            Responder(49.90m,"cus_conciliacao");
+            try { _ = await conciliador.ConciliarAsync(evento.EventoId,default); throw new Exception("FAIL: marcador alterado apos GET"); }
+            catch (InvalidOperationException) { Console.WriteLine("PASS: Marcador alterado apos GET bloqueia transacao"); }
+            fake.AfterPayment = null;
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.AsaasAmbienteBanco SET ContaAsaasIdentidade={AsaasSandboxFinanceiroStrictTests.AccountIdentity} WHERE Id=1");
+            Responder(49.90m,"cus_conciliacao");
+            var stale = new AsaasSandboxOperacoesClient(http,config,new AsaasSandboxFinanceiroStrictTests.AgingClock());
+            try { _ = await new AsaasWebhookConciliador(contexto,stale,config).ConciliarAsync(evento.EventoId,default); throw new Exception("FAIL: observacao expirada deveria bloquear"); }
+            catch (InvalidOperationException) { Console.WriteLine("PASS: Recibo envelhecido apos GET bloqueia transacao"); }
+            Check((await db.AsaasEventos.AsNoTracking().SingleAsync()).ProcessadoEmUtc is null,
+                "Drift marcador e expiracao preservam evento pendente");
+            var original = (await db.AsaasCobrancas.AsNoTracking().SingleAsync()).AtualizadoEmUtc;
+            fake.AfterPayment = async () => { await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.AsaasCobrancaVinculo SET AtualizadoEmUtc=DATEADD(SECOND,1,AtualizadoEmUtc) WHERE Id={vinculoCobranca.Id}"); };
+            Responder(49.90m,"cus_conciliacao");
+            Check(!await conciliador.ConciliarAsync(evento.EventoId,default), "Snapshot local alterado durante GET nao concilia");
+            fake.AfterPayment = null;
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.AsaasCobrancaVinculo SET AtualizadoEmUtc={original} WHERE Id={vinculoCobranca.Id}");
             Responder(49.90m, "cus_conciliacao");
             Check(await conciliador.ConciliarAsync(evento.EventoId, default),
                 "Evento valido conciliado com API e SQL");
@@ -119,7 +143,7 @@ internal static class AsaasConciliacaoTests
                 "Conciliacao nao registra baixa financeira sem origem auditavel");
             Check(!await conciliador.ConciliarAsync(evento.EventoId, default),
                 "Evento conciliado nao e processado novamente");
-            Check(fake.Requests == 7, "Evento repetido nao consulta novamente o Asaas");
+            Check(fake.Requests == 12, "Evento repetido nao consulta novamente o Asaas");
         }
         finally { await db.Database.EnsureDeletedAsync(); }
     }
@@ -128,17 +152,17 @@ internal static class AsaasConciliacaoTests
     {
         private readonly Queue<string> _responses = new();
         public int Requests { get; private set; }
+        public Func<Task>? AfterPayment { get; set; }
         public void Enqueue(string value) => _responses.Enqueue(value);
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
+            if (AsaasSandboxFinanceiroStrictTests.IsAccount(request)) return AsaasSandboxFinanceiroStrictTests.AccountResponse();
             Requests++;
+            if (AfterPayment is not null) await AfterPayment();
             if (!_responses.TryDequeue(out var result))
                 throw new InvalidOperationException("HTTP nao previsto no teste.");
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(result, Encoding.UTF8, "application/json")
-            });
+            return AsaasSandboxFinanceiroStrictTests.Reply(result);
         }
     }
 }

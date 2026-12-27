@@ -25,6 +25,7 @@ internal static class AsaasAdesaoTests
         try
         {
             await db.Database.MigrateAsync();
+            await AsaasSandboxFinanceiroStrictTests.Mark(db);
             Check(db.Database.GetDbConnection().Database == nomeBanco, "Adesao usa banco temporario exclusivo");
 
             var plano = new Plano("Plano adesao", null, 79.90m, Periodicidade.Mensal, null);
@@ -48,15 +49,13 @@ internal static class AsaasAdesaoTests
             Check((await db.IntencoesVenda.AsNoTracking().SingleAsync()).Status ==
                 StatusIntencaoVenda.AguardandoPagamento, "Nova intencao inicia aguardando pagamento");
 
-            IConfiguration Config(bool habilitado) => new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
+            IConfiguration Config(bool habilitado) => AsaasSandboxFinanceiroStrictTests.Config(new Dictionary<string, string?>
                 {
                     ["Asaas:Enabled"] = "true",
                     ["Asaas:Environment"] = "Sandbox",
                     ["Asaas:SandboxWebhooksEnabled"] = "true",
-                    ["Asaas:SandboxFinancialPostingEnabled"] = habilitado.ToString(),
-                    ["Asaas:ApiKey"] = "simulada"
-                }).Build();
+                    ["Asaas:SandboxFinancialPostingEnabled"] = habilitado.ToString()
+                });
 
             var fake = new FakeHandler();
             using var http = new HttpClient(fake);
@@ -74,10 +73,8 @@ internal static class AsaasAdesaoTests
                 StatusIntencaoVenda.AguardandoPagamento, "Opt-in desligado preserva banco e nao faz HTTP");
 
             void Responder(string status, decimal? valor = null, string customer = "cus_adesao") =>
-                fake.Enqueue("{\"data\":[{\"id\":\"pay_adesao\",\"externalReference\":\"" +
-                    cobranca.ReferenciaExterna + "\",\"status\":\"" + status +
-                    "\",\"value\":" + (valor ?? intencao.ValorTotal).ToString(System.Globalization.CultureInfo.InvariantCulture) +
-                    ",\"customer\":\"" + customer + "\"}],\"hasMore\":false}");
+                fake.Enqueue(AsaasSandboxFinanceiroStrictTests.List(AsaasSandboxFinanceiroStrictTests.Payment(
+                    "pay_adesao",cobranca.ReferenciaExterna,status,valor ?? intencao.ValorTotal,customer)));
 
             Responder("PENDING");
             Check(!await servico.AplicarAsync(evento.EventoId, default) &&
@@ -132,6 +129,7 @@ internal static class AsaasAdesaoTests
         public void Enqueue(string json) => _respostas.Enqueue(json);
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            if (AsaasSandboxFinanceiroStrictTests.IsAccount(request)) return Task.FromResult(AsaasSandboxFinanceiroStrictTests.AccountResponse());
             Requisicoes++;
             if (!_respostas.TryDequeue(out var resposta))
                 throw new InvalidOperationException("Requisicao HTTP Asaas nao esperada");

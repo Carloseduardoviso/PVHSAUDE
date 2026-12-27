@@ -32,40 +32,45 @@ public sealed class AsaasWebhookConciliador(
         var cobrancaReferencia = await db.AsaasCobrancas.AsNoTracking()
             .Where(x => x.AmbienteAsaas == AsaasEnvironmentPolicy.Sandbox &&
                         x.CobrancaAsaasId == pendente.CobrancaAsaasId)
-            .Select(x => new { x.ReferenciaExterna, x.QuantidadeParcelas })
             .SingleOrDefaultAsync(ct);
         // Nao conciliar a primeira parcela como pagamento avulso.
-        if (cobrancaReferencia is null || cobrancaReferencia.QuantidadeParcelas > 1)
+        if (cobrancaReferencia is null || cobrancaReferencia.QuantidadeParcelas != 1 ||
+            cobrancaReferencia.Estado != "Criada")
             return false;
+        var scope = AsaasSandboxFinanceiroScope.Exigir(config);
+        await scope.VerificarBancoAsync(db, ct);
         var referencia = cobrancaReferencia.ReferenciaExterna;
 
         // A resposta do Asaas e independente dos dados recebidos por webhook.
-        var remoto = await asaas.BuscarCobrancaAsync(referencia, ct);
+        var observacao = await asaas.BuscarCobrancaFinanceiraAsync(referencia, ct);
+        var remoto = observacao?.Pagamento;
         if (remoto is null || remoto.Id != pendente.CobrancaAsaasId || remoto.Valor is null ||
-            string.IsNullOrWhiteSpace(remoto.ClienteId) ||
+            string.IsNullOrWhiteSpace(remoto.ClienteId) || remoto.Meio != cobrancaReferencia.Meio ||
             !AsaasEventoFinanceiroPolicy.Conciliavel(pendente.Tipo, remoto.Status))
             return false;
 
         // Lock transacional por evento para impedir que dois workers conciliem simultaneamente.
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var recurso = "Asaas:Webhook:" + eventoId;
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"DECLARE @resultado int; EXEC @resultado=sp_getapplock @Resource={recurso}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @resultado < 0 THROW 50015, 'Bloqueio webhook indisponivel.', 1;", ct);
 
-        var evento = await db.AsaasEventos.SingleAsync(x => x.EventoId == eventoId, ct);
-        evento.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
-        if (evento.ProcessadoEmUtc.HasValue)
+        observacao!.ExigirVigente(config, scope);
+        await scope.VerificarBancoAsync(db, ct);
+        var atual = await db.AsaasEventos.AsNoTracking().SingleAsync(x => x.EventoId == eventoId, ct);
+        atual.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
+        if (atual.ProcessadoEmUtc.HasValue)
         {
             await tx.CommitAsync(ct);
             return false;
         }
-        var cobranca = await db.AsaasCobrancas
-            .SingleOrDefaultAsync(x => x.CobrancaAsaasId == evento.CobrancaAsaasId, ct);
+        if (!AsaasSandboxFinanceiroScope.MesmoEvento(pendente, atual)) return false;
+        var cobranca = await db.AsaasCobrancas.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == cobrancaReferencia.Id, ct);
         if (cobranca is not null) cobranca.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
-        if (cobranca is null || cobranca.QuantidadeParcelas > 1 ||
-            cobranca.ReferenciaExterna != remoto.ReferenciaExterna ||
-            cobranca.Valor != remoto.Valor || cobranca.Estado != "Criada" ||
-            (remoto.Meio is not null && remoto.Meio != cobranca.Meio))
+        if (cobranca is null || !AsaasSandboxFinanceiroScope.MesmoVinculo(cobrancaReferencia, cobranca) ||
+            cobranca.QuantidadeParcelas != 1 || cobranca.ReferenciaExterna != remoto.ReferenciaExterna ||
+            cobranca.Valor != remoto.Valor || cobranca.Estado != "Criada" || remoto.Meio != cobranca.Meio)
             return false;
 
         // Vinculo explicito com o pagador do Asaas: titular ou intencao de venda.
@@ -83,9 +88,22 @@ public sealed class AsaasWebhookConciliador(
                 : x.IntencaoVendaId == cobranca.IntencaoVendaId && x.BeneficiarioId == null), ct);
         if (!cliente) return false;
         // Apenas registro de conciliação: nunca interpretar evento isolado como pagamento.
-        evento.ConfirmarProcessamento();
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-        return true;
+        var evento = await db.AsaasEventos.SingleAsync(x => x.EventoId == eventoId, ct);
+        if (!AsaasSandboxFinanceiroScope.MesmoEvento(atual, evento)) return false;
+        observacao.ExigirVigente(config, scope);
+        try
+        {
+            evento.ConfirmarProcessamento();
+            await db.SaveChangesAsync(ct);
+            observacao.ExigirVigente(config, scope);
+            await tx.CommitAsync(ct);
+            return true;
+        }
+        catch
+        {
+            // Nao deixar mutacao rastreada em um contexto reutilizado apos rollback.
+            db.Entry(evento).State = EntityState.Detached;
+            throw;
+        }
     }
 }

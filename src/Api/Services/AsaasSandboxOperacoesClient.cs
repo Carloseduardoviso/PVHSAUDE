@@ -25,7 +25,7 @@ public sealed record AsaasParcelaRemota(string Id, string GrupoId, int Numero, d
 /// exclusao mutua por solicitacao e reconciliacao via referencia externa.
 /// Nenhuma rota publica ou job chama este cliente nesta etapa.
 /// </summary>
-public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration config)
+public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration config, TimeProvider? tempoFinanceiro = null)
 {
 
     private string ExigirCredencial(bool escrita)
@@ -174,6 +174,87 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
             "payments?externalReference=" + Uri.EscapeDataString(referencia) + "&limit=2", chave), ct);
         var item = ResultadoUnico(dados, referencia);
         return item.HasValue ? LerCobranca(item.Value, referencia) : null;
+    }
+
+    /// <summary>GET exclusivamente financeiro: conta exata, listagem completa e recibo fresco.
+    /// Ausencia/ambiguidade nunca autoriza baixa ou estorno; nao substitui o checkout legado.</summary>
+    public async Task<AsaasSandboxFinanceiroObservacao?> BuscarCobrancaFinanceiraAsync(string referencia, CancellationToken ct)
+    {
+        ValidarReferenciaCobranca(referencia);
+        var scope = AsaasSandboxFinanceiroScope.Exigir(config);
+        var chave = ExigirCredencial(escrita: false);
+        scope.Revalidar(config);
+        var tempo = tempoFinanceiro ?? TimeProvider.System;
+        var inicio = tempo.GetTimestamp();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        try
+        {
+            using var conta = await EnviarFinanceiroAsync("myAccount/status/", chave, timeout.Token);
+            if (CampoObrigatorio(conta.RootElement,"id") != scope.ContaRemota ||
+                new[] { "commercialInfo", "bankAccountInfo", "documentation", "general" }
+                    .Any(x => CampoObrigatorio(conta.RootElement,x) != "APPROVED"))
+                return null;
+            scope.Revalidar(config);
+            using var lista = await EnviarFinanceiroAsync("payments?externalReference=" + referencia + "&limit=2&offset=0",
+                chave, timeout.Token);
+            scope.Revalidar(config);
+            timeout.Token.ThrowIfCancellationRequested();
+            var root = lista.RootElement;
+            static bool IntExato(JsonElement root,string name,int n) => root.TryGetProperty(name,out var field) &&
+                field.ValueKind == JsonValueKind.Number && field.TryGetInt32(out var v) && v == n;
+            if (CampoObrigatorio(root,"object") != "list" ||
+                !root.TryGetProperty("hasMore",out var more) || more.ValueKind != JsonValueKind.False ||
+                !root.TryGetProperty("data",out var data) || data.ValueKind != JsonValueKind.Array ||
+                data.GetArrayLength() > 1 || !IntExato(root,"limit",2) || !IntExato(root,"offset",0) ||
+                !IntExato(root,"totalCount",data.GetArrayLength()) || data.GetArrayLength() == 0)
+                return null;
+            var p = data[0];
+            var id = CampoObrigatorio(p,"id");
+            var cliente = CampoObrigatorio(p,"customer");
+            var meio = CampoObrigatorio(p,"billingType");
+            var status = CampoObrigatorio(p,"status");
+            static bool Id(string text,string prefix) => text.Length > prefix.Length && text.Length <= 100 &&
+                text.StartsWith(prefix,StringComparison.Ordinal) && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+            if (!Id(id,"pay_") || !Id(cliente,"cus_") || CampoObrigatorio(p,"externalReference") != referencia ||
+                meio is not ("PIX" or "BOLETO" or "CREDIT_CARD") ||
+                !p.TryGetProperty("value",out var value) || value.ValueKind != JsonValueKind.Number ||
+                !value.TryGetDecimal(out var valor) || valor <= 0 || decimal.Round(valor,2) != valor ||
+                !p.TryGetProperty("deleted",out var deleted) || deleted.ValueKind != JsonValueKind.False ||
+                status is not ("PENDING" or "OVERDUE" or "CONFIRMED" or "RECEIVED" or "REFUNDED" or "REFUND_REQUESTED" or
+                    "CHARGEBACK_REQUESTED" or "CHARGEBACK_DISPUTE" or "AWAITING_CHARGEBACK_REVERSAL"))
+                return null;
+            var observacao = new AsaasSandboxFinanceiroObservacao(new(id,referencia,status,null,valor,cliente,meio),scope,inicio,tempo);
+            observacao.ExigirVigente(config,scope);
+            return observacao;
+        }
+        catch (Exception e) when (e is JsonException or ArgumentException)
+        {
+            return null; // resposta inconclusiva, nenhum efeito/retry
+        }
+    }
+
+    private async Task<JsonDocument> EnviarFinanceiroAsync(string rota,string chave,CancellationToken ct)
+    {
+        const int MaxBytes = 32768;
+        using var request = Preparar(HttpMethod.Get,rota,chave);
+        using var response = await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,ct).WaitAsync(ct);
+        if (response.StatusCode != System.Net.HttpStatusCode.OK || response.Headers.Location is not null ||
+            (response.RequestMessage is { } final && (final.RequestUri != request.RequestUri || final.Method != HttpMethod.Get)) ||
+            response.Content.Headers.ContentType?.MediaType != "application/json" ||
+            response.Content.Headers.ContentLength is > MaxBytes)
+            throw new InvalidOperationException("Consulta financeira Sandbox inconclusiva.");
+        await response.Content.LoadIntoBufferAsync(MaxBytes,ct).WaitAsync(ct);
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct).WaitAsync(ct);
+        if (bytes.Length is < 1 or > MaxBytes) throw new JsonException("Resposta financeira excede limite.");
+        var doc = JsonDocument.Parse(bytes,new JsonDocumentOptions {MaxDepth=32});
+        try
+        {
+            _ = AsaasWebhookFingerprint.Calculate(doc.RootElement);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) throw new JsonException("Resposta financeira invalida.");
+            return doc;
+        }
+        catch { doc.Dispose(); throw; }
     }
 
     private static AsaasCobrancaResumo LerCobranca(JsonElement item, string referencia)
