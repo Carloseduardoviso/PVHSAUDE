@@ -16,3 +16,5 @@ PvhApiTlsCandidateFixture.MigrationBatches.psm1 -text
 Run-PvhApiTlsCandidateGuarded.EfRuntimeIdentityV2.ps1 -text
 Test-PvhApiMigrationBatchOrchestration.ps1 -text
 Test-PvhEfRuntimeFixture.IdentityV2Guards.ps1 -text
+PvhMssqlTlsConfigMerge.psm1 -text
+Test-PvhMssqlTlsConfigMerge.ps1 -text
