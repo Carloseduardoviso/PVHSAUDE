@@ -23,9 +23,10 @@ public sealed record CheckoutPublicoSituacao(string Status, decimal Valor, strin
 /// </summary>
 public sealed class AsaasCheckoutPublicoService(
     Context db, AsaasAdesaoCheckoutService checkout, AsaasSandboxOperacoesClient asaas,
-    IConfiguration config, AsaasCheckoutParceladoPublicoService? parcelamento = null)
+    IConfiguration config, AsaasCheckoutParceladoPublicoService? parcelamento = null, AsaasProductionRuntimeService? runtime = null)
 {
-    private bool Habilitado() =>
+    private bool Production=>config["Asaas:Environment"]==AsaasEnvironmentPolicy.Production;
+    private bool Habilitado() => Production ? runtime?.CheckoutDisponivel("PublicCheckout")==true :
         config.GetValue<bool>("Asaas:Enabled") &&
         string.Equals(config["Asaas:Environment"], "Sandbox", StringComparison.Ordinal) &&
         config.GetValue<bool>("Asaas:SandboxWritesEnabled") &&
@@ -39,7 +40,7 @@ public sealed class AsaasCheckoutPublicoService(
     public static bool TokenValido(string? token) =>
         token is { Length: 64 } && token.All(Uri.IsHexDigit);
 
-    private static string Hash(string token) =>
+    internal static string Hash(string token) =>
         Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(token.ToUpperInvariant())));
 
     public async Task<CheckoutPublicoCriado> CriarAsync(
@@ -65,7 +66,8 @@ public sealed class AsaasCheckoutPublicoService(
         var hash = Hash(token!);
 
         // O lock torna idempotente o POST mesmo entre multiplos processos da API.
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        var scope=Production?runtime!.EscopoCheckout("PublicCheckout"):null;
+        await using var tx = scope is null?await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted,ct):await scope.AbrirAsync(db,config,ct);
         var recurso = "Asaas:SolicitacaoPublica:" + hash;
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"DECLARE @resultado int; EXEC @resultado=sp_getapplock @Resource={recurso}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @resultado < 0 THROW 50019, 'Bloqueio de pedido indisponivel.', 1;", ct);
@@ -86,6 +88,7 @@ public sealed class AsaasCheckoutPublicoService(
                 anterior.Endereco != pedido.Endereco.Trim() ||
                 anterior.Dependentes != pedido.Dependentes.Trim())
                 throw new InvalidOperationException("Solicitacao ja vinculada ou expirada.");
+            if(scope is not null) _=scope.Revalidar(config);
             await tx.CommitAsync(ct);
             return new CheckoutPublicoCriado(token!, existente.ExpiraEmUtc);
         }
@@ -102,6 +105,7 @@ public sealed class AsaasCheckoutPublicoService(
         db.IntencoesVenda.Add(intencao);
         db.AcessosPublicosIntencao.Add(acesso);
         await db.SaveChangesAsync(ct);
+        if(scope is not null) _=scope.Revalidar(config);
         await tx.CommitAsync(ct);
         return new CheckoutPublicoCriado(token!, acesso.ExpiraEmUtc);
     }
@@ -109,6 +113,7 @@ public sealed class AsaasCheckoutPublicoService(
     public async Task<CheckoutPublicoSituacao?> ConsultarAsync(string? token, CancellationToken ct)
     {
         if (!Habilitado() || !TokenValido(token)) return null;
+        if(Production)return await runtime!.ConsultarPublicoAsync(token,ct);
         var hash = Hash(token!);
         var acesso = await db.AcessosPublicosIntencao.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TokenHash == hash && x.ExpiraEmUtc > DateTime.UtcNow, ct);
@@ -193,6 +198,11 @@ public sealed class AsaasCheckoutPublicoService(
         if (!Habilitado() || !TokenValido(token)) return null;
         if (meio is not ("PIX" or "BOLETO" or "CREDIT_CARD"))
             throw new ArgumentException("Meio invalido.", nameof(meio));
+        if(Production)
+        {
+            if(quantidadeParcelas!=1||valorTotalAceito.HasValue)throw new ArgumentException("Production restrita a cobranca avulsa.");
+            return await runtime!.EmitirPublicoAsync(token,meio,ct);
+        }
         if (quantidadeParcelas is < 1 or > 12 ||
             (quantidadeParcelas > 1 && (meio != "CREDIT_CARD" ||
                 !valorTotalAceito.HasValue || parcelamento is null)) ||
@@ -255,7 +265,7 @@ public sealed class AsaasCheckoutPublicoService(
         catch (InvalidOperationException) { throw new ArgumentException("Dependente incompleto."); }
     }
 
-    private static bool CpfValido(string cpf)
+    internal static bool CpfValido(string cpf)
     {
         if (cpf.Length != 11 || cpf.All(c => c == cpf[0])) return false;
         for (var digito = 9; digito <= 10; digito++)

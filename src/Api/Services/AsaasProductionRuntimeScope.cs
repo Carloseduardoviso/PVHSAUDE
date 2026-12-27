@@ -19,6 +19,8 @@ internal sealed class AsaasProductionRuntimeScope
     internal string ContaRemota { get; }
     internal bool Validacao { get; }
     internal string Capacidade { get; }
+    internal AsaasProductionCheckoutAuthority? Autoridade {get;private init;}
+    private string? checkout {get;init;}
     private readonly byte[]? webhookDigest;
     private readonly string servidor;
     private readonly string banco;
@@ -63,7 +65,8 @@ internal sealed class AsaasProductionRuntimeScope
         {
             if (!AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:RuntimeValidationEnabled"]) ||
                 !Off("Asaas:Production:RuntimeEnabled") || !Off("Asaas:Production:OperationalEmissionEnabled") ||
-                !Off("Asaas:Production:OperationalIngressEnabled") || !Off("Asaas:Production:OperationalWorkerEnabled") || !Off("Asaas:Production:OperationalFinancialPostingEnabled") || !string.IsNullOrEmpty(config["Asaas:Production:WebhookAuthToken"]) ||
+                !Off("Asaas:Production:OperationalIngressEnabled") || !Off("Asaas:Production:OperationalWorkerEnabled") || !Off("Asaas:Production:OperationalFinancialPostingEnabled") || !Off("Asaas:Production:OperationalPublicCheckoutEnabled") ||
+                !Off("Asaas:Production:OperationalMensalidadeCheckoutEnabled") || !Off("Asaas:Production:OperationalSecondViaEnabled") || !string.IsNullOrEmpty(config["Asaas:Production:WebhookAuthToken"]) ||
                 remote!="account_synthetic" || !string.IsNullOrEmpty(rawKey) ||
                 !AsaasProductionReservaEnsaioStore.BancoDescartavel(server,database))
                 throw new InvalidOperationException("Validacao Production exige ambiente descartavel.");
@@ -90,12 +93,35 @@ internal sealed class AsaasProductionRuntimeScope
     internal string Revalidar(IConfiguration config)
     {
         var novo=Exigir(config,Validacao,Capacidade);
+        if(checkout is not null) ExigirCheckout(config,checkout);
         if (Db!=novo.Db || Conta!=novo.Conta || ContaRemota!=novo.ContaRemota ||
             servidor!=novo.servidor || banco!=novo.banco ||
             !CryptographicOperations.FixedTimeEquals(digest,novo.digest) ||
             (webhookDigest is not null && (novo.webhookDigest is null || !CryptographicOperations.FixedTimeEquals(webhookDigest,novo.webhookDigest))))
             throw new InvalidOperationException("Escopo Production alterado.");
         return chave;
+    }
+
+    private void ExigirCheckout(IConfiguration config,string tipo)
+    {
+        if(Capacidade!="Emission"||tipo is not ("PublicCheckout" or "MensalidadeCheckout" or "SecondVia") ||
+            (!Validacao&&!AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:Operational"+tipo+"Enabled"])))
+            throw new InvalidOperationException("Checkout Production indisponivel.");
+    }
+    internal AsaasProductionRuntimeScope ComCheckout(IConfiguration config,string tipo,AsaasProductionCheckoutAuthority? autoridade=null)
+    {
+        ExigirCheckout(config,tipo); _=Revalidar(config);
+        return new(Db,Conta,ContaRemota,servidor,banco,Validacao,chave,Capacidade,null){checkout=tipo,Autoridade=autoridade};
+    }
+    internal void ExigirOrigem(Guid? adesao,Guid? mensalidade,Guid? titular)
+    {
+        if(Autoridade is { } a&&(a.Adesao!=adesao||a.Mensalidade!=mensalidade||a.Titular!=titular))
+            throw new InvalidOperationException("Origem fora da autoridade Production.");
+    }
+    internal async Task RevalidarAutoridadeAsync(Context ctx,IConfiguration config,CancellationToken ct)
+    {
+        _=Revalidar(config);
+        if(Autoridade is not null) await Autoridade.ValidarAsync(ctx,ct);
     }
 
     internal bool TokenValido(string? token,IConfiguration config)
@@ -134,7 +160,8 @@ internal sealed class AsaasProductionRuntimeScope
                 !AsaasDatabaseGuard.Corresponde(reader.GetString(1),reader.GetGuid(2),reader.GetGuid(3),AsaasEnvironmentPolicy.Production,Db,Conta) ||
                 await reader.ReadAsync(ct))
                 throw new InvalidOperationException("Marcador Production divergente.");
-            _=Revalidar(config);
+            await reader.DisposeAsync();
+            await RevalidarAutoridadeAsync(ctx,config,ct);
             return tx;
         }
         catch { await tx.DisposeAsync(); throw; }
@@ -155,6 +182,7 @@ internal sealed class AsaasProductionRuntimeScope
         if (registro.Estado!="ReconciliacaoPendente" || registro.CobrancaAsaasId is not null || registro.AtualizadoEmUtc is null)
             throw new InvalidOperationException("Reserva sem resultado incerto duravel.");
         var (cliente,titular)=await new AsaasProductionReservaEnsaioStore(ctx,Db,Conta).ValidarOrigemAsync(registro,null,ct,conciliacao:true);
+        ExigirOrigem(registro.IntencaoVendaId,registro.MensalidadeId,titular);
         if (registro.Id==Guid.Empty || cliente.Id==Guid.Empty || registro.ReferenciaExterna!="pvh-"+solicitacao.ToString("N") ||
             cliente.ClienteAsaasId is not {Length: >4 and <=100} id || !id.StartsWith("cus_",StringComparison.Ordinal) ||
             !id.All(c=>char.IsAsciiLetterOrDigit(c)||c is '_' or '-') ||
@@ -163,7 +191,7 @@ internal sealed class AsaasProductionRuntimeScope
             throw new InvalidOperationException("Snapshot Production invalido.");
         var result=new AsaasProductionReferenceExpectation(Db,Conta,registro.Id,solicitacao,registro.MensalidadeId,
             registro.IntencaoVendaId,cliente.Id,titular,id,registro.ReferenciaExterna,registro.Valor,registro.Vencimento,registro.Meio,registro.AtualizadoEmUtc);
-        _=Revalidar(config); await tx.CommitAsync(ct);
+        await RevalidarAutoridadeAsync(ctx,config,ct); await tx.CommitAsync(ct);
         return result;
     }
 }

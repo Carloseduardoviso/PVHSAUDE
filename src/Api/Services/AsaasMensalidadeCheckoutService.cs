@@ -11,7 +11,7 @@ public sealed record CheckoutMensalidadeResumoVm(Guid MensalidadeId, decimal Sal
 /// <summary>Checkout familiar com confirmacao explicita, lock SQL e opt-in exclusivo Sandbox.</summary>
 public sealed class AsaasMensalidadeCheckoutService(Context db,
     AsaasCobrancaReservaStore reservas, AsaasCobrancaOrquestrador orquestrador,
-    IConfiguration config)
+    IConfiguration config,AsaasProductionRuntimeService? runtime=null)
 {
     private bool Habilitado() => config.GetValue<bool>("Asaas:Enabled") &&
         config["Asaas:Environment"] == "Sandbox" &&
@@ -23,6 +23,8 @@ public sealed class AsaasMensalidadeCheckoutService(Context db,
         Guid mensalidadeId, CancellationToken ct)
     {
         if (usuarioId == Guid.Empty || mensalidadeId == Guid.Empty) return null;
+        if(config["Asaas:Environment"]==AsaasEnvironmentPolicy.Production)
+            return runtime is null?null:await runtime.ResumoMensalidadeAsync(usuarioId,mensalidadeId,ct);
         var area = await new FinanceiroBeneficiarioConsultaService(db).ConsultarAsync(usuarioId, ct);
         var parcela = area?.Mensalidades.SingleOrDefault(x => x.Id == mensalidadeId);
         if (parcela is null || parcela.Saldo <= 0 ||
@@ -44,6 +46,8 @@ public sealed class AsaasMensalidadeCheckoutService(Context db,
     {
         if (meio is not ("PIX" or "BOLETO" or "CREDIT_CARD"))
             throw new ArgumentException("Forma de pagamento invalida.", nameof(meio));
+        if(config["Asaas:Environment"]==AsaasEnvironmentPolicy.Production)
+            return runtime is null?null:await runtime.ConfirmarMensalidadeAsync(usuarioId,mensalidadeId,meio,ct);
         var resumo = await ResumoAsync(usuarioId, mensalidadeId, ct);
         if (resumo is null) return null;
         if (!Habilitado()) throw new InvalidOperationException("Emissao de mensalidades indisponivel em homologacao.");

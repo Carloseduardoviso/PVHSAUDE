@@ -19,7 +19,7 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
 {
     private async Task CommitAsync(IDbContextTransaction tx,CancellationToken ct)
     {
-        if(runtime is not null) _=runtime.Revalidar(config!);
+        if(runtime is not null) await runtime.RevalidarAutoridadeAsync(db,config!,ct);
         await tx.CommitAsync(ct);
     }
     private readonly AsaasProductionRuntimeScope? runtime;
@@ -168,6 +168,8 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
         CancellationToken ct)
     {
         await using var tx = await AbrirAsync(ct);
+        if(runtime is not null && runtime.Autoridade is { } autoridade && (autoridade.Adesao!=proposta.IntencaoVendaId || autoridade.Mensalidade!=proposta.MensalidadeId || autoridade.Titular!=titularEsperado))
+            throw new InvalidOperationException("Reserva fora da autoridade do checkout.");
         await ValidarOrigemAsync(proposta, titularEsperado, ct);
         var mensalidade = proposta.MensalidadeId;
         var adesao = proposta.IntencaoVendaId;
@@ -237,6 +239,7 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
         if (registro.Estado != "Pendente")
             throw new InvalidOperationException("Reserva Production nao permite novo ticket.");
         var (cliente, titular) = await ValidarOrigemAsync(registro, null, ct);
+        runtime?.ExigirOrigem(registro.IntencaoVendaId,registro.MensalidadeId,titular);
         var payload = AsaasCobrancaAvulsaPayloadPolicy.PrepararProduction(registro, cliente, titular);
         registro.MarcarResultadoIncerto();
         await db.SaveChangesAsync(ct);
@@ -268,7 +271,8 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
         var row=await db.AsaasCobrancas.AsNoTracking().SingleOrDefaultAsync(x=>x.SolicitacaoId==solicitacao,ct)
             ?? throw new InvalidOperationException("Reserva Production inexistente.");
         row.ExigirAmbiente(AsaasEnvironmentPolicy.Production);
-        await ValidarOrigemAsync(row,null,ct,conciliacao:true);
+        var (_,titular)=await ValidarOrigemAsync(row,null,ct,conciliacao:true);
+        runtime.ExigirOrigem(row.IntencaoVendaId,row.MensalidadeId,titular);
         if(row.Estado is not ("Criada" or "ReconciliacaoPendente") || (row.Estado=="Criada")!=(row.CobrancaAsaasId is not null))
             throw new InvalidOperationException("Resultado Production divergente.");
         _=runtime.Revalidar(config!); await CommitAsync(tx,ct);
@@ -306,6 +310,7 @@ public sealed class AsaasProductionReservaEnsaioStore(Context db, Guid databaseI
             throw new InvalidOperationException("Reserva Production diverge do recibo consultivo.");
 
         var (cliente, titular) = await ValidarOrigemAsync(registro, esperado.Titular, ct, conciliacao: true);
+        runtime?.ExigirOrigem(registro.IntencaoVendaId,registro.MensalidadeId,titular);
         if (cliente.Id != esperado.ClienteVinculoId || cliente.ClienteAsaasId != esperado.ClienteAsaasId ||
             titular != esperado.Titular)
             throw new InvalidOperationException("Responsavel persistido diverge do recibo consultivo.");

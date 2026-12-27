@@ -78,6 +78,7 @@ if (args.Contains("--asaas-production-runtime-policy")) { AsaasProductionEmissao
 if (args.Contains("--asaas-production-http-contract")) { await AsaasProductionEmissaoEnsaioTests.Run(http: true); return; }
 if (args.Contains("--asaas-production-runtime-adapter")) { await AsaasProductionEmissaoEnsaioTests.Run(runtime:true); return; }
 if (args.Contains("--asaas-production-runtime-service")) { await AsaasProductionRuntimeServiceTests.Run(); return; }
+if (args.Contains("--asaas-production-checkout-runtime")) { await AsaasProductionCheckoutRuntimeTests.Run(); return; }
 if (args.Contains("--asaas-sql")) { await AsaasReservaSqlTests.Run(); return; }
 if (args.Contains("--asaas")) { await AsaasSandboxTests.Run(); AsaasPersistenciaTests.Run(); await AsaasOperacoesTests.Run(); return; }
 if (args.Contains("--financeiro-login-http")) { await FinanceiroLoginHttpTests.Run(); return; }

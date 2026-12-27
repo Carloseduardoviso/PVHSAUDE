@@ -13,7 +13,7 @@ public sealed record AsaasProductionCheckoutResult(string Estado,string? Pagamen
 /// <summary>Servicos runtime segregados. O gate global impede qualquer operacao real.
 /// Validacao usa o mesmo caminho, exclusivamente GUID LocalDB e transporte terminal ficticio.
 /// Criacao de cobranca nao e confirmacao de pagamento.</summary>
-public sealed class AsaasProductionRuntimeService
+public sealed partial class AsaasProductionRuntimeService
 {
     private readonly IConfiguration config;
     private readonly Func<Context> contexto;
@@ -55,9 +55,10 @@ public sealed class AsaasProductionRuntimeService
         EmitirCoreAsync(solicitacao,x=>x.ReservarMensalidadeAsync(solicitacao,mensalidade,titular,valor,vencimento,meio,ct),ct);
 
     private async Task<AsaasProductionCheckoutResult> EmitirCoreAsync(Guid solicitacao,
-        Func<AsaasProductionReservaEnsaioStore,Task<Guid>> reservar,CancellationToken ct)
+        Func<AsaasProductionReservaEnsaioStore,Task<Guid>> reservar,CancellationToken ct,AsaasProductionRuntimeScope? escopo=null)
     {
-        var scope=Scope("Emission");
+        var scope=escopo??Scope("Emission");
+        if(!scope.Validacao&&scope.Autoridade is null)throw new InvalidOperationException("Checkout Production exige autoridade de origem.");
         _=await Reserva(scope,reservar);
         var ticket=await Reserva(scope,x=>x.PrepararEmissaoSimuladaAsync(solicitacao,ct));
         if(ticket is null)
@@ -73,7 +74,7 @@ public sealed class AsaasProductionRuntimeService
         var emissao=await http.EmitirAsync(ticket,ct);
         _=await Reserva(scope,x=>x.VincularEmissaoSimuladaAsync(solicitacao,emissao,ct));
         var vinculo=await Reserva(scope,x=>x.ResultadoRuntimeAsync(solicitacao,ct));
-        return vinculo with {UrlHospedada=emissao.UrlHospedada};
+        return vinculo; // URLs somente do GET checkout autorizado.
     }
 
     public async Task<int> ReceberAsync(HttpRequest request,CancellationToken ct)

@@ -11,12 +11,14 @@ public sealed record AsaasSegundaViaBeneficiarioVm(string Status, decimal Valor,
 
 /// <summary>Segunda via apenas de cobranca preexistente e validada, nunca cria pagamento.</summary>
 public sealed class AsaasSegundaViaBeneficiarioService(Context db, AsaasSandboxOperacoesClient asaas,
-    IConfiguration config)
+    IConfiguration config,AsaasProductionRuntimeService? runtime=null)
 {
     public async Task<AsaasSegundaViaBeneficiarioVm?> ConsultarAsync(Guid usuarioId,
         Guid mensalidadeId, CancellationToken ct)
     {
         if (usuarioId == Guid.Empty || mensalidadeId == Guid.Empty) return null;
+        if(config["Asaas:Environment"]==AsaasEnvironmentPolicy.Production)
+            return runtime is null?null:await runtime.SegundaViaAsync(usuarioId,mensalidadeId,ct);
         // Uma conta desabilitada, falsa ou vinculada a outro titular nao consulta faturas.
         var escopo = new FinanceiroBeneficiarioConsultaService(db);
         var area = await escopo.ConsultarAsync(usuarioId, ct);

@@ -134,7 +134,7 @@ public sealed class AsaasProductionHttpEmissaoClient : IDisposable
     }
 
     // GET/POST construidos somente aqui, para caminhos fixos e endpoint oficial.
-    private async Task<JsonDocument> EnviarAsync(HttpMethod metodo, string rota, AsaasCobrancaAvulsaPayload? payload, CancellationToken ct)
+    private async Task<JsonDocument> EnviarAsync(HttpMethod metodo, string rota, object? payload, CancellationToken ct)
     {
         var uri = AsaasApiRequestPolicy.CriarUri(AsaasEnvironmentPolicy.Production, rota);
         using var request = new HttpRequestMessage(metodo, uri);
@@ -321,6 +321,62 @@ public sealed class AsaasProductionHttpEmissaoClient : IDisposable
         }
         if(total!=esperado||pendente) throw new InvalidOperationException("Estorno Production parcial ou pendente.");
         return total;
+    }
+    private void ExigirClienteScope(AsaasProductionClienteClaim claim)
+    {
+        if(runtime?.Capacidade!="Emission"||runtime.Autoridade is not { } autoridade||
+            autoridade.Adesao!=claim.Adesao||autoridade.Titular!=claim.Titular||claim.Tentativa is null||claim.Id==Guid.Empty)
+            throw new InvalidOperationException("Cliente fora da autoridade Production.");
+        _=runtime.Revalidar(config);
+    }
+    private static AsaasClienteResumo ConferirCliente(JsonElement p,AsaasProductionClienteClaim e)
+    {
+        var id=Texto(p,"id");
+        if(!Id(id,"cus_",100)||Texto(p,"externalReference")!=e.Referencia||Texto(p,"name")!=e.Nome||
+            Texto(p,"cpfCnpj")!=e.Cpf||!p.TryGetProperty("notificationDisabled",out var notify)||notify.ValueKind!=JsonValueKind.True||
+            (p.TryGetProperty("deleted",out var deleted)&&deleted.ValueKind!=JsonValueKind.False))
+            throw new InvalidOperationException("Cliente Production diverge da origem.");
+        return new(id,e.Referencia);
+    }
+    internal async Task<AsaasProductionClienteConsulta> BuscarClienteCheckoutAsync(AsaasProductionClienteClaim e,CancellationToken ct)
+    {
+        ExigirClienteScope(e);
+        await ExigirContaAsync(ct);
+        using var doc=await EnviarAsync(HttpMethod.Get,"customers?externalReference="+e.Referencia+"&limit=2&offset=0",null,ct);
+        var root=doc.RootElement;
+        bool Int(string name,int value)=>root.TryGetProperty(name,out var p)&&p.ValueKind==JsonValueKind.Number&&p.TryGetInt32(out var n)&&n==value;
+        if(Texto(root,"object")!="list"||!root.TryGetProperty("hasMore",out var more)||more.ValueKind!=JsonValueKind.False||
+            !root.TryGetProperty("data",out var data)||data.ValueKind!=JsonValueKind.Array||data.GetArrayLength()>1||
+            !Int("limit",2)||!Int("offset",0)||!Int("totalCount",data.GetArrayLength()))
+            throw new InvalidOperationException("Listagem de cliente Production inconclusiva.");
+        var result=data.GetArrayLength()==0?null:ConferirCliente(data[0],e);
+        ExigirClienteScope(e);return new(e,runtime!,result);
+    }
+    internal async Task<AsaasClienteResumo> CriarClienteCheckoutAsync(AsaasProductionClienteClaim e,AsaasProductionClienteConsulta consulta,CancellationToken ct)
+    {
+        ExigirClienteScope(e);consulta.Consumir(e,runtime!);
+        ExigirClienteScope(e);
+        // Somente dados minimos do pagador, notificacoes desativadas. Sem retry.
+        using var doc=await EnviarAsync(HttpMethod.Post,"customers",
+            new {name=e.Nome,cpfCnpj=e.Cpf,externalReference=e.Referencia,notificationDisabled=true},ct);
+        var result=ConferirCliente(doc.RootElement,e);
+        ExigirClienteScope(e);return result;
+    }
+    internal async Task<string?> ConsultarLinkCheckoutAsync(AsaasProductionReferenceExpectation e,string pagamentoId,CancellationToken ct)
+    {
+        if(runtime?.Capacidade!="Emission"||runtime.Autoridade is not { } autoridade||
+            autoridade.Adesao!=e.IntencaoVendaId||autoridade.Mensalidade!=e.MensalidadeId||autoridade.Titular!=e.Titular||
+            e.DatabaseIdentity!=runtime.Db||e.AccountIdentity!=runtime.Conta||!Id(pagamentoId,"pay_",100))
+            throw new InvalidOperationException("Link fora da autoridade Production.");
+        await ExigirContaAsync(ct);
+        using var doc=await EnviarAsync(HttpMethod.Get,"payments/"+pagamentoId,null,ct);
+        var p=doc.RootElement;
+        if(Texto(p,"id")!=pagamentoId||Texto(p,"externalReference")!=e.Referencia||Texto(p,"customer")!=e.ClienteAsaasId||
+            Texto(p,"billingType")!=e.Meio||!p.TryGetProperty("value",out var value)||value.ValueKind!=JsonValueKind.Number||
+            !value.TryGetDecimal(out var v)||v!=e.Valor||!p.TryGetProperty("deleted",out var deleted)||deleted.ValueKind!=JsonValueKind.False)
+            throw new InvalidOperationException("Cobranca Production diverge do checkout.");
+        _=runtime.Revalidar(config);
+        return Texto(p,"status") is "PENDING" or "OVERDUE" ? AsaasCartaoFaturaPolicy.UrlProductionSegura(Texto(p,"invoiceUrl")):null;
     }
     public void Dispose() => http.Dispose();
 }
