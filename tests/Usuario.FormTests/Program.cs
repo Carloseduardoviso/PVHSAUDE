@@ -94,6 +94,7 @@ if (args.Contains("--asaas-production-schema-guard")) { AsaasProductionSchemaTes
 if (args.Contains("--asaas-production-schema-sql")) { await AsaasProductionSchemaTests.Run(); return; }
 if (args.Contains("--asaas-production-emissao-ensaio")) { await AsaasProductionEmissaoEnsaioTests.Run(); return; }
 if (args.Contains("--asaas-production-runtime-policy")) { AsaasProductionEmissaoEnsaioTests.RunRuntimePolicy(); return; }
+if (args.Length == 1 && args[0] == "--asaas-production-admission-candidate") { AsaasProductionAdmissionCandidateTests.Run(); return; }
 if (args.Contains("--asaas-production-http-contract")) { await AsaasProductionEmissaoEnsaioTests.Run(http: true); return; }
 if (args.Contains("--asaas-production-runtime-adapter")) { await AsaasProductionEmissaoEnsaioTests.Run(runtime:true); return; }
 if (args.Contains("--asaas-production-runtime-service")) { await AsaasProductionRuntimeServiceTests.Run(); return; }
