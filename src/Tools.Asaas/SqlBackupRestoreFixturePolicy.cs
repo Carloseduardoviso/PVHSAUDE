@@ -75,15 +75,23 @@ internal static class SqlBackupRestoreFixturePolicy
     internal static BackupRestoreFixtureAssessment Evaluate(BackupRestoreFixturePlan? plan,
         BackupRestoreFixtureReceipt?[]? receipts, DateTimeOffset now)
     {
+        return new(receipts is { Length: 6 } && ValidDeclaredPrefix(plan,receipts,now));
+    }
+
+    // Prefix checks authorize no operation. Reuse the exact declaration policy
+    // so an invalid prerequisite cannot permit a later fixture phase.
+    internal static bool ValidDeclaredPrefix(BackupRestoreFixturePlan? plan,
+        BackupRestoreFixtureReceipt?[]? receipts, DateTimeOffset now)
+    {
         var pin = TryPin(plan, now);
-        if (pin is null || plan is null || receipts is not { Length: 6 })
-            return new(false);
+        if (pin is null || plan is null || receipts is not { Length: >=1 and <=6 })
+            return false;
 
         var ids = new HashSet<Guid> { plan.RunId, plan.SourceId, plan.TargetId };
         var previous = plan.CreatedUtc;
         string? artifact = null, schema = null;
         long? bytes = null;
-        for (var i = 0; i < Phases.Length; i++)
+        for (var i = 0; i < receipts.Length; i++)
         {
             var r = receipts[i];
             if (r is null || r.Phase != Phases[i] || r.ReceiptId == Guid.Empty || !ids.Add(r.ReceiptId) ||
@@ -96,20 +104,20 @@ internal static class SqlBackupRestoreFixturePolicy
                 r.NewProtectedArtifact != (i == 1) || r.DestinationWasAbsent != (i == 3) ||
                 r.IntegrityVerified != (i == 4) || r.CleanupVerified != (i == 5) ||
                 r.SourcePreserved != (i == 5))
-                return new(false);
+                return false;
 
             previous = r.ObservedUtc;
             if (i == 0)
             {
                 if (r.ArtifactSha256 is not null || r.ArtifactBytes is not null ||
                     !CanonicalHash(r.SchemaSha256))
-                    return new(false);
+                    return false;
                 schema = r.SchemaSha256;
             }
             else
             {
                 if (!CanonicalHash(r.ArtifactSha256) || r.ArtifactBytes is not (> 0 and <= MaxFixtureBytes))
-                    return new(false);
+                    return false;
                 if (i == 1)
                 {
                     artifact = r.ArtifactSha256;
@@ -117,9 +125,9 @@ internal static class SqlBackupRestoreFixturePolicy
                 }
                 if (r.ArtifactSha256 != artifact || r.ArtifactBytes != bytes ||
                     (i is 4 or 5 ? r.SchemaSha256 != schema : r.SchemaSha256 is not null))
-                    return new(false);
+                    return false;
             }
         }
-        return new(true);
+        return true;
     }
 }
