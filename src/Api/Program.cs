@@ -17,6 +17,14 @@ using System.Net;
 using System.Threading.RateLimiting;
 
 
+// The local preparation diagnostic is dispatched before host construction,
+// configuration discovery, SQL identity checks, migrations or service startup.
+if (AsaasProductionPreflightCli.Solicitado(args))
+{
+    Environment.ExitCode=AsaasProductionPreflightCli.Executar(args,Console.Out);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 // Validacao sem chamadas externas: nao iniciar API com ambientes Asaas misturados.
 if (builder.Configuration.GetSection("Asaas").Exists())

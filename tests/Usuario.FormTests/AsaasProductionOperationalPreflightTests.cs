@@ -31,7 +31,7 @@ internal static class AsaasProductionOperationalPreflightTests
         "IngressSimulationEnabled","WorkerSimulationEnabled"
     ];
 
-    private static Dictionary<string,string?> Values()
+    internal static Dictionary<string,string?> Values()
     {
         var data=new Dictionary<string,string?>(StringComparer.OrdinalIgnoreCase)
         {
