@@ -18,27 +18,31 @@ internal sealed class AsaasProductionRuntimeScope
     internal Guid Conta { get; }
     internal string ContaRemota { get; }
     internal bool Validacao { get; }
+    internal string Capacidade { get; }
+    private readonly byte[]? webhookDigest;
     private readonly string servidor;
     private readonly string banco;
     private readonly byte[] digest;
     private readonly string chave;
     internal const string TokenFicticio = "$aact_prod_PVHSAUDE_HTTP_TESTE_NAO_SECRET";
 
-    private AsaasProductionRuntimeScope(Guid db,Guid conta,string remote,string server,string database,bool validacao,string chave)
+    private AsaasProductionRuntimeScope(Guid db,Guid conta,string remote,string server,string database,bool validacao,string chave,string capacidade,string? webhook)
     {
-        Db=db; Conta=conta; ContaRemota=remote; servidor=server; banco=database; Validacao=validacao;
+        Db=db; Conta=conta; ContaRemota=remote; servidor=server; banco=database; Validacao=validacao; Capacidade=capacidade; webhookDigest=webhook is null?null:SHA256.HashData(Encoding.UTF8.GetBytes(webhook));
         this.chave=chave; digest=SHA256.HashData(Encoding.UTF8.GetBytes(chave));
     }
 
-    internal static AsaasProductionRuntimeScope Exigir(IConfiguration config,bool validacao)
+    internal static AsaasProductionRuntimeScope Exigir(IConfiguration config,bool validacao,string capacidade="Emission")
     {
         // O transporte real continua inacessivel enquanto a policy retornar false.
         if (!validacao && !AsaasProductionRuntimePolicy.Avaliar(config).PodeOperar)
             throw new InvalidOperationException("Runtime Production nao homologado.");
+        if(capacidade is not ("Emission" or "Ingress" or "Worker")) throw new InvalidOperationException("Capacidade Production invalida.");
         var server=config["Asaas:Production:DatabaseServer"];
         var database=config["Asaas:Production:DatabaseName"];
         var remote=config["Asaas:Production:RemoteAccountId"];
         var rawKey=config["Asaas:Production:ApiKey"];
+        var webhook=capacidade=="Ingress"?config["Asaas:Production:WebhookAuthToken"]:null;
         bool False(string flag)=>AsaasProductionRuntimePolicy.ExplicitamenteFalso(config[flag]);
         bool Off(string flag)=>config[flag] is null || False(flag);
         if (config["Asaas:Environment"]!=AsaasEnvironmentPolicy.Production || !False("Asaas:Enabled") ||
@@ -59,6 +63,7 @@ internal sealed class AsaasProductionRuntimeScope
         {
             if (!AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:RuntimeValidationEnabled"]) ||
                 !Off("Asaas:Production:RuntimeEnabled") || !Off("Asaas:Production:OperationalEmissionEnabled") ||
+                !Off("Asaas:Production:OperationalIngressEnabled") || !Off("Asaas:Production:OperationalWorkerEnabled") || !string.IsNullOrEmpty(config["Asaas:Production:WebhookAuthToken"]) ||
                 remote!="account_synthetic" || !string.IsNullOrEmpty(rawKey) ||
                 !AsaasProductionReservaEnsaioStore.BancoDescartavel(server,database))
                 throw new InvalidOperationException("Validacao Production exige ambiente descartavel.");
@@ -67,24 +72,36 @@ internal sealed class AsaasProductionRuntimeScope
         {
             if (!Off("Asaas:Production:RuntimeValidationEnabled") ||
                 !AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:RuntimeEnabled"]) ||
-                !AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:OperationalEmissionEnabled"]) ||
+                !AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(config["Asaas:Production:Operational"+capacidade+"Enabled"]) ||
                 remote=="account_synthetic" || server.StartsWith("(localdb)",StringComparison.OrdinalIgnoreCase) ||
                 database.StartsWith("PVHSAUDE_AsaasProductionTeste_",StringComparison.OrdinalIgnoreCase) ||
                 rawKey is null || !rawKey.StartsWith("$aact_prod_",StringComparison.Ordinal) || rawKey.Length<=11 ||
                 rawKey.Length>512 || rawKey==TokenFicticio || !rawKey.All(c=>char.IsAsciiLetterOrDigit(c)||c is '$' or '_' or '-'))
                 throw new InvalidOperationException("Escopo operacional Production incompleto.");
         }
-        return new(db,conta,remote,server,database,validacao,validacao?TokenFicticio:rawKey!);
+        if(capacidade=="Ingress" && !validacao && (webhook is not {Length: >=32 and <=255} || webhook.Any(char.IsWhiteSpace) ||
+            webhook.Any(char.IsControl) || webhook==AsaasProductionWebhookEnsaioStore.TokenEnsaio || webhook==rawKey))
+            throw new InvalidOperationException("Token Production invalido.");
+        return new(db,conta,remote,server,database,validacao,validacao?TokenFicticio:rawKey!,capacidade,
+            capacidade=="Ingress"?(validacao?AsaasProductionWebhookEnsaioStore.TokenEnsaio:webhook):null);
     }
 
     internal string Revalidar(IConfiguration config)
     {
-        var novo=Exigir(config,Validacao);
+        var novo=Exigir(config,Validacao,Capacidade);
         if (Db!=novo.Db || Conta!=novo.Conta || ContaRemota!=novo.ContaRemota ||
             servidor!=novo.servidor || banco!=novo.banco ||
-            !CryptographicOperations.FixedTimeEquals(digest,novo.digest))
+            !CryptographicOperations.FixedTimeEquals(digest,novo.digest) ||
+            (webhookDigest is not null && (novo.webhookDigest is null || !CryptographicOperations.FixedTimeEquals(webhookDigest,novo.webhookDigest))))
             throw new InvalidOperationException("Escopo Production alterado.");
         return chave;
+    }
+
+    internal bool TokenValido(string? token,IConfiguration config)
+    {
+        _=Revalidar(config);
+        return Capacidade=="Ingress" && webhookDigest is not null && token is {Length: >0 and <=255} &&
+            CryptographicOperations.FixedTimeEquals(webhookDigest,SHA256.HashData(Encoding.UTF8.GetBytes(token)));
     }
 
     // Nao abre conexao fora do alvo exato, nao aceita fallback, attach ou certificado

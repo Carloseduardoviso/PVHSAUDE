@@ -6,6 +6,7 @@ using System.Text.Json;
 using Infra.Data.Base;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Configuration;
 
 namespace PVHSAUDE.Api.Services;
 
@@ -21,9 +22,18 @@ public sealed class AsaasProductionWebhookEnsaioStore(Context db, Guid databaseI
         : this(db, databaseIdentity, accountIdentity) => this.schema = schema;
     public static AsaasProductionWebhookEnsaioStore CriarPersistenciaEnsaio(Context db, Guid databaseIdentity, Guid accountIdentity) =>
         new(db, databaseIdentity, accountIdentity, schema: true);
-    private AsaasProductionEnsaioBinding Binding => new(db, databaseIdentity, accountIdentity, schema);
+    private readonly AsaasProductionRuntimeScope? runtime;
+    private readonly IConfiguration? config;
+    private AsaasProductionWebhookEnsaioStore(Context db,AsaasProductionRuntimeScope scope,IConfiguration config)
+        :this(db,scope.Db,scope.Conta,schema:true) {runtime=scope; this.config=config;}
+    internal static AsaasProductionWebhookEnsaioStore CriarRuntime(Context db,AsaasProductionRuntimeScope scope,IConfiguration config)
+    {
+        if(scope.Capacidade!="Ingress") throw new InvalidOperationException("Capacidade de ingresso Production obrigatoria.");
+        _=scope.Revalidar(config); return new(db,scope,config);
+    }
+    private AsaasProductionEnsaioBinding Binding => new(db, databaseIdentity, accountIdentity, schema,runtime,config);
 
-    private const string TokenEnsaio = "PVHSAUDE_TESTE_WEBHOOK_PRODUCTION_NAO_SECRET_2026";
+    internal const string TokenEnsaio = "PVHSAUDE_TESTE_WEBHOOK_PRODUCTION_NAO_SECRET_2026";
     private const int MaxBytes = 32768;
 
     internal static bool TokenValido(string? recebido)
@@ -85,7 +95,7 @@ public sealed class AsaasProductionWebhookEnsaioStore(Context db, Guid databaseI
     {
         if (schema && !enfileirar)
             throw new InvalidOperationException("Schema persistente exige recepcao atomica com fila.");
-        if (!TokenValido(token))
+        if (!(runtime is null ? TokenValido(token) : runtime.TokenValido(token,config!)))
             throw new InvalidOperationException("Token sintetico invalido.");
         if (payload.Length is < 1 or > MaxBytes)
             throw new ArgumentException("Payload de ensaio excede limite.");
@@ -140,9 +150,10 @@ public sealed class AsaasProductionWebhookEnsaioStore(Context db, Guid databaseI
             if (await insert.ExecuteNonQueryAsync(ct) != 1)
                 throw new InvalidOperationException("Recibo sintetico nao inserido.");
         }
-        var filaStore = schema ? AsaasProductionFilaEnsaioStore.CriarPersistenciaEnsaio(db, databaseIdentity, accountIdentity)
+        var filaStore = runtime is not null ? AsaasProductionFilaEnsaioStore.CriarRuntime(db,runtime,config!) : schema ? AsaasProductionFilaEnsaioStore.CriarPersistenciaEnsaio(db, databaseIdentity, accountIdentity)
             : new AsaasProductionFilaEnsaioStore(db, databaseIdentity, accountIdentity);
         var filaNova = enfileirar && await filaStore.EnfileirarNaTransacaoAsync(tx, id, exigeLedger: true, ct);
+        if(runtime is not null && !runtime.TokenValido(token,config!)) throw new InvalidOperationException("Escopo webhook Production alterado.");
         await tx.CommitAsync(ct);
         return !existe || filaNova;
     }

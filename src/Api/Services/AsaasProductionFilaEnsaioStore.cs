@@ -5,6 +5,7 @@ using System.Text.Json;
 using Infra.Data.Base;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Configuration;
 
 namespace PVHSAUDE.Api.Services;
 
@@ -23,7 +24,21 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         : this(db, databaseIdentity, accountIdentity) => this.schema = schema;
     public static AsaasProductionFilaEnsaioStore CriarPersistenciaEnsaio(Context db, Guid databaseIdentity, Guid accountIdentity) =>
         new(db, databaseIdentity, accountIdentity, schema: true);
-    private AsaasProductionEnsaioBinding Binding => new(db, databaseIdentity, accountIdentity, schema);
+    private async Task CommitAsync(IDbContextTransaction tx,CancellationToken ct)
+    {
+        if(runtime is not null) _=runtime.Revalidar(config!);
+        await tx.CommitAsync(ct);
+    }
+    private readonly AsaasProductionRuntimeScope? runtime;
+    private readonly IConfiguration? config;
+    private AsaasProductionFilaEnsaioStore(Context db,AsaasProductionRuntimeScope scope,IConfiguration config)
+        :this(db,scope.Db,scope.Conta,schema:true) {runtime=scope; this.config=config;}
+    internal static AsaasProductionFilaEnsaioStore CriarRuntime(Context db,AsaasProductionRuntimeScope scope,IConfiguration config)
+    {
+        if(scope.Capacidade is not ("Ingress" or "Worker")) throw new InvalidOperationException("Capacidade de fila Production invalida.");
+        _=scope.Revalidar(config); return new(db,scope,config);
+    }
+    private AsaasProductionEnsaioBinding Binding => new(db, databaseIdentity, accountIdentity, schema,runtime,config);
 
     private sealed record Recibo(string Id, string Tipo, string Cobranca, string Hash);
     private sealed record Linha(Recibo Recibo, string Estado, int Tentativas, Guid? LeaseId, DateTime? LeaseAteUtc,
@@ -124,7 +139,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
     {
         await using var tx = await AbrirAsync(ct);
         var novo = await EnfileirarNaTransacaoAsync(tx, id, exigeLedger: false, ct);
-        await tx.CommitAsync(ct);
+        await CommitAsync(tx,ct);
         return novo;
     }
 
@@ -172,7 +187,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
             id = (string?)await select.ExecuteScalarAsync(ct);
         if (id is null)
         {
-            await tx.CommitAsync(ct);
+            await CommitAsync(tx,ct);
             return null;
         }
         var item = await LerFilaConferidaAsync(tx, id, ct)
@@ -193,7 +208,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         Add(update, "@lease", lease, DbType.Guid);
         if (await update.ExecuteScalarAsync(ct) is not DateTime expires)
             throw new InvalidOperationException("Reserva de fila nao persistida.");
-        await tx.CommitAsync(ct);
+        await CommitAsync(tx,ct);
         return new(id, lease, DateTime.SpecifyKind(expires, DateTimeKind.Utc), item.Tentativas + 1);
     }
 
@@ -219,7 +234,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         if (item is null || item.Estado != "Reservado" ||
             (!recuperar && item.LeaseId != lease))
         {
-            await tx.CommitAsync(ct);
+            await CommitAsync(tx,ct);
             return false;
         }
 
@@ -244,8 +259,24 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         var affected = await update.ExecuteNonQueryAsync(ct);
         if (affected is < 0 or > 1)
             throw new InvalidOperationException("Transicao de fila invalida.");
-        await tx.CommitAsync(ct);
+        await CommitAsync(tx,ct);
         return affected == 1;
+    }
+
+    internal async Task<bool> RecuperarProximoExpiradoAsync(CancellationToken ct)
+    {
+        if(runtime?.Capacidade!="Worker") throw new InvalidOperationException("Capacidade de recuperacao Production obrigatoria.");
+        await using var tx=await AbrirAsync(ct);
+        await using var cmd=Comando(tx,"""
+            ;WITH c AS (SELECT TOP(1) * FROM dbo.AsaasProductionFilaEnsaio WITH(UPDLOCK,HOLDLOCK)
+                WHERE Estado='Reservado' AND LeaseAteUtc<=SYSUTCDATETIME() ORDER BY LeaseAteUtc,EventoId)
+            UPDATE c SET Estado=CASE WHEN Tentativas>=3 THEN 'FalhaDefinitiva' ELSE 'Pendente' END,
+                LeaseId=NULL,LeaseAteUtc=NULL,AtualizadoEmUtc=SYSUTCDATETIME();
+            """);
+        var count=await cmd.ExecuteNonQueryAsync(ct);
+        if(count is <0 or >1) throw new InvalidOperationException("Recuperacao Production invalida.");
+        _=runtime.Revalidar(config!); await CommitAsync(tx,ct);
+        return count==1;
     }
 
     private async Task<bool> LeaseVigenteAsync(IDbContextTransaction tx, string id, Guid lease,
@@ -304,7 +335,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         if (lease == Guid.Empty) throw new InvalidOperationException("Lease invalido.");
         await using var tx = await AbrirAsync(ct);
         var snapshot = await LerConsultaAsync(tx, id, lease, ct);
-        await tx.CommitAsync(ct);
+        await CommitAsync(tx,ct);
         return new(snapshot);
     }
 
@@ -323,6 +354,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         bool permitirRecuperacao, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(recibo);
+        if(recibo.Operacional!=(runtime is {Validacao:false})) throw new InvalidOperationException("Recibo de capacidade divergente.");
         if (permitirRecuperacao && !schema)
             throw new InvalidOperationException("Recuperacao worker exige schema persistente de ensaio.");
         var esperado = recibo.Snapshot;
@@ -340,7 +372,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         {
             if (!await LeaseVigenteAsync(tx, esperado.EventoId, esperado.LeaseId, ct))
                 throw new InvalidOperationException("Lease expirado durante replay.");
-            await tx.CommitAsync(ct);
+            await CommitAsync(tx,ct);
             return false;
         }
 
@@ -362,7 +394,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         Add(insert, "@tentativa", esperado.Tentativas, DbType.Int32);
         if (await insert.ExecuteNonQueryAsync(ct) != 1)
             throw new InvalidOperationException("Lease expirado ou decisao nao registrada.");
-        await tx.CommitAsync(ct);
+        await CommitAsync(tx,ct);
         return true;
     }
 
@@ -470,6 +502,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
         bool concluirFluxo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(recibo);
+        if(recibo.Operacional!=(runtime is {Validacao:false})) throw new InvalidOperationException("Recibo de capacidade divergente.");
         var esperado = recibo.Snapshot;
         var local = esperado.Local;
         if (esperado.SchemaPersistente != schema || local.DatabaseIdentity != databaseIdentity || local.AccountIdentity != accountIdentity ||
@@ -485,7 +518,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
 
         if (!AsaasEventoFinanceiroPolicy.PodeBaixar(esperado.Tipo, recibo.StatusRemoto))
         {
-            await tx.CommitAsync(ct);
+            await CommitAsync(tx,ct);
             return false;
         }
         var aplicou = await AplicarLedgerCoreAsync(tx, esperado, decisao, ct);
@@ -506,7 +539,7 @@ public sealed class AsaasProductionFilaEnsaioStore(Context db, Guid databaseIden
             if (await complete.ExecuteNonQueryAsync(ct) != 1)
                 throw new InvalidOperationException("Lease expirado ou conclusao nao registrada.");
         }
-        await tx.CommitAsync(ct);
+        await CommitAsync(tx,ct);
         return concluirFluxo || aplicou;
     }
 

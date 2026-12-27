@@ -3,6 +3,7 @@ using System.Data.Common;
 using Infra.Data.Base;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Configuration;
 
 namespace PVHSAUDE.Api.Services;
 
@@ -11,11 +12,12 @@ namespace PVHSAUDE.Api.Services;
 /// internas; nenhum identificador ou SQL e recebido de configuracao, HTTP ou dados.
 /// O schema persistente somente e exercitado no LocalDB descartavel GUID.
 /// </summary>
-internal sealed class AsaasProductionEnsaioBinding(Context db, Guid databaseIdentity, Guid accountIdentity, bool schema)
+internal sealed class AsaasProductionEnsaioBinding(Context db, Guid databaseIdentity, Guid accountIdentity, bool schema, AsaasProductionRuntimeScope? runtime=null,IConfiguration? config=null)
 {
     public async Task<IDbContextTransaction> AbrirAsync(CancellationToken ct)
     {
-        var tx = await new AsaasProductionReservaEnsaioStore(db, databaseIdentity, accountIdentity).AbrirAsync(ct);
+        var tx = runtime is null ? await new AsaasProductionReservaEnsaioStore(db, databaseIdentity, accountIdentity).AbrirAsync(ct) :
+            await runtime.AbrirAsync(db,config!,ct);
         try
         {
             if (schema)

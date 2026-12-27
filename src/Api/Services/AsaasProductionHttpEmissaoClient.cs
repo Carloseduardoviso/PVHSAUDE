@@ -43,7 +43,18 @@ public sealed class AsaasProductionHttpEmissaoClient : IDisposable
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(contexto);
-        var scope=AsaasProductionRuntimeScope.Exigir(config,validacao:false);
+        return CriarComEscopo(config,contexto,AsaasProductionRuntimeScope.Exigir(config,validacao:false),null);
+    }
+    internal static AsaasProductionHttpEmissaoClient CriarComEscopo(IConfiguration config,Func<Context> contexto,AsaasProductionRuntimeScope scope,HttpMessageHandler? handler,bool ownsHandler=true)
+    {
+        _=scope.Revalidar(config);
+        if(scope.Capacidade is not ("Emission" or "Worker")) throw new InvalidOperationException("Capacidade HTTP Production invalida.");
+        if(scope.Validacao)
+        {
+            if(handler is null or HttpClientHandler or SocketsHttpHandler or DelegatingHandler) throw new InvalidOperationException("Handler de rede proibido em validacao.");
+            return new(config,handler,scope,contexto,ownsHandler);
+        }
+        if(handler is not null) throw new InvalidOperationException("Handler externo proibido em Production.");
         // Sem IHttpClientFactory/handlers de resiliencia, proxy, cookies, redirect ou
         // callback TLS permissivo. POST nunca tem retry de aplicacao.
         return new(config,new SocketsHttpHandler { AllowAutoRedirect=false, UseCookies=false, UseProxy=false,
@@ -106,6 +117,7 @@ public sealed class AsaasProductionHttpEmissaoClient : IDisposable
 
     private void ExigirTicket(AsaasProductionEmissaoEnsaioTicket ticket)
     {
+        if(runtime is not null && runtime.Capacidade!="Emission") throw new InvalidOperationException("Capacidade de emissao obrigatoria.");
         var (db, conta) = runtime is null ? ExigirEnsaio(config) : (runtime.Db,runtime.Conta);
         if (runtime is not null) _=runtime.Revalidar(config);
         if (ticket.Operacional != (runtime is {Validacao:false})) throw new InvalidOperationException("Ticket incompatível com a capacidade Production.");
@@ -238,7 +250,7 @@ public sealed class AsaasProductionHttpEmissaoClient : IDisposable
     /// snapshot SQL fresco, nunca cria ticket ou autoriza reenvio.</summary>
     public async Task<AsaasProductionReferenceObservation> BuscarResultadoIncertoAsync(Guid solicitacao,CancellationToken ct)
     {
-        if(runtime is null||contexto is null) throw new InvalidOperationException("Adaptador Production nao configurado.");
+        if(runtime?.Capacidade!="Emission"||contexto is null) throw new InvalidOperationException("Adaptador Production nao configurado.");
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(20));
         var e=await runtime.SnapshotAsync(contexto,config,solicitacao,deadline.Token);
@@ -247,6 +259,33 @@ public sealed class AsaasProductionHttpEmissaoClient : IDisposable
         await ExigirSnapshotAsync(e,deadline.Token);
         _=runtime.Revalidar(config); deadline.Token.ThrowIfCancellationRequested();
         return result;
+    }
+    internal async Task<AsaasProductionEventoObservation> ObservarEventoRuntimeAsync(AsaasProductionFilaConsulta consulta,CancellationToken ct)
+    {
+        if(runtime?.Capacidade!="Worker"||contexto is null) throw new InvalidOperationException("Capacidade worker obrigatoria.");
+        var e=consulta.Snapshot;
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        async Task Conferir()
+        {
+            _=runtime.Revalidar(config);
+            await using var ctx=contexto();
+            var atual=await AsaasProductionFilaEnsaioStore.CriarRuntime(ctx,runtime,config)
+                .PrepararConsultaAsync(e.EventoId,e.LeaseId,deadline.Token);
+            if(atual.Snapshot!=e) throw new InvalidOperationException("Lease/snapshot Production divergente.");
+        }
+        await Conferir();
+        if(!Id(e.PagamentoId,"pay_",100)) throw new InvalidOperationException("Pagamento Production invalido.");
+        await ExigirContaAsync(deadline.Token);
+        using var doc=await EnviarAsync(HttpMethod.Get,"payments/"+e.PagamentoId,null,deadline.Token);
+        var p=doc.RootElement; var status=Texto(p,"status");
+        if(Texto(p,"id")!=e.PagamentoId||Texto(p,"externalReference")!=e.Local.Referencia||Texto(p,"customer")!=e.Local.ClienteAsaasId||
+            Texto(p,"billingType")!=e.Local.Meio||!p.TryGetProperty("value",out var value)||value.ValueKind!=JsonValueKind.Number||
+            !value.TryGetDecimal(out var quantia)||quantia!=e.Local.Valor||!p.TryGetProperty("deleted",out var deleted)||deleted.ValueKind!=JsonValueKind.False||
+            !AsaasEventoFinanceiroPolicy.Conciliavel(e.Tipo,status))
+            throw new InvalidOperationException("Evento Production nao conciliavel.");
+        await Conferir(); deadline.Token.ThrowIfCancellationRequested();
+        return new(e,status,!runtime.Validacao);
     }
     public void Dispose() => http.Dispose();
 }

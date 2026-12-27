@@ -140,6 +140,9 @@ builder.Services.AddScoped<AsaasAssinaturaRecorrenciaPreviaService>();
 builder.Services.AddScoped<AsaasAssinaturaReservaService>();
 // Worker Sandbox com opt-in independente; inativo se nao houver chave/flags.
 builder.Services.AddHostedService<AsaasSandboxConciliacaoWorker>();
+// Production consome somente servico protegido; worker jamais registrado enquanto NO-GO.
+builder.Services.AddScoped<AsaasProductionRuntimeService>();
+if (AsaasProductionRuntimeWorker.Habilitado(builder.Configuration)) builder.Services.AddHostedService<AsaasProductionRuntimeWorker>();
 builder.Services.AddMemoryCache();
 
 builder.Services.AddDataProtection();

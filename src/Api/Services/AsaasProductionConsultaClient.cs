@@ -53,11 +53,12 @@ public sealed class AsaasProductionFilaConsulta
 public sealed class AsaasProductionEventoObservation
 {
     public string StatusRemoto { get; }
+    internal bool Operacional { get; }
     internal AsaasProductionFilaConsultaSnapshot Snapshot { get; }
-    internal AsaasProductionEventoObservation(AsaasProductionFilaConsultaSnapshot snapshot, string statusRemoto)
+    internal AsaasProductionEventoObservation(AsaasProductionFilaConsultaSnapshot snapshot, string statusRemoto,bool operacional=false)
     {
         Snapshot = snapshot;
-        StatusRemoto = statusRemoto;
+        StatusRemoto = statusRemoto; Operacional=operacional;
     }
 }
 

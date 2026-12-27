@@ -14,20 +14,23 @@ namespace PVHSAUDE.Api.Services;
 /// </summary>
 public sealed class AsaasProductionIngressEnsaio(IConfiguration config, Func<Context> contexto)
 {
+    private AsaasProductionRuntimeScope? runtime;
+    internal static AsaasProductionIngressEnsaio CriarRuntime(IConfiguration config,Func<Context> contexto,AsaasProductionRuntimeScope runtime)
+        => new(config,contexto){runtime=runtime};
     private const string Gate = "IngressSimulationEnabled";
     private const int MaxBytes = 32768;
 
     public async Task<int> ReceberAsync(HttpRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        AsaasProductionPortScope scope;
-        try { scope = AsaasProductionPortScope.Exigir(config, Gate); }
+        AsaasProductionPortScope? scope=null;
+        try { if(runtime is null) scope=AsaasProductionPortScope.Exigir(config,Gate); else _=runtime.Revalidar(config); }
         catch (Exception e) when (e is InvalidOperationException or FormatException)
         { return StatusCodes.Status503ServiceUnavailable; }
 
         if (request.Method != HttpMethods.Post) return StatusCodes.Status405MethodNotAllowed;
         var tokens = request.Headers["asaas-access-token"];
-        if (tokens.Count != 1 || !AsaasProductionWebhookEnsaioStore.TokenValido(tokens[0]))
+        if (tokens.Count != 1 || !(runtime is null?AsaasProductionWebhookEnsaioStore.TokenValido(tokens[0]):runtime.TokenValido(tokens[0],config)))
             return StatusCodes.Status401Unauthorized;
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var contentType) ||
             !string.Equals(contentType.MediaType, "application/json", StringComparison.OrdinalIgnoreCase) ||
@@ -54,12 +57,13 @@ public sealed class AsaasProductionIngressEnsaio(IConfiguration config, Func<Con
             if (request.ContentLength is long length && length != buffer.Length)
                 return StatusCodes.Status400BadRequest;
             if (buffer.Length == 0) return StatusCodes.Status400BadRequest;
-            scope.Revalidar(config, Gate);
+            if(runtime is null) scope!.Revalidar(config,Gate); else _=runtime.Revalidar(config);
             await using var db = contexto();
-            var store = AsaasProductionWebhookEnsaioStore.CriarPersistenciaEnsaio(db, scope.Db, scope.Conta);
+            var store = runtime is null?AsaasProductionWebhookEnsaioStore.CriarPersistenciaEnsaio(db,scope!.Db,scope.Conta):
+                AsaasProductionWebhookEnsaioStore.CriarRuntime(db,runtime,config);
             _ = await store.ReceberEEnfileirarAsync(tokens[0], buffer.ToArray(), deadline.Token);
             // Store so retorna apos commit. Reentrega identica tambem e duravel.
-            scope.Revalidar(config, Gate);
+            if(runtime is null) scope!.Revalidar(config,Gate); else _=runtime.Revalidar(config);
             deadline.Token.ThrowIfCancellationRequested();
             return StatusCodes.Status200OK;
         }
