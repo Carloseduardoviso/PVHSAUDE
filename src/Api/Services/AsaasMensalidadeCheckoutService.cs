@@ -56,6 +56,8 @@ public sealed class AsaasMensalidadeCheckoutService(Context db,
             select vinculo.ClienteAsaasId).SingleOrDefaultAsync(ct);
         if (string.IsNullOrWhiteSpace(cliente))
             throw new InvalidOperationException("Cliente Asaas do plano ainda nao homologado.");
+        var scope = AsaasSandboxFinanceiroScope.ExigirEmissao(config);
+        await scope.VerificarBancoAsync(db, ct);
         // Solicitacao deterministica por mensalidade: nunca reservar outra origem em um retry.
         var reserva = await reservas.ReservarAsync(mensalidadeId, mensalidadeId, null,
             resumo.Saldo, resumo.Vencimento, meio, ct);

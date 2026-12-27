@@ -209,10 +209,131 @@ public sealed class AsaasCobrancaReservaStore(Context db)
         await tx.CommitAsync(ct);
     }
 
-    private async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> BloquearAsync(
-        string chave, CancellationToken ct)
+    // Caminho avulso usado pelo checkout real; nao altera os contratos legados/parcelados.
+    internal async Task<(AsaasCobrancaVinculo Registro, AsaasCobrancaVinculo? Envio)> PrepararEmissaoAsync(
+        Guid solicitacaoId,string cliente,IConfiguration config,AsaasSandboxFinanceiroScope scope,CancellationToken ct)
     {
-        var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        if (solicitacaoId==Guid.Empty) throw new ArgumentException("Solicitacao invalida.");
+        await using var tx=await BloquearAsync("solicitacao:"+solicitacaoId.ToString("N"),ct,serializavel:true);
+        scope.RevalidarEmissao(config);
+        await scope.VerificarBancoAsync(db,ct);
+        var atual=await db.AsaasCobrancas.SingleOrDefaultAsync(x=>x.SolicitacaoId==solicitacaoId,ct)
+            ?? throw new InvalidOperationException("Reserva Asaas nao encontrada.");
+        // A entidade pode estar rastreada desde o checkout anterior; nao confiar no estado em memoria.
+        await db.Entry(atual).ReloadAsync(ct);
+        if (db.Entry(atual).State==EntityState.Detached) throw new InvalidOperationException("Reserva Asaas removida.");
+        await ExigirClienteEOrigemAsync(atual,cliente,atual.Estado=="Pendente",ct);
+        AsaasCobrancaVinculo? envio=null;
+        if (atual.Estado=="Pendente")
+        {
+            envio=new AsaasCobrancaVinculo(atual.SolicitacaoId,atual.MensalidadeId,atual.IntencaoVendaId,
+                atual.Valor,atual.Vencimento,atual.Meio);
+            atual.MarcarResultadoIncerto();
+            await db.SaveChangesAsync(ct);
+        }
+        else if (atual.Estado is not ("ReconciliacaoPendente" or "Criada"))
+            throw new InvalidOperationException("Estado de emissao desconhecido.");
+        var snapshot=await db.AsaasCobrancas.AsNoTracking().SingleAsync(x=>x.Id==atual.Id,ct);
+        scope.RevalidarEmissao(config);
+        await tx.CommitAsync(ct);
+        return (snapshot,envio);
+    }
+
+    private async Task ExigirClienteEOrigemAsync(AsaasCobrancaVinculo atual,string cliente,bool saldo,CancellationToken ct)
+    {
+        atual.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
+        if (atual.QuantidadeParcelas!=1 || atual.ParcelamentoAsaasId is not null ||
+            atual.ReferenciaExterna!="pvh-"+atual.SolicitacaoId.ToString("N") ||
+            atual.Valor<=0 || decimal.Round(atual.Valor,2)!=atual.Valor ||
+            atual.Meio is not ("PIX" or "BOLETO" or "CREDIT_CARD") ||
+            (atual.Estado=="Criada") != (atual.CobrancaAsaasId is not null))
+            throw new InvalidOperationException("Reserva avulsa invalida.");
+        Guid? titular=null;
+        if (atual.MensalidadeId is Guid mensalidade && atual.IntencaoVendaId is null)
+        {
+            var parcela=await db.Mensalidades.AsNoTracking().Include(x=>x.Contrato).SingleOrDefaultAsync(x=>x.Id==mensalidade,ct)
+                ?? throw new InvalidOperationException("Mensalidade nao encontrada.");
+            titular=parcela.Contrato.BeneficiarioId;
+            if (saldo)
+            {
+                var manual=await db.Pagamentos.AsNoTracking().Where(x=>x.MensalidadeId==mensalidade && x.EstornadoEmUtc==null)
+                    .SumAsync(x=>(decimal?)x.Valor,ct)??0m;
+                var asaas=await db.AsaasBaixas.AsNoTracking().Where(x=>x.MensalidadeId==mensalidade && x.EstornadoEmUtc==null)
+                    .SumAsync(x=>(decimal?)x.Valor,ct)??0m;
+                if (parcela.DataCancelamento is not null || parcela.Contrato.DataCancelamento is not null ||
+                    parcela.DataVencimento.Date!=atual.Vencimento || parcela.Valor-manual-asaas!=atual.Valor)
+                    throw new InvalidOperationException("Saldo ou contrato diverge da reserva.");
+            }
+        }
+        else if (atual.IntencaoVendaId is Guid intencao && atual.MensalidadeId is null)
+        {
+            var pedido=await db.IntencoesVenda.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==intencao,ct)
+                ?? throw new InvalidOperationException("Adesao nao encontrada.");
+            if (saldo && (pedido.Status!=PVHSAUDE.Domain.Enuns.StatusIntencaoVenda.AguardandoPagamento ||
+                pedido.ValorTotal!=atual.Valor))
+                throw new InvalidOperationException("Adesao diverge da reserva.");
+        }
+        else throw new InvalidOperationException("Origem avulsa invalida.");
+        var vinculo=await db.AsaasClientes.AsNoTracking().SingleOrDefaultAsync(x=>
+            x.AmbienteAsaas==AsaasEnvironmentPolicy.Sandbox &&
+            (titular.HasValue ? x.BeneficiarioId==titular && x.IntencaoVendaId==null :
+                x.IntencaoVendaId==atual.IntencaoVendaId && x.BeneficiarioId==null),ct);
+        if (vinculo is null || vinculo.ClienteAsaasId!=cliente)
+            throw new InvalidOperationException("Pagador nao corresponde ao vinculo persistido.");
+    }
+
+    internal async Task VerificarAntesPostAsync(AsaasCobrancaVinculo esperado,string cliente,
+        IConfiguration config,AsaasSandboxFinanceiroScope scope,AsaasSandboxEmissaoConsulta<AsaasCobrancaResumo> consulta,CancellationToken ct)
+    {
+        await using var tx=await BloquearAsync("solicitacao:"+esperado.SolicitacaoId.ToString("N"),ct,serializavel:true);
+        consulta.ExigirVigente(config,scope,esperado.ReferenciaExterna);
+        await scope.VerificarBancoAsync(db,ct);
+        var atual=await db.AsaasCobrancas.AsNoTracking().SingleAsync(x=>x.Id==esperado.Id,ct);
+        if (!AsaasSandboxFinanceiroScope.MesmoVinculo(esperado,atual) ||
+            atual.Estado!="ReconciliacaoPendente" || !consulta.AusenciaCompleta)
+            throw new InvalidOperationException("Reserva alterada; nao emitir novamente.");
+        await ExigirClienteEOrigemAsync(atual,cliente,saldo:true,ct);
+        consulta.ExigirVigente(config,scope,esperado.ReferenciaExterna);
+        await tx.CommitAsync(ct);
+    }
+
+    internal async Task VincularEmissaoAsync(AsaasCobrancaVinculo esperado,string cliente,AsaasCobrancaResumo remoto,
+        IConfiguration config,AsaasSandboxFinanceiroScope scope,AsaasSandboxEmissaoConsulta<AsaasCobrancaResumo> consulta,CancellationToken ct)
+    {
+        await using var tx=await BloquearAsync("solicitacao:"+esperado.SolicitacaoId.ToString("N"),ct,serializavel:true);
+        consulta.ExigirVigente(config,scope,esperado.ReferenciaExterna);
+        await scope.VerificarBancoAsync(db,ct);
+        var atual=await db.AsaasCobrancas.SingleAsync(x=>x.Id==esperado.Id,ct);
+        await db.Entry(atual).ReloadAsync(ct);
+        if (db.Entry(atual).State==EntityState.Detached ||
+            !AsaasSandboxFinanceiroScope.MesmoVinculoComercial(esperado,atual) ||
+            remoto.ReferenciaExterna!=atual.ReferenciaExterna || remoto.Valor!=atual.Valor ||
+            remoto.ClienteId!=cliente || remoto.Meio!=atual.Meio ||
+            remoto.Id.Length<=4 || !remoto.Id.StartsWith("pay_",StringComparison.Ordinal))
+            throw new InvalidOperationException("Resposta remota diverge da reserva.");
+        await ExigirClienteEOrigemAsync(atual,cliente,saldo:false,ct);
+        if (atual.Estado=="Criada" && atual.CobrancaAsaasId==remoto.Id)
+        {
+            await tx.CommitAsync(ct);
+            return;
+        }
+        if (!AsaasSandboxFinanceiroScope.MesmoVinculo(esperado,atual) || atual.Estado!="ReconciliacaoPendente" ||
+            await db.AsaasCobrancas.AnyAsync(x=>x.Id!=atual.Id && x.CobrancaAsaasId==remoto.Id,ct))
+            throw new InvalidOperationException("Vinculo alterado ou identificador externo ja utilizado.");
+        try
+        {
+            atual.VincularCobranca(remoto.Id);
+            await db.SaveChangesAsync(ct);
+            consulta.ExigirVigente(config,scope,esperado.ReferenciaExterna);
+            await tx.CommitAsync(ct);
+        }
+        catch { db.Entry(atual).State=EntityState.Detached; throw; }
+    }
+
+    private async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> BloquearAsync(
+        string chave, CancellationToken ct,bool serializavel=false)
+    {
+        var tx = await db.Database.BeginTransactionAsync(serializavel ? IsolationLevel.Serializable : IsolationLevel.ReadCommitted, ct);
         try
         {
             var recurso = "Asaas:Cobranca:" + chave;
@@ -243,29 +364,20 @@ public sealed class AsaasCobrancaOrquestrador(
         if (string.IsNullOrWhiteSpace(clienteAsaasId) || clienteAsaasId.Length > 100 ||
             !clienteAsaasId.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
             throw new ArgumentException("Cliente Asaas invalido.", nameof(clienteAsaasId));
-        var (registro, primeiro) = await reservas.PrepararAsync(solicitacaoId, ct);
+        var scope=AsaasSandboxFinanceiroScope.ExigirEmissao(config);
+        var (registro,envio)=await reservas.PrepararEmissaoAsync(solicitacaoId,clienteAsaasId,config,scope,ct);
         if (registro.CobrancaAsaasId is not null)
-            return new AsaasCobrancaResumo(registro.CobrancaAsaasId, registro.ReferenciaExterna,
-                "VINCULADA", null);
-        var encontrada = await asaas.BuscarCobrancaAsync(registro.ReferenciaExterna, ct);
-        if (encontrada is not null)
+            return new AsaasCobrancaResumo(registro.CobrancaAsaasId,registro.ReferenciaExterna,"VINCULADA",null);
+        var consulta=await asaas.BuscarCobrancaParaEmissaoAsync(registro.ReferenciaExterna,ct);
+        if (consulta.Encontrado is { } encontrada)
         {
-            // Consulta por externalReference so autoriza vinculo se o valor e cliente corresponderem.
-            if (encontrada.Valor != registro.Valor ||
-                !string.Equals(encontrada.ClienteId, clienteAsaasId, StringComparison.Ordinal) ||
-                (encontrada.Meio is not null && encontrada.Meio != registro.Meio))
-                throw new InvalidOperationException("Divergencia de valor, pagador ou meio Asaas. Conciliacao manual obrigatoria.");
-            await reservas.VincularAsync(solicitacaoId, encontrada.Id, ct);
+            await reservas.VincularEmissaoAsync(registro,clienteAsaasId,encontrada,config,scope,consulta,ct);
             return encontrada;
         }
-        if (!primeiro)
-            return null; // Resultado ausente ainda nao comprova falha do primeiro POST.
-        // Snapshot Pendente; no banco ja existe marca duravel de resultado incerto.
-        // Falha de rede ou erro de persistencia deixa apenas reconciliacao habilitada.
-        var criada = await asaas.CriarCobrancaAsync(registro, clienteAsaasId, ct);
-        if (criada.Meio is not null && criada.Meio != registro.Meio)
-            throw new InvalidOperationException("Meio Asaas diverge da reserva; conciliacao manual obrigatoria.");
-        await reservas.VincularAsync(solicitacaoId, criada.Id, ct);
+        if (envio is null) return null; // Ausencia nunca desbloqueia tentativa incerta.
+        await reservas.VerificarAntesPostAsync(registro,clienteAsaasId,config,scope,consulta,ct);
+        var criada=await asaas.CriarCobrancaParaEmissaoAsync(envio,clienteAsaasId,consulta,ct);
+        await reservas.VincularEmissaoAsync(registro,clienteAsaasId,criada,config,scope,consulta,ct);
         return criada;
     }
 }

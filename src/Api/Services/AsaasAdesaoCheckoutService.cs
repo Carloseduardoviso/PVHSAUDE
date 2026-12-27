@@ -30,11 +30,13 @@ public sealed class AsaasAdesaoCheckoutService(
     {
         VerificarSandbox();
         if (intencaoId == Guid.Empty) throw new ArgumentException("Solicitacao invalida.", nameof(intencaoId));
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        var scope = AsaasSandboxFinanceiroScope.ExigirEmissao(config);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var recurso = "Asaas:ClienteAdesao:" + intencaoId.ToString("N");
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"DECLARE @resultado int; EXEC @resultado=sp_getapplock @Resource={recurso}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @resultado < 0 THROW 50018, 'Bloqueio cliente Asaas indisponivel.', 1;", ct);
 
+        await scope.VerificarBancoAsync(db, ct);
         var intencao = await db.IntencoesVenda.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == intencaoId, ct)
             ?? throw new InvalidOperationException("Solicitacao de adesao inexistente.");
@@ -49,7 +51,11 @@ public sealed class AsaasAdesaoCheckoutService(
             await db.SaveChangesAsync(ct);
         }
 
+        await db.Entry(cliente).ReloadAsync(ct);
+        if (db.Entry(cliente).State == EntityState.Detached)
+            throw new InvalidOperationException("Vinculo cliente removido.");
         cliente.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
+        scope.RevalidarEmissao(config);
         if (cliente.ClienteAsaasId is not null)
         {
             await tx.CommitAsync(ct);
@@ -63,25 +69,69 @@ public sealed class AsaasAdesaoCheckoutService(
             cliente.PrepararCriacao();
             await db.SaveChangesAsync(ct); // Reserva exclusiva duravel antes de qualquer POST.
         }
+        var idCliente=cliente.Id;
+        var tentativa=cliente.TentativaCriacaoEmUtc;
+        scope.RevalidarEmissao(config);
         await tx.CommitAsync(ct);
 
-        // Outra execucao em andamento (ou timeout anterior) jamais repete POST.
-        // A consulta externa pode encontrar o cliente ja criado e permitir conciliacao.
-        var encontrado = await asaas.BuscarClienteAsync(cliente.Id, ct);
-        if (encontrado is null && !primeiraTentativa) return null;
+        // Ausencia explicita somente antes da primeira tentativa persistida.
+        var consulta=await asaas.BuscarClienteParaEmissaoAsync(idCliente,ct);
+        var resultado=consulta.Encontrado;
+        if (resultado is null && !primeiraTentativa) return null;
+        if (resultado is null)
+        {
+            await using var preflight=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"DECLARE @resultado int; EXEC @resultado=sp_getapplock @Resource={recurso}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @resultado < 0 THROW 50018, 'Bloqueio cliente Asaas indisponivel.', 1;",ct);
+            await scope.VerificarBancoAsync(db,ct);
+            consulta.ExigirVigente(config,scope,"pvh-cliente-"+idCliente.ToString("N"));
+            var antes=await db.AsaasClientes.AsNoTracking().SingleAsync(x=>x.Id==idCliente,ct);
+            var pedido=await db.IntencoesVenda.AsNoTracking().SingleAsync(x=>x.Id==intencaoId,ct);
+            if (antes.AmbienteAsaas!=AsaasEnvironmentPolicy.Sandbox || antes.IntencaoVendaId!=intencaoId ||
+                antes.BeneficiarioId is not null || antes.ClienteAsaasId is not null ||
+                antes.TentativaCriacaoEmUtc!=tentativa || pedido.Status!=StatusIntencaoVenda.AguardandoPagamento ||
+                pedido.Nome!=intencao.Nome || pedido.Cpf!=intencao.Cpf)
+                throw new InvalidOperationException("Vinculo ou pagador alterado; nao emitir.");
+            VerificarSandbox();
+            await preflight.CommitAsync(ct);
+            // Nao manter transacao durante a chamada externa.
+        }
+        if (resultado is null)
+            resultado=await asaas.CriarClienteParaEmissaoAsync(idCliente,intencao.Nome,ApenasDigitos(intencao.Cpf),consulta,ct);
 
-        var resultado = encontrado ?? await asaas.CriarClienteAsync(cliente.Id,
-            intencao.Nome, ApenasDigitos(intencao.Cpf), ct);
-
-        await using var confirmacao = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await using var confirmacao=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         await db.Database.ExecuteSqlInterpolatedAsync(
-            $"DECLARE @resultado int; EXEC @resultado=sp_getapplock @Resource={recurso}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @resultado < 0 THROW 50018, 'Bloqueio cliente Asaas indisponivel.', 1;", ct);
-        var atual = await db.AsaasClientes.SingleAsync(x => x.Id == cliente.Id, ct);
-        atual.ExigirAmbiente(AsaasEnvironmentPolicy.Sandbox);
-        atual.VincularCliente(resultado.Id);
-        await db.SaveChangesAsync(ct);
-        await confirmacao.CommitAsync(ct);
-        return resultado;
+            $"DECLARE @resultado int; EXEC @resultado=sp_getapplock @Resource={recurso}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @resultado < 0 THROW 50018, 'Bloqueio cliente Asaas indisponivel.', 1;",ct);
+        await scope.VerificarBancoAsync(db,ct);
+        consulta.ExigirVigente(config,scope,"pvh-cliente-"+idCliente.ToString("N"));
+        var atual=await db.AsaasClientes.SingleAsync(x=>x.Id==idCliente,ct);
+        await db.Entry(atual).ReloadAsync(ct);
+        if (db.Entry(atual).State==EntityState.Detached || atual.AmbienteAsaas!=AsaasEnvironmentPolicy.Sandbox ||
+            atual.IntencaoVendaId!=intencaoId || atual.BeneficiarioId is not null ||
+            atual.TentativaCriacaoEmUtc!=tentativa || resultado.ReferenciaExterna!="pvh-cliente-"+idCliente.ToString("N"))
+            throw new InvalidOperationException("Vinculo de cliente alterado durante emissao.");
+        if (atual.ClienteAsaasId==resultado.Id)
+        {
+            await confirmacao.CommitAsync(ct);
+            return resultado;
+        }
+        if (atual.ClienteAsaasId is not null ||
+            await db.AsaasClientes.AnyAsync(x=>x.Id!=idCliente && x.ClienteAsaasId==resultado.Id,ct))
+            throw new InvalidOperationException("Cliente remoto ja vinculado.");
+        var pedidoFinal=await db.IntencoesVenda.AsNoTracking().SingleAsync(x=>x.Id==intencaoId,ct);
+        if (pedidoFinal.Status!=StatusIntencaoVenda.AguardandoPagamento || pedidoFinal.Nome!=intencao.Nome || pedidoFinal.Cpf!=intencao.Cpf)
+            throw new InvalidOperationException("Pagador alterado durante emissao.");
+        VerificarSandbox();
+        try
+        {
+            atual.VincularCliente(resultado.Id);
+            await db.SaveChangesAsync(ct);
+            consulta.ExigirVigente(config,scope,resultado.ReferenciaExterna);
+            VerificarSandbox();
+            await confirmacao.CommitAsync(ct);
+            return resultado;
+        }
+        catch { db.Entry(atual).State=EntityState.Detached; throw; }
     }
 
     public async Task<AsaasCobrancaResumo?> PrepararCobrancaAsync(

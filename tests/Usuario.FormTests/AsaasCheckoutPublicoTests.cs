@@ -32,6 +32,7 @@ internal static class AsaasCheckoutPublicoTests
         try
         {
             await db.Database.MigrateAsync();
+            await AsaasSandboxFinanceiroStrictTests.Mark(db);
             Check(db.Database.GetDbConnection().Database == name, "Checkout publico usa somente banco temporario");
             // Exemplo EMV/BR Code publicado na referencia oficial do Asaas.
             const string exemploAsaas = "00020101021226730014br.gov.bcb.pix2551pix-h.asaas.com/pixqrcode/cobv/pay_76575613967995145204000053039865802BR5905ASAAS6009Joinville61088922827162070503***63045E7A";
@@ -52,7 +53,10 @@ internal static class AsaasCheckoutPublicoTests
                     ["Asaas:SandboxWritesEnabled"] = writes.ToString(),
                     ["Asaas:SandboxCheckoutEnabled"] = checkout.ToString(),
                     ["Asaas:SandboxPublicCheckoutEnabled"] = on.ToString(),
-                    ["Asaas:ApiKey"] = chave
+                    ["Asaas:ApiKey"] = chave,
+                    ["Asaas:DatabaseIdentity"] = AsaasSandboxFinanceiroStrictTests.DbIdentity.ToString(),
+                    ["Asaas:Sandbox:AccountIdentity"] = AsaasSandboxFinanceiroStrictTests.AccountIdentity.ToString(),
+                    ["Asaas:Sandbox:RemoteAccountId"] = AsaasSandboxFinanceiroStrictTests.RemoteAccount
                 }).Build();
             var handler = new FakeAsaas();
             using var http = new HttpClient(handler);
@@ -264,17 +268,18 @@ internal static class AsaasCheckoutPublicoTests
         private string paymentRef = "";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            if (AsaasSandboxFinanceiroStrictTests.IsAccount(request)) return AsaasSandboxFinanceiroStrictTests.AccountResponse();
             Calls.Add(new Call(request.Method.Method, request.RequestUri!.AbsolutePath));
             string json;
             if (request.RequestUri.AbsolutePath.EndsWith("/customers"))
             {
                 if (request.Method == HttpMethod.Get)
-                    json = clientExists ? """{"data":[],"hasMore":false}""" : """{"data":[],"hasMore":false}""";
+                    json = clientExists ? AsaasSandboxEmissaoStrictTests.EmptyList : AsaasSandboxEmissaoStrictTests.EmptyList;
                 else
                 {
                     using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
                     json = JsonSerializer.Serialize(new {
-                        id="cus_teste", externalReference=body.RootElement.GetProperty("externalReference").GetString()
+                        id="cus_teste", externalReference=body.RootElement.GetProperty("externalReference").GetString(), notificationDisabled=true, deleted=false
                     });
                     clientExists = true;
                 }
@@ -307,8 +312,8 @@ internal static class AsaasCheckoutPublicoTests
                     json = Payment();
                 }
                 else json = paymentExists
-                    ? "{\"data\":[" + Payment() + "],\"hasMore\":false}"
-                    : """{"data":[],"hasMore":false}""";
+                    ? AsaasSandboxFinanceiroStrictTests.List(Payment())
+                    : AsaasSandboxEmissaoStrictTests.EmptyList;
             }
             else throw new InvalidOperationException("HTTP inesperado");
             return new HttpResponseMessage(HttpStatusCode.OK)
@@ -316,7 +321,7 @@ internal static class AsaasCheckoutPublicoTests
         }
         private string Payment() => JsonSerializer.Serialize(new {
             id="pay_teste", externalReference=paymentRef, status=PaymentStatus,
-            value=99.90m, customer=Payer, billingType=BillingTypeOverride ?? paymentMethod, invoiceUrl=Url
+            value=99.90m, customer=Payer, billingType=BillingTypeOverride ?? paymentMethod, invoiceUrl=Url, deleted=false
         });
     }
 }

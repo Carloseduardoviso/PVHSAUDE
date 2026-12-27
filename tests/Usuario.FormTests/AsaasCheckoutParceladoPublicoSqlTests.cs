@@ -31,7 +31,7 @@ internal static class AsaasCheckoutParceladoPublicoSqlTests
         var opts = new DbContextOptionsBuilder<Context>().UseSqlServer(
             "Server=(localdb)\\MSSQLLocalDB;Database=" + name +
             ";Integrated Security=True;TrustServerCertificate=True;Connect Timeout=20").Options;
-        var config = new ConfigurationBuilder().AddInMemoryCollection(
+        var config = AsaasSandboxFinanceiroStrictTests.Config(
             new Dictionary<string,string?> {
                 ["Asaas:Enabled"]="true",["Asaas:Environment"]="Sandbox",
                 ["Asaas:SandboxWritesEnabled"]="true",
@@ -41,13 +41,13 @@ internal static class AsaasCheckoutParceladoPublicoSqlTests
                 ["Asaas:Parcelamento:EmissaoSandboxEnabled"]="true",
                 ["Asaas:Parcelamento:PublicCheckoutSandboxEnabled"]="false",
                 ["Asaas:Parcelamento:VersaoPolitica"]="v1-teste",
-                ["Asaas:Parcelamento:MaximoParcelas"]="3",
-                ["Asaas:ApiKey"]="$aact_hmlg_chave-mock-invalida"
-            }).Build();
+                ["Asaas:Parcelamento:MaximoParcelas"]="3"
+            });
         await using var db = new Context(opts,null!);
         try
         {
             await db.Database.MigrateAsync();
+            await AsaasSandboxFinanceiroStrictTests.Mark(db);
             var plano = new Plano("Plano Checkout Parc",null,100m,Periodicidade.Mensal,null);
             db.Planos.Add(plano); await db.SaveChangesAsync();
             var fake = new MockParcelado();
@@ -176,18 +176,19 @@ internal static class AsaasCheckoutParceladoPublicoSqlTests
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,CancellationToken ct)
         {
+            if (AsaasSandboxFinanceiroStrictTests.IsAccount(request)) return AsaasSandboxFinanceiroStrictTests.AccountResponse();
             string path=request.RequestUri!.AbsolutePath;
             object json;
             if(path.EndsWith("/customers"))
             {
                 if(request.Method==HttpMethod.Get)
-                    json=new {data=Array.Empty<object>(),hasMore=false};
+                    json=new {@object="list",data=Array.Empty<object>(),hasMore=false,limit=2,offset=0,totalCount=0};
                 else if(request.Method==HttpMethod.Post)
                 {
                     CustomerPosts++;
                     using var body=JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
                     json=new{id="cus_teste",externalReference=
-                        body.RootElement.GetProperty("externalReference").GetString()};
+                        body.RootElement.GetProperty("externalReference").GetString(),notificationDisabled=true,deleted=false};
                 }
                 else throw new InvalidOperationException("Cliente HTTP nao permitido.");
             }

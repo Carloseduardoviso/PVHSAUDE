@@ -77,7 +77,9 @@ internal static class AsaasReservaSqlTests
             var contrato = new Contrato("ASAAS-TESTE-" + Guid.NewGuid().ToString("N")[..8],
                 beneficiario.Id, plano.Id, 89.90m, Periodicidade.Mensal, hoje, hoje.AddMonths(1));
             var mensalidade = new Mensalidade(contrato, 1);
-            db.AddRange(plano, beneficiario, contrato, mensalidade);
+            var clienteVinculado = new AsaasClienteVinculo(beneficiario.Id,null);
+            clienteVinculado.VincularCliente("cus_teste");
+            db.AddRange(plano, beneficiario, contrato, mensalidade, clienteVinculado);
             await db.SaveChangesAsync();
 
             var id = Guid.NewGuid();
@@ -139,13 +141,15 @@ internal static class AsaasReservaSqlTests
             var reservado = await store2.ReservarAsync(id2, parcela2.Id, null, 89.90m,
                 parcela2.DataVencimento, "PIX", default);
             var fake = new Simulador();
-            fake.Responder("{\"data\":[],\"hasMore\":false}");
-            fake.Responder("{\"id\":\"pay_sandbox\",\"externalReference\":\"" +
-                reservado.ReferenciaExterna + "\",\"status\":\"PENDING\",\"value\":89.90,\"customer\":\"cus_teste\"}");
+            fake.Responder(AsaasSandboxEmissaoStrictTests.EmptyList);
+            fake.Responder(AsaasSandboxEmissaoStrictTests.Payment("pay_sandbox",reservado.ReferenciaExterna,"PENDING",89.90m,"cus_teste","PIX"));
             var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Asaas:Enabled"] = "true", ["Asaas:Environment"] = "Sandbox",
-                ["Asaas:SandboxWritesEnabled"] = "true", ["Asaas:ApiKey"] = "simulada"
+                ["Asaas:SandboxWritesEnabled"] = "true", ["Asaas:ApiKey"] = AsaasSandboxFinanceiroStrictTests.Key,
+                ["Asaas:DatabaseIdentity"] = identidadeBanco.ToString(),
+                ["Asaas:Sandbox:AccountIdentity"] = identidadeConta.ToString(),
+                ["Asaas:Sandbox:RemoteAccountId"] = AsaasSandboxFinanceiroStrictTests.RemoteAccount
             }).Build();
             using var http = new HttpClient(fake);
             var api = new AsaasSandboxOperacoesClient(http, config);
@@ -179,6 +183,7 @@ internal static class AsaasReservaSqlTests
         public void Responder(string json) => _respostas.Enqueue(json);
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            if (AsaasSandboxFinanceiroStrictTests.IsAccount(request)) return Task.FromResult(AsaasSandboxFinanceiroStrictTests.AccountResponse());
             Metodos.Add(request.Method.Method);
             if (!_respostas.TryDequeue(out var resposta))
                 throw new InvalidOperationException("HTTP Asaas inesperado.");

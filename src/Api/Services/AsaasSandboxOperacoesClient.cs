@@ -234,13 +234,15 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
         }
     }
 
-    private async Task<JsonDocument> EnviarFinanceiroAsync(string rota,string chave,CancellationToken ct)
+    private async Task<JsonDocument> EnviarFinanceiroAsync(string rota,string chave,CancellationToken ct,HttpMethod? metodo=null,object? corpo=null)
     {
         const int MaxBytes = 32768;
-        using var request = Preparar(HttpMethod.Get,rota,chave);
+        using var request = Preparar(metodo ?? HttpMethod.Get,rota,chave,corpo);
         using var response = await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,ct).WaitAsync(ct);
-        if (response.StatusCode != System.Net.HttpStatusCode.OK || response.Headers.Location is not null ||
-            (response.RequestMessage is { } final && (final.RequestUri != request.RequestUri || final.Method != HttpMethod.Get)) ||
+        if ((response.StatusCode != System.Net.HttpStatusCode.OK &&
+             (metodo != HttpMethod.Post || response.StatusCode != System.Net.HttpStatusCode.Created)) ||
+            response.Headers.Location is not null ||
+            (response.RequestMessage is { } final && (final.RequestUri != request.RequestUri || final.Method != request.Method)) ||
             response.Content.Headers.ContentType?.MediaType != "application/json" ||
             response.Content.Headers.ContentLength is > MaxBytes)
             throw new InvalidOperationException("Consulta financeira Sandbox inconclusiva.");
@@ -255,6 +257,121 @@ public sealed class AsaasSandboxOperacoesClient(HttpClient http, IConfiguration 
             return doc;
         }
         catch { doc.Dispose(); throw; }
+    }
+
+    public Task<AsaasSandboxEmissaoConsulta<AsaasClienteResumo>> BuscarClienteParaEmissaoAsync(Guid vinculoId,CancellationToken ct) =>
+        BuscarParaEmissaoAsync("customers",ReferenciaCliente(vinculoId),LerClienteEmissao,ct);
+
+    public Task<AsaasSandboxEmissaoConsulta<AsaasCobrancaResumo>> BuscarCobrancaParaEmissaoAsync(string referencia,CancellationToken ct)
+    {
+        ValidarReferenciaCobranca(referencia);
+        return BuscarParaEmissaoAsync("payments",referencia,LerCobrancaEmissao,ct);
+    }
+
+    private async Task<AsaasSandboxEmissaoConsulta<T>> BuscarParaEmissaoAsync<T>(string rota,string referencia,
+        Func<JsonElement,string,T> ler,CancellationToken ct) where T:class
+    {
+        var scope=AsaasSandboxFinanceiroScope.ExigirEmissao(config);
+        var chave=ExigirCredencial(escrita:true);
+        scope.RevalidarEmissao(config);
+        var tempo=tempoFinanceiro ?? TimeProvider.System;
+        var inicio=tempo.GetTimestamp();
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        using var conta=await EnviarFinanceiroAsync("myAccount/status/",chave,timeout.Token);
+        if (CampoObrigatorio(conta.RootElement,"id")!=scope.ContaRemota ||
+            new[] {"commercialInfo","bankAccountInfo","documentation","general"}
+                .Any(x=>CampoObrigatorio(conta.RootElement,x)!="APPROVED"))
+            throw new InvalidOperationException("Conta Sandbox de emissao nao confirmada.");
+        scope.RevalidarEmissao(config);
+        using var lista=await EnviarFinanceiroAsync(rota+"?externalReference="+referencia+"&limit=2&offset=0",chave,timeout.Token);
+        var root=lista.RootElement;
+        static bool IntExato(JsonElement r,string nome,int n) => r.TryGetProperty(nome,out var f) &&
+            f.ValueKind==JsonValueKind.Number && f.TryGetInt32(out var v) && v==n;
+        if (CampoObrigatorio(root,"object")!="list" ||
+            !root.TryGetProperty("hasMore",out var more) || more.ValueKind!=JsonValueKind.False ||
+            !root.TryGetProperty("data",out var data) || data.ValueKind!=JsonValueKind.Array ||
+            data.GetArrayLength()>1 || !IntExato(root,"limit",2) || !IntExato(root,"offset",0) ||
+            !IntExato(root,"totalCount",data.GetArrayLength()))
+            throw new InvalidOperationException("Busca Sandbox incompleta ou ambigua; nao emitir.");
+        T? resultado=data.GetArrayLength()==0 ? null : ler(data[0],referencia);
+        var observacao=new AsaasSandboxEmissaoConsulta<T>(resultado,scope,referencia,tempo,inicio);
+        observacao.ExigirVigente(config,scope,referencia);
+        timeout.Token.ThrowIfCancellationRequested();
+        return observacao;
+    }
+
+    private static bool IdEmissao(string id,string prefixo) => id.Length>prefixo.Length && id.Length<=100 &&
+        id.StartsWith(prefixo,StringComparison.Ordinal) && id.All(c=>char.IsAsciiLetterOrDigit(c)||c is '_' or '-');
+
+    private static AsaasClienteResumo LerClienteEmissao(JsonElement item,string referencia)
+    {
+        var id=CampoObrigatorio(item,"id");
+        if (!IdEmissao(id,"cus_") || CampoObrigatorio(item,"externalReference")!=referencia ||
+            !item.TryGetProperty("notificationDisabled",out var notifications) || notifications.ValueKind!=JsonValueKind.True ||
+            (item.TryGetProperty("deleted",out var deleted) && deleted.ValueKind!=JsonValueKind.False))
+            throw new InvalidOperationException("Cliente Sandbox divergente ou notificacoes nao desativadas.");
+        return new(id,referencia);
+    }
+
+    private static AsaasCobrancaResumo LerCobrancaEmissao(JsonElement item,string referencia)
+    {
+        var id=CampoObrigatorio(item,"id");
+        var cliente=CampoObrigatorio(item,"customer");
+        var meio=CampoObrigatorio(item,"billingType");
+        var status=CampoObrigatorio(item,"status");
+        if (!IdEmissao(id,"pay_") || !IdEmissao(cliente,"cus_") || CampoObrigatorio(item,"externalReference")!=referencia ||
+            meio is not ("PIX" or "BOLETO" or "CREDIT_CARD") ||
+            !item.TryGetProperty("value",out var val) || val.ValueKind!=JsonValueKind.Number ||
+            !val.TryGetDecimal(out var valor) || valor<=0 || decimal.Round(valor,2)!=valor ||
+            !item.TryGetProperty("deleted",out var deleted) || deleted.ValueKind!=JsonValueKind.False ||
+            status is not ("PENDING" or "OVERDUE" or "CONFIRMED" or "RECEIVED" or "REFUNDED" or "REFUND_REQUESTED" or
+                "CHARGEBACK_REQUESTED" or "CHARGEBACK_DISPUTE" or "AWAITING_CHARGEBACK_REVERSAL"))
+            throw new InvalidOperationException("Cobranca Sandbox nao corresponde ao contrato de emissao.");
+        var url=item.TryGetProperty("invoiceUrl",out var u) && u.ValueKind==JsonValueKind.String
+            ? AsaasCartaoFaturaPolicy.UrlSandboxSegura(u.GetString()) : null;
+        return new(id,referencia,status,url,valor,cliente,meio);
+    }
+
+    public async Task<AsaasClienteResumo> CriarClienteParaEmissaoAsync(Guid vinculoId,string nome,string cpfCnpj,
+        AsaasSandboxEmissaoConsulta<AsaasClienteResumo> consulta,CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(consulta);
+        var referencia=ReferenciaCliente(vinculoId);
+        if (string.IsNullOrWhiteSpace(nome) || nome.Trim().Length>200 || cpfCnpj is null ||
+            cpfCnpj.Length is not (11 or 14) || !cpfCnpj.All(char.IsAsciiDigit))
+            throw new ArgumentException("Dados de pagador invalidos.");
+        var scope=AsaasSandboxFinanceiroScope.ExigirEmissao(config);
+        var chave=ExigirCredencial(escrita:true);
+        consulta.ConsumirAusencia(config,scope,referencia);
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        using var doc=await EnviarFinanceiroAsync("customers",chave,timeout.Token,HttpMethod.Post,
+            new {name=nome.Trim(),cpfCnpj,externalReference=referencia,notificationDisabled=true});
+        var resultado=LerClienteEmissao(doc.RootElement,referencia);
+        consulta.ExigirVigente(config,scope,referencia);
+        timeout.Token.ThrowIfCancellationRequested();
+        return resultado;
+    }
+
+    public async Task<AsaasCobrancaResumo> CriarCobrancaParaEmissaoAsync(AsaasCobrancaVinculo registro,string clienteAsaasId,
+        AsaasSandboxEmissaoConsulta<AsaasCobrancaResumo> consulta,CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(consulta);
+        var payload=AsaasCobrancaAvulsaPayloadPolicy.PrepararSandbox(registro,clienteAsaasId);
+        var scope=AsaasSandboxFinanceiroScope.ExigirEmissao(config);
+        var chave=ExigirCredencial(escrita:true);
+        consulta.ConsumirAusencia(config,scope,payload.ExternalReference);
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        using var doc=await EnviarFinanceiroAsync("payments",chave,timeout.Token,HttpMethod.Post,payload);
+        var criada=LerCobrancaEmissao(doc.RootElement,payload.ExternalReference);
+        if (criada.Status!="PENDING" || criada.Valor!=payload.Value || criada.ClienteId!=payload.Customer ||
+            criada.Meio!=payload.BillingType)
+            throw new InvalidOperationException("Resposta de emissao Sandbox divergente da reserva.");
+        consulta.ExigirVigente(config,scope,payload.ExternalReference);
+        timeout.Token.ThrowIfCancellationRequested();
+        return criada;
     }
 
     private static AsaasCobrancaResumo LerCobranca(JsonElement item, string referencia)

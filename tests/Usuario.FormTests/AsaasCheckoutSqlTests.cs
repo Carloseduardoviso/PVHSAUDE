@@ -33,6 +33,7 @@ internal static class AsaasCheckoutSqlTests
         try
         {
             await db.Database.MigrateAsync();
+            await AsaasSandboxFinanceiroStrictTests.Mark(db);
             Check(db.Database.GetDbConnection().Database == database, "Checkout testado em SQL isolado");
             var plano = new Plano("Plano checkout", null, 80m, Periodicidade.Mensal, null);
             var adesao = new IntencaoVenda("Pagador Teste", "teste@example.invalid", "69999999999",
@@ -43,13 +44,12 @@ internal static class AsaasCheckoutSqlTests
             await db.SaveChangesAsync();
 
             static IConfiguration Config(bool enabled) =>
-                new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+                AsaasSandboxFinanceiroStrictTests.Config(new Dictionary<string, string?>
                 {
                     ["Asaas:Enabled"] = "true", ["Asaas:Environment"] = "Sandbox",
                     ["Asaas:SandboxWritesEnabled"] = "true",
-                    ["Asaas:SandboxCheckoutEnabled"] = enabled.ToString(),
-                    ["Asaas:ApiKey"] = "fake-sandbox-key"
-                }).Build();
+                    ["Asaas:SandboxCheckoutEnabled"] = enabled.ToString()
+                });
 
             var fake = new FakeAsaas();
             using var http = new HttpClient(fake);
@@ -79,8 +79,8 @@ internal static class AsaasCheckoutSqlTests
             Check(fake.Requests.Count == 0, "Validacoes nao chamaram Asaas");
 
             // Cliente: primeiro GET, depois POST. Cobranca: primeiro GET, depois POST.
-            fake.Enqueue("""{"data":[],"hasMore":false}""");
-            fake.Enqueue("""{"id":"cus_teste","externalReference":"__CLIENT__"}""");
+            fake.Enqueue(AsaasSandboxEmissaoStrictTests.EmptyList);
+            fake.Enqueue("""{"id":"cus_teste","externalReference":"__CLIENT__","notificationDisabled":true,"deleted":false}""");
             var cliente = await checkout.GarantirClienteAsync(adesao.Id, default);
             Check(cliente?.Id == "cus_teste" && fake.Requests.Select(x => x.Method)
                 .SequenceEqual(["GET", "POST"]), "Cliente criado uma unica vez no Sandbox simulado");
@@ -91,8 +91,8 @@ internal static class AsaasCheckoutSqlTests
             Check(again?.Id == "cus_teste" && fake.Requests.Count == 2,
                 "Cliente ja vinculado nao gera novo HTTP");
 
-            fake.Enqueue("""{"data":[],"hasMore":false}""");
-            fake.Enqueue("""{"id":"pay_teste","externalReference":"__PAYMENT__","status":"PENDING","value":80,"customer":"cus_teste","invoiceUrl":"https://sandbox.asaas.com/i/teste"}""");
+            fake.Enqueue(AsaasSandboxEmissaoStrictTests.EmptyList);
+            fake.Enqueue("""{"id":"pay_teste","externalReference":"__PAYMENT__","status":"PENDING","value":80,"customer":"cus_teste","billingType":"PIX","deleted":false,"invoiceUrl":"https://sandbox.asaas.com/i/teste"}""");
             var charge = await checkout.PrepararCobrancaAsync(adesao.Id, "PIX", vencimento, default);
             Check(charge?.Id == "pay_teste" && fake.Requests.Select(x => x.Method)
                 .SequenceEqual(["GET", "POST", "GET", "POST"]),
@@ -111,13 +111,13 @@ internal static class AsaasCheckoutSqlTests
                 "Reentrada do checkout nao repete criacao");
 
             // Falha apos envio de cliente: o proximo acesso consulta, mas nao tenta outro POST.
-            fake.Enqueue("""{"data":[],"hasMore":false}""");
+            fake.Enqueue(AsaasSandboxEmissaoStrictTests.EmptyList);
             fake.FailNextPost = true;
             await Reject<HttpRequestException>(() =>
                 checkout.GarantirClienteAsync(adesaoTimeout.Id, default),
                 "Timeout simulado conserva tentativa de cliente");
             var totalCalls = fake.Requests.Count;
-            fake.Enqueue("""{"data":[],"hasMore":false}""");
+            fake.Enqueue(AsaasSandboxEmissaoStrictTests.EmptyList);
             var incerto = await checkout.GarantirClienteAsync(adesaoTimeout.Id, default);
             Check(incerto is null && fake.Requests.Count == totalCalls + 1 &&
                 fake.Requests[^1].Method == "GET",
@@ -183,8 +183,9 @@ internal static class AsaasCheckoutSqlTests
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken ct)
         {
+            if (AsaasSandboxFinanceiroStrictTests.IsAccount(request)) return AsaasSandboxFinanceiroStrictTests.AccountResponse();
             if (request.Method == HttpMethod.Get)
-                return Responder("""{"data":[],"hasMore":false}""");
+                return Responder(AsaasSandboxEmissaoStrictTests.EmptyList);
             if (request.Method != HttpMethod.Post)
                 throw new InvalidOperationException("Metodo inesperado.");
             Posts++;
@@ -193,7 +194,7 @@ internal static class AsaasCheckoutSqlTests
             using var corpo = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
             var referencia = corpo.RootElement.GetProperty("externalReference").GetString();
             return Responder(JsonSerializer.Serialize(new {
-                id = "cus_concorrente", externalReference = referencia
+                id = "cus_concorrente", externalReference = referencia, notificationDisabled=true, deleted=false
             }));
         }
 
@@ -211,6 +212,7 @@ internal static class AsaasCheckoutSqlTests
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken ct)
         {
+            if (AsaasSandboxFinanceiroStrictTests.IsAccount(request)) return AsaasSandboxFinanceiroStrictTests.AccountResponse();
             var content = request.Content is null ? null :
                 await request.Content.ReadAsStringAsync(ct);
             Requests.Add(new Request(request.Method.Method, request.RequestUri!.AbsolutePath, content));

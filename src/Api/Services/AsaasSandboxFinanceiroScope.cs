@@ -51,13 +51,16 @@ internal sealed class AsaasSandboxFinanceiroScope
         chaveDigest = SHA256.HashData(Encoding.UTF8.GetBytes(chave));
     }
 
-    internal static AsaasSandboxFinanceiroScope Exigir(IConfiguration config)
+    internal static AsaasSandboxFinanceiroScope Exigir(IConfiguration config) => ExigirCore(config, emissao:false);
+    internal static AsaasSandboxFinanceiroScope ExigirEmissao(IConfiguration config) => ExigirCore(config, emissao:true);
+
+    private static AsaasSandboxFinanceiroScope ExigirCore(IConfiguration config,bool emissao)
     {
         AsaasEnvironmentPolicy.Validate(config);
         var remote = config["Asaas:Sandbox:RemoteAccountId"];
         if (!config.GetValue<bool>("Asaas:Enabled") ||
             config["Asaas:Environment"] != AsaasEnvironmentPolicy.Sandbox ||
-            !config.GetValue<bool>("Asaas:SandboxWebhooksEnabled") ||
+            !config.GetValue<bool>(emissao ? "Asaas:SandboxWritesEnabled" : "Asaas:SandboxWebhooksEnabled") ||
             !Guid.TryParse(config["Asaas:DatabaseIdentity"], out var db) || db == Guid.Empty ||
             !Guid.TryParse(config["Asaas:Sandbox:AccountIdentity"], out var conta) || conta == Guid.Empty || conta == db ||
             remote is not { Length: > 0 and <= 150 } ||
@@ -79,6 +82,7 @@ internal sealed class AsaasSandboxFinanceiroScope
     }
 
     internal void Revalidar(IConfiguration config) => ExigirMesmo(Exigir(config));
+    internal void RevalidarEmissao(IConfiguration config) => ExigirMesmo(ExigirEmissao(config));
 
     internal async Task VerificarBancoAsync(Context db, CancellationToken ct)
     {
@@ -112,13 +116,16 @@ internal sealed class AsaasSandboxFinanceiroScope
         }
     }
 
-    internal static bool MesmoVinculo(AsaasCobrancaVinculo a, AsaasCobrancaVinculo b) =>
+    internal static bool MesmoVinculoComercial(AsaasCobrancaVinculo a, AsaasCobrancaVinculo b) =>
         a.Id == b.Id && a.AmbienteAsaas == b.AmbienteAsaas && a.SolicitacaoId == b.SolicitacaoId &&
         a.MensalidadeId == b.MensalidadeId && a.IntencaoVendaId == b.IntencaoVendaId &&
-        a.CobrancaAsaasId == b.CobrancaAsaasId && a.ReferenciaExterna == b.ReferenciaExterna &&
-        a.Valor == b.Valor && a.Vencimento == b.Vencimento && a.Meio == b.Meio &&
-        a.QuantidadeParcelas == b.QuantidadeParcelas && a.ParcelamentoAsaasId == b.ParcelamentoAsaasId &&
-        a.ValorOriginal == b.ValorOriginal && a.VersaoPoliticaParcelamento == b.VersaoPoliticaParcelamento &&
+        a.ReferenciaExterna == b.ReferenciaExterna && a.Valor == b.Valor && a.Vencimento == b.Vencimento &&
+        a.Meio == b.Meio && a.QuantidadeParcelas == b.QuantidadeParcelas &&
+        a.ParcelamentoAsaasId == b.ParcelamentoAsaasId && a.ValorOriginal == b.ValorOriginal &&
+        a.VersaoPoliticaParcelamento == b.VersaoPoliticaParcelamento;
+
+    internal static bool MesmoVinculo(AsaasCobrancaVinculo a, AsaasCobrancaVinculo b) =>
+        MesmoVinculoComercial(a,b) && a.CobrancaAsaasId == b.CobrancaAsaasId &&
         a.Estado == b.Estado && a.AtualizadoEmUtc == b.AtualizadoEmUtc;
 
     internal static bool MesmoEvento(AsaasEventoWebhook a, AsaasEventoWebhook b) =>

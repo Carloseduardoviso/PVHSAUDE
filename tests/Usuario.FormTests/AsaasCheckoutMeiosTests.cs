@@ -46,18 +46,18 @@ internal static class AsaasCheckoutMeiosTests
             try
             {
                 await db.Database.MigrateAsync();
+                await AsaasSandboxFinanceiroStrictTests.Mark(db);
                 var plano = new Plano("Plano teste " + meio, null, 99.90m,
                     Periodicidade.Mensal, null);
                 db.Planos.Add(plano);
                 await db.SaveChangesAsync();
-                var config = new ConfigurationBuilder().AddInMemoryCollection(
+                var config = AsaasSandboxFinanceiroStrictTests.Config(
                     new Dictionary<string,string?> {
                         ["Asaas:Enabled"] = "true", ["Asaas:Environment"] = "Sandbox",
                         ["Asaas:SandboxWritesEnabled"] = "true",
                         ["Asaas:SandboxCheckoutEnabled"] = "true",
-                        ["Asaas:SandboxPublicCheckoutEnabled"] = "true",
-                        ["Asaas:ApiKey"] = "$aact_hmlg_chave-mock-nao-real"
-                    }).Build();
+                        ["Asaas:SandboxPublicCheckoutEnabled"] = "true"
+                    });
                 var fake = new AsaasCheckoutPublicoTests.FakeAsaas();
                 using var http = new HttpClient(fake);
                 await using var context = new Context(options, null!);
