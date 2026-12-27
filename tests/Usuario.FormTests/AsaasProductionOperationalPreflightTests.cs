@@ -84,6 +84,8 @@ internal static class AsaasProductionOperationalPreflightTests
         activation["Asaas:Production:OperationalWorkerEnabled"]="true";
         activation["Asaas:Production:OperationalFinancialPostingEnabled"]="true";
         Check(AsaasProductionOperationalPreflight.AvaliarSolicitacaoAtivacao(Config(activation)).ConfiguracaoPreparada,"Coherent emission candidate");
+        Check(AsaasProductionOperationalPreflight.CapacidadesSolicitadas(Config(activation))
+            .SequenceEqual(new[]{"Emission","Ingress","Worker","FinancialPosting"}),"Requested capabilities match activation flags");
         activation["Asaas:Production:OperationalIngressEnabled"]="false";
         Check(!AsaasProductionOperationalPreflight.AvaliarSolicitacaoAtivacao(Config(activation)).ConfiguracaoPreparada,"Missing ingress rejected");
         var ready=AsaasProductionOperationalPreflight.Avaliar(Config(Values()));

@@ -45,6 +45,17 @@ public static class AsaasProductionOperationalPreflight
 
     public static Report AvaliarSolicitacaoAtivacao(IConfiguration config) => AvaliarCore(config, true);
 
+    public static IReadOnlyList<string> CapacidadesSolicitadas(IConfiguration config)
+    {
+        var report = AvaliarSolicitacaoAtivacao(config);
+        if (!report.ConfiguracaoPreparada)
+            throw new InvalidOperationException("ATIVACAO_CONFIGURACAO_INVALIDA");
+        return new[] { "Emission", "Ingress", "Worker", "FinancialPosting",
+            "PublicCheckout", "MensalidadeCheckout", "SecondVia" }
+            .Where(capacidade => AsaasProductionRuntimePolicy.ExplicitamenteVerdadeiro(
+                config["Asaas:Production:Operational" + capacidade + "Enabled"]))
+            .ToArray();
+    }
     private static Report AvaliarCore(IConfiguration config, bool ativacao)
     {
         ArgumentNullException.ThrowIfNull(config);
