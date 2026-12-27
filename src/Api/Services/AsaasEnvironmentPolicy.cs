@@ -33,6 +33,7 @@ public static class AsaasEnvironmentPolicy
     /// </summary>
     public static void Validate(IConfiguration config)
     {
+        AsaasProductionRuntimePolicy.ExigirRuntimeDesativado(config);
         var environment = config["Asaas:Environment"];
         if (environment is not (Sandbox or Production))
             throw new InvalidOperationException("Asaas:Environment deve ser Sandbox ou Production.");
