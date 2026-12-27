@@ -30,3 +30,9 @@ Invoke-PvhSqlHealthTrustFixture.ps1 -text
 Invoke-PvhSqlHealthTrustFixture.V2.ps1 -text
 PvhSqlHealthTrustFixture.Guards.psm1 -text
 Test-PvhSqlHealthTrustFixture.Guards.ps1 -text
+Invoke-PvhSqlHealthTrustFixture.V3.ps1 -text
+Invoke-PvhSqlHealthTrustFixture.V4.ps1 -text
+PvhSqlHealthTrustFixture.LoginDiagnosticV4.psm1 -text
+PvhSqlHealthTrustFixture.RuntimeMetadataV3.psm1 -text
+Test-PvhSqlHealthTrustFixture.LoginDiagnosticV4.ps1 -text
+Test-PvhSqlHealthTrustFixture.RuntimeMetadataV3.ps1 -text
